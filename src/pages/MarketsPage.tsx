@@ -1,0 +1,147 @@
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router';
+import { PlusCircle, SearchX, Sprout, X } from 'lucide-react';
+import { api } from '../data/api';
+import { CATEGORIES, STAGES, STAGE_LABEL, type Category, type Market, type Stage } from '../data/types';
+import { useAsync } from '../lib/useAsync';
+import { useLedgerVersion } from '../protocol/store';
+import { useDevStates } from '../lib/devState';
+import { fmtCompact } from '../lib/format';
+import { EmptyState, ErrorState, FilterTabs, PageIntro, SearchBar, StatRow } from '../components/ui';
+import { Select } from '../components/Select';
+import { Icon } from '../components/Icon';
+import { usePageMeta } from '../lib/pageMeta';
+import { MarketCard, MarketCardSkeleton } from '../components/market';
+
+type SortKey = 'closing' | 'newest' | 'funded' | 'volume';
+const SORTS: { value: SortKey; label: string }[] = [
+  { value: 'closing', label: 'Closing soon' },
+  { value: 'newest', label: 'Newest' },
+  { value: 'funded', label: 'Most funded' },
+  { value: 'volume', label: 'Most traded' },
+];
+
+function sortMarkets(xs: Market[], key: SortKey) {
+  const s = [...xs];
+  if (key === 'closing') s.sort((a, b) => +new Date(a.closesAt) - +new Date(b.closesAt));
+  if (key === 'newest') s.sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
+  if (key === 'funded') s.sort((a, b) => b.fundingRaised / b.fundingTarget - a.fundingRaised / a.fundingTarget);
+  if (key === 'volume') s.sort((a, b) => b.volume - a.volume);
+  // Closed markets always sink below open ones.
+  const rank = (m: Market) => (m.stage === 'resolving' || m.stage === 'resolved' || m.stage === 'cancelled' ? 1 : 0);
+  return s.sort((a, b) => rank(a) - rank(b));
+}
+
+const STRIP_KEY = 'lantern.howto.dismissed';
+
+function HowItWorksStrip() {
+  const [hidden, setHidden] = useState(() => localStorage.getItem(STRIP_KEY) === '1');
+  if (hidden) return null;
+  return (
+    <section className="howto-strip" aria-label="How Lantern works">
+      <ol>
+        <li><span className="step-num">1</span><span><b>Propose</b><span className="step-more"> a yes/no question</span></span></li>
+        <li><span className="step-num">2</span><span><b>Fund</b><span className="step-more"> its vault on a curve</span></span></li>
+        <li><span className="step-num">3</span><span><b>Trade</b><span className="step-more"> Yes or No once funded</span></span></li>
+      </ol>
+      <Link to="/how-it-works" className="howto-link">How it works</Link>
+      <button type="button" className="icon-btn" aria-label="Hide this explainer" onClick={() => { localStorage.setItem(STRIP_KEY, '1'); setHidden(true); }}>
+        <Icon as={X} size="md" />
+      </button>
+    </section>
+  );
+}
+
+export default function MarketsPage() {
+  usePageMeta('/markets');
+  const dev = useDevStates();
+  const devKey = [...dev].join(',');
+  const live = useLedgerVersion();
+  const markets = useAsync(api.listMarkets, [devKey], live);
+  const stats = useAsync(api.getStats, [devKey], live);
+  const [query, setQuery] = useState('');
+  const [category, setCategory] = useState<Category | 'all'>('all');
+  const [sort, setSort] = useState<SortKey>('closing');
+  const [stage, setStage] = useState<Stage | 'all'>('all');
+
+  const all = markets.data ?? [];
+  const filteredNoStage = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return all.filter((m) => (category === 'all' || m.category === category) && (!q || m.question.toLowerCase().includes(q)));
+  }, [all, query, category]);
+  const visible = useMemo(() => sortMarkets(filteredNoStage.filter((m) => stage === 'all' || m.stage === stage), sort), [filteredNoStage, stage, sort]);
+
+  const stageOptions = [
+    { value: 'all' as const, label: 'All', count: markets.status === 'success' ? filteredNoStage.length : undefined },
+    ...STAGES.map((s) => ({ value: s, label: STAGE_LABEL[s], count: markets.status === 'success' ? filteredNoStage.filter((m) => m.stage === s).length : undefined })),
+  ];
+  const filtersActive = query !== '' || category !== 'all' || stage !== 'all';
+
+  return (
+    <div className="container page">
+      <PageIntro title="Markets" lede="Back a question you care about, or trade the ones already funded. Every price is in USDC." />
+      <HowItWorksStrip />
+
+      <StatRow
+        label="Lantern at a glance"
+        loading={stats.status === 'loading'}
+        items={[
+          { label: 'Trading', value: stats.data?.live ?? '–' },
+          { label: 'Funding', value: stats.data?.funding ?? '–' },
+          { label: 'In vaults', value: stats.data ? fmtCompact(stats.data.vaultTotal) : '–', unit: 'USDC' },
+          { label: '24h volume', value: stats.data ? fmtCompact(stats.data.volume24h) : '–', unit: 'USDC' },
+        ]}
+      />
+
+      <div className="filters">
+        <SearchBar value={query} onChange={setQuery} placeholder="Search markets" label="Search markets" />
+        <div className="filters-selects">
+          <Select label="Category" value={category} onChange={setCategory} options={[{ value: 'all', label: 'All categories' }, ...CATEGORIES.map((c) => ({ value: c, label: c }))]} />
+          <Select label="Sort by" value={sort} onChange={setSort} options={SORTS} />
+        </div>
+      </div>
+
+      <FilterTabs label="Market stage" options={stageOptions} value={stage} onChange={setStage} />
+
+      <h2 className="sr-only">Market list</h2>
+      {markets.status === 'loading' && (
+        <div className="market-grid" aria-busy="true" aria-label="Loading markets">
+          {Array.from({ length: 6 }, (_, i) => <MarketCardSkeleton key={i} />)}
+        </div>
+      )}
+
+      {markets.status === 'error' && <ErrorState title="Couldn't load markets" error={markets.error} onRetry={markets.reload} />}
+
+      {markets.status === 'success' && all.length === 0 && (
+        <EmptyState
+          icon={<Icon as={Sprout} size="lg" />}
+          title="No markets yet"
+          action={<Link to="/propose" className="btn btn-primary"><Icon as={PlusCircle} size="md" /> Propose the first market</Link>}
+        >
+          Lantern markets start with a proposal. Ask a yes/no question and the community can fund it.
+        </EmptyState>
+      )}
+
+      {markets.status === 'success' && all.length > 0 && visible.length === 0 && (
+        <EmptyState
+          icon={<Icon as={SearchX} size="lg" />}
+          title="Nothing matches"
+          action={
+            <>
+              {filtersActive && <button type="button" className="btn btn-secondary" onClick={() => { setQuery(''); setCategory('all'); setStage('all'); }}>Clear filters</button>}
+              <Link to="/propose" className="btn btn-ghost">Propose this market</Link>
+            </>
+          }
+        >
+          No market fits your search and filters. Clear them to see every market, or propose the question yourself.
+        </EmptyState>
+      )}
+
+      {visible.length > 0 && (
+        <div className="market-grid">
+          {visible.map((m) => <MarketCard key={m.id} m={m} />)}
+        </div>
+      )}
+    </div>
+  );
+}

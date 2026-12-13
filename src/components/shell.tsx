@@ -1,0 +1,239 @@
+import { Link, NavLink, Outlet, useLocation } from 'react-router';
+import { Suspense, useEffect, useState } from 'react';
+import { AlertTriangle, ExternalLink, WifiOff, Wallet } from 'lucide-react';
+import { useLanternWallet } from '../wallet/WalletContext';
+import { CLUSTER_LABEL, DEVNET_EXPLORER_ACCOUNT_URL, DEVNET_PROGRAM_ID, EXPLORER_ACCOUNT_URL, IS_DEVNET, PROGRAM_ID, USDC_LABEL } from '../config';
+import { fmtUsdc, shortAddress } from '../lib/format';
+import { Icon } from './Icon';
+import { Address } from './Address';
+import { LOGO_PATH, LOGO_WIDTH } from '../brand/logo';
+import { TokenBanner } from './TokenRebate';
+
+/** Lantern logo (mark + outlined wordmark), drawn in currentColor. Pass `label` where no text names it. */
+export function LanternLogo({ height = 22, label }: { height?: number; label?: string }) {
+  return (
+    <svg
+      viewBox={`0 0 ${LOGO_WIDTH} 48`} height={height} width={Math.round((height * LOGO_WIDTH) / 48)}
+      className="lantern-logo" fill="currentColor"
+      {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
+    >
+      <path fillRule="evenodd" d={LOGO_PATH} />
+    </svg>
+  );
+}
+
+const NAV = [
+  { to: '/markets', label: 'Markets' },
+  { to: '/vault', label: 'Vaults' },
+  { to: '/propose', label: 'Propose' },
+  { to: '/portfolio', label: 'Portfolio' },
+  { to: '/leaderboard', label: 'Leaderboard' },
+];
+
+export function MainNav() {
+  return (
+    <nav className="main-nav" aria-label="Main">
+      {NAV.map((n) => (
+        <NavLink key={n.to} to={n.to} className={({ isActive }) => `nav-link${isActive ? ' is-active' : ''}`}>
+          {n.label}
+        </NavLink>
+      ))}
+    </nav>
+  );
+}
+
+export function WalletButton({ block = false }: { block?: boolean }) {
+  const w = useLanternWallet();
+  const cls = `btn ${block ? 'btn-block ' : ''}`;
+  if (w.status === 'disconnected')
+    return (
+      <button type="button" className={cls + 'btn-primary'} onClick={() => w.openModal('connect')} onPointerEnter={w.prefetch} onFocus={w.prefetch}>
+        <Icon as={Wallet} size="md" /> Connect wallet
+      </button>
+    );
+  if (w.status === 'connecting')
+    return (
+      <button type="button" className={cls + 'btn-primary'} disabled aria-busy="true">
+        <span className="spinner" aria-hidden /> Connecting…
+      </button>
+    );
+  if (w.status === 'wrong-network')
+    return (
+      <button type="button" className={cls + 'btn-warn'} onClick={() => w.openModal('account')}>
+        <Icon as={AlertTriangle} size="md" /> Wrong network
+      </button>
+    );
+  return (
+    <button type="button" className={cls + 'btn-account'} onClick={() => w.openModal('account')} aria-label={`Wallet ${w.address}. Open wallet details`}>
+      <span className="status-dot" aria-hidden /> <span className="mono">{shortAddress(w.address ?? '')}</span>
+    </button>
+  );
+}
+
+export function BalanceChip() {
+  const w = useLanternWallet();
+  if (w.status !== 'connected' || w.balanceError) return null;
+  return (
+    <span className="balance-chip">
+      <span className="sr-only">USDC balance: </span>
+      <span className="mono">{w.usdc == null ? '–' : fmtUsdc(w.usdc, 2)}</span> <span className="unit">{USDC_LABEL}</span>
+    </span>
+  );
+}
+
+export function AppHeader() {
+  return (
+    <header className="app-header">
+      <div className="container header-inner">
+        <div className="brand-wrap">
+          <Link to="/" className="brand" aria-label="Lantern home">
+            <LanternLogo height={22} />
+          </Link>
+          {IS_DEVNET && (
+            <Link to="/how-it-works#devnet" className="beta-badge" title="Devnet beta: Lantern runs on Solana devnet with test USDC, no real money. How to try it">
+              Devnet beta
+            </Link>
+          )}
+        </div>
+        <MainNav />
+        <div className="header-actions">
+          <BalanceChip />
+          <WalletButton />
+        </div>
+      </div>
+    </header>
+  );
+}
+
+function useOnline() {
+  const [online, setOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine);
+  useEffect(() => {
+    const on = () => setOnline(true);
+    const off = () => setOnline(false);
+    window.addEventListener('online', on);
+    window.addEventListener('offline', off);
+    return () => {
+      window.removeEventListener('online', on);
+      window.removeEventListener('offline', off);
+    };
+  }, []);
+  return online;
+}
+
+/** Sits under the header and only appears when something needs attention. */
+export function NetworkBanner() {
+  const w = useLanternWallet();
+  const online = useOnline();
+  if (w.status === 'wrong-network')
+    return (
+      <div className="net-banner net-banner-warn" role="alert">
+        <div className="container net-banner-inner">
+          <Icon as={AlertTriangle} />
+          <p>
+            <strong>Your wallet is on the wrong network.</strong> Lantern runs on {CLUSTER_LABEL}. Switch network in your wallet's settings to trade or fund.
+          </p>
+          <button type="button" className="btn btn-sm btn-secondary" onClick={() => w.openModal('account')}>
+            How to fix
+          </button>
+        </div>
+      </div>
+    );
+  if (!online)
+    return (
+      <div className="net-banner net-banner-error" role="alert">
+        <div className="container net-banner-inner">
+          <Icon as={WifiOff} />
+          <p><strong>You're offline.</strong> Prices and balances can't update. Check your internet connection; the page refreshes its data when you're back.</p>
+        </div>
+      </div>
+    );
+  return null;
+}
+
+export function SiteFooter() {
+  return (
+    <footer className="site-footer">
+      <div className="container footer-inner">
+        <div className="footer-brand">
+          <LanternLogo height={20} label="Lantern" />
+        </div>
+        <nav className="footer-links" aria-label="Footer">
+          <Link to="/how-it-works">How it works</Link>
+          <Link to="/markets">Markets</Link>
+          <Link to="/propose">Propose a market</Link>
+          <Link to="/leaderboard">Leaderboard</Link>
+        </nav>
+        {PROGRAM_ID ? (
+          <p className="footer-program">
+            Lantern program <Address address={PROGRAM_ID} kind="Program address" />
+            <a href={EXPLORER_ACCOUNT_URL(PROGRAM_ID)} target="_blank" rel="noopener noreferrer">
+              Solscan <Icon as={ExternalLink} />
+            </a>
+          </p>
+        ) : DEVNET_PROGRAM_ID ? (
+          <p className="footer-program">
+            Lantern program, devnet test deployment <Address address={DEVNET_PROGRAM_ID} kind="Devnet program address" />
+            <a href={DEVNET_EXPLORER_ACCOUNT_URL(DEVNET_PROGRAM_ID)} target="_blank" rel="noopener noreferrer">
+              Solana Explorer <Icon as={ExternalLink} />
+            </a>
+          </p>
+        ) : null}
+        <p className="footer-note">
+          {IS_DEVNET
+            ? 'Devnet build. Markets run on the Lantern program on Solana devnet, with test USDC from the faucet in your wallet menu; nothing here is real money. Prediction markets carry risk: only use money you can afford to lose, and check they’re allowed where you live.'
+            : 'Preview build. Markets run on a preview ledger in your browser with test USDC, under the same rules as the Lantern program; nothing is sent on-chain. Prediction markets carry risk: only use money you can afford to lose, and check they’re allowed where you live.'}
+        </p>
+      </div>
+    </footer>
+  );
+}
+
+/** Shown for the split second a page's code is loading: the page outline, not a spinner. */
+function PageFallback() {
+  return (
+    <div className="container page" aria-busy="true" aria-label="Loading page">
+      <span className="skeleton" style={{ width: 240, height: 36 }} />
+      <span className="skeleton mt-16" style={{ width: '60%', height: 18 }} />
+      <span className="skeleton mt-16" style={{ width: '100%', height: 240 }} />
+    </div>
+  );
+}
+
+/** New page: back to the top, or to the #section in the link (pages load lazily, so wait for it to render). */
+function ScrollToTop() {
+  const { pathname, hash } = useLocation();
+  useEffect(() => {
+    if (!hash) {
+      window.scrollTo(0, 0);
+      return;
+    }
+    let frame = 0;
+    let tries = 0;
+    const scroll = () => {
+      const target = document.getElementById(decodeURIComponent(hash.slice(1)));
+      if (target) target.scrollIntoView();
+      else if (tries++ < 120) frame = requestAnimationFrame(scroll);
+    };
+    scroll();
+    return () => cancelAnimationFrame(frame);
+  }, [pathname, hash]);
+  return null;
+}
+
+export function AppShell() {
+  return (
+    <>
+      <a href="#main" className="skip-link">Skip to content</a>
+      <ScrollToTop />
+      <AppHeader />
+      <NetworkBanner />
+      <TokenBanner />
+      <main id="main" tabIndex={-1}>
+        <Suspense fallback={<PageFallback />}>
+          <Outlet />
+        </Suspense>
+      </main>
+      <SiteFooter />
+    </>
+  );
+}

@@ -1,0 +1,4 @@
+# Pick dependency versions that build with the oldest rust-version in the workspace (1.84,
+# what cargo build-sbf uses), instead of the newest versions the host toolchain could build.
+[resolver]
+incompatible-rust-versions = "fallback"

@@ -1,0 +1,88 @@
+:root {
+  /* ---- Colour: 60 background · 30 surface · 10 accent (actions only) ---- */
+  --bg: #0a0d13;
+  --bg-raised: #0e121a;
+  --surface: #141924;
+  --surface-2: #1b2230;
+  --line: #242c3b;
+  --line-strong: #344056;
+
+  --text: #eaeff7;
+  --text-2: #b6bfce;
+  --muted: #8b95a8;
+
+  /* Accent: buttons, links, focus, selection. Nothing decorative. */
+  --accent: #ffb547;
+  --accent-hover: #ffc56e;
+  --accent-pressed: #f2a63a;
+  --accent-ink: #1b1204;
+  --accent-soft: rgba(255, 181, 71, 0.14);
+  --selection: rgba(255, 181, 71, 0.32);
+
+  /* Data colours (status, never actions) */
+  --yes: #2dd4bf;
+  --yes-ink: #032421;
+  --yes-soft: rgba(45, 212, 191, 0.14);
+  --no: #fb7185;
+  --no-ink: #2c0710;
+  --no-soft: rgba(251, 113, 133, 0.14);
+  /* Funding is data, not an action: neutral, so amber stays the only accent. */
+  --fund: #d5dbe5;
+  --fund-soft: rgba(213, 219, 229, 0.1);
+  --up: #4ade80;
+  --down: #f87171;
+  --ok: #4ade80;
+  --warn: #fbbf24;
+  --warn-soft: rgba(251, 191, 36, 0.12);
+  --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.12);
+
+  /* ---- Type ---- */
+  --font-display: 'Space Grotesk', system-ui, sans-serif;
+  --font-ui: 'Manrope', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', monospace;
+
+  /* One type scale. Headings: hero 48 → h1 36 → section h2 30 → component h2 20 → h3 18. Body 16. */
+  --fs-12: 12px;
+  --fs-14: 14px;
+  --fs-16: 16px;
+  --fs-18: 18px;
+  --fs-20: 20px;
+  --fs-24: 24px;
+  --fs-30: 30px;
+  --fs-36: 36px;
+  --fs-48: 48px;
+  --lh-heading: 1.15;
+  --lh-title: 1.3;
+  --lh-body: 1.55;
+
+  /* ---- One spacing scale ---- */
+  --sp-4: 4px;
+  --sp-8: 8px;
+  --sp-12: 12px;
+  --sp-16: 16px;
+  --sp-24: 24px;
+  --sp-32: 32px;
+  --sp-48: 48px;
+  --sp-64: 64px;
+
+  /* ---- One radius (plus its nested variant: radius minus the 4px inset) and pills ---- */
+  --radius: 12px;
+  --radius-inner: 8px;
+  --radius-full: 999px;
+
+  /* ---- One shadow set ---- */
+  --shadow-raised: 0 24px 48px -28px rgba(0, 0, 0, 0.7);
+  --shadow-overlay: 0 24px 64px rgba(0, 0, 0, 0.55);
+  --ring-focus: 0 0 0 3px var(--accent-soft);
+
+  /* ---- Motion: 150–300ms, ease-out, never linear ---- */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-1: 150ms;
+  --dur-2: 200ms;
+  --dur-3: 300ms;
+
+  /* ---- Layout ---- */
+  --container: 1200px;
+  --header-h: 64px;
+}

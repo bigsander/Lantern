@@ -1,0 +1,13 @@
+[package]
+name = "lantern-math"
+version = "0.1.0"
+edition = "2021"
+# Solana platform-tools (Agave 2.2) ship rustc 1.84; keep every dependency buildable with it.
+rust-version = "1.84"
+description = "Lantern funding curve, Yes/No pool and settlement math (integer-exact)"
+license = "MIT"
+
+[dependencies]
+
+[dev-dependencies]
+serde_json = "1"

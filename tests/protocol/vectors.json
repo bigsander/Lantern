@@ -1,0 +1,198 @@
+{
+ "curve": [
+  {
+   "target": "10000000000",
+   "end_price_bps": "20000",
+   "supply": "0",
+   "amount": "100000000",
+   "supply_at_target": "6666666666",
+   "cost_at_supply": "0",
+   "shares": "99261043",
+   "cost": "100000000"
+  },
+  {
+   "target": "10000000000",
+   "end_price_bps": "20000",
+   "supply": "3000000000",
+   "amount": "2500000000",
+   "supply_at_target": "6666666666",
+   "cost_at_supply": "3675000001",
+   "shares": "1592897169",
+   "cost": "2500000000"
+  },
+  {
+   "target": "10000000000",
+   "end_price_bps": "20000",
+   "supply": "6600000000",
+   "amount": "1000000000",
+   "supply_at_target": "6666666666",
+   "cost_at_supply": "9867000002",
+   "shares": "66666666",
+   "cost": "132999998"
+  },
+  {
+   "target": "5000000000",
+   "end_price_bps": "15000",
+   "supply": "1234567",
+   "amount": "777777777",
+   "supply_at_target": "4000000000",
+   "cost_at_supply": "1234663",
+   "shares": "743146431",
+   "cost": "777777777"
+  },
+  {
+   "target": "1000000000000",
+   "end_price_bps": "40000",
+   "supply": "100000000000",
+   "amount": "250000000000",
+   "supply_at_target": "400000000000",
+   "cost_at_supply": "137500000000",
+   "shares": "114676883630",
+   "cost": "250000000000"
+  },
+  {
+   "target": "500000000",
+   "end_price_bps": "10000",
+   "supply": "0",
+   "amount": "499999999",
+   "supply_at_target": "500000000",
+   "cost_at_supply": "0",
+   "shares": "499999999",
+   "cost": "499999999"
+  }
+ ],
+ "initial_pool": [
+  {
+   "target": "10000000000",
+   "yes_price_bps": "500",
+   "yes": "10000000000",
+   "no": "526315789",
+   "residual_yes": "0",
+   "residual_no": "9473684211"
+  },
+  {
+   "target": "10000000000",
+   "yes_price_bps": "3300",
+   "yes": "10000000000",
+   "no": "4925373134",
+   "residual_yes": "0",
+   "residual_no": "5074626866"
+  },
+  {
+   "target": "10000000000",
+   "yes_price_bps": "5000",
+   "yes": "10000000000",
+   "no": "10000000000",
+   "residual_yes": "0",
+   "residual_no": "0"
+  },
+  {
+   "target": "10000000000",
+   "yes_price_bps": "7100",
+   "yes": "4084507042",
+   "no": "10000000000",
+   "residual_yes": "5915492958",
+   "residual_no": "0"
+  },
+  {
+   "target": "10000000000",
+   "yes_price_bps": "9500",
+   "yes": "526315789",
+   "no": "10000000000",
+   "residual_yes": "9473684211",
+   "residual_no": "0"
+  }
+ ],
+ "pool": [
+  {
+   "yes": "10000000000",
+   "no": "10000000000",
+   "side": "yes",
+   "amount": "100000000",
+   "fee_bps": "150",
+   "buy_shares": "196039238",
+   "buy_fee": "1500000",
+   "buy_net": "98500000",
+   "after_buy_yes": "9902460762",
+   "after_buy_no": "10098500000",
+   "sell_shares": "98019619",
+   "sell_out": "48629540",
+   "sell_gross": "49370092",
+   "sell_fee": "740552",
+   "after_sell_yes": "9951110289",
+   "after_sell_no": "10049129908"
+  },
+  {
+   "yes": "10000000000",
+   "no": "10000000000",
+   "side": "no",
+   "amount": "2500000000",
+   "fee_bps": "150",
+   "buy_shares": "4438427783",
+   "buy_fee": "37500000",
+   "buy_net": "2462500000",
+   "after_buy_yes": "12462500000",
+   "after_buy_no": "8024072217",
+   "sell_shares": "2219213891",
+   "sell_out": "1272147206",
+   "sell_gross": "1291520007",
+   "sell_fee": "19372801",
+   "after_sell_yes": "11170979993",
+   "after_sell_no": "8951766101"
+  },
+  {
+   "yes": "4084507042",
+   "no": "10000000000",
+   "side": "yes",
+   "amount": "1000000",
+   "fee_bps": "100",
+   "buy_shares": "1394326",
+   "buy_fee": "10000",
+   "buy_net": "990000",
+   "after_buy_yes": "4084102716",
+   "after_buy_no": "10000990000",
+   "sell_shares": "697163",
+   "sell_out": "490056",
+   "sell_gross": "495007",
+   "sell_fee": "4951",
+   "after_sell_yes": "4084304872",
+   "after_sell_no": "10000494993"
+  },
+  {
+   "yes": "7000000000",
+   "no": "13000000000",
+   "side": "no",
+   "amount": "9999000000",
+   "fee_bps": "0",
+   "buy_shares": "17645743926",
+   "buy_fee": "0",
+   "buy_net": "9999000000",
+   "after_buy_yes": "16999000000",
+   "after_buy_no": "5353256074",
+   "sell_shares": "8822871963",
+   "sell_out": "5944320190",
+   "sell_gross": "5944320190",
+   "sell_fee": "0",
+   "after_sell_yes": "11054679810",
+   "after_sell_no": "8231807847"
+  },
+  {
+   "yes": "123456789",
+   "no": "987654321",
+   "side": "yes",
+   "amount": "5000001",
+   "fee_bps": "200",
+   "buy_shares": "5509476",
+   "buy_fee": "100001",
+   "buy_net": "4900000",
+   "after_buy_yes": "122847313",
+   "after_buy_no": "992554321",
+   "sell_shares": "2754738",
+   "sell_out": "2401656",
+   "sell_gross": "2450670",
+   "sell_fee": "49014",
+   "after_sell_yes": "123151381",
+   "after_sell_no": "990103651"
+  }
+ ]
+}

@@ -1,0 +1,18 @@
+[package]
+name = "lantern-faucet"
+version = "0.1.0"
+description = "Devnet-only test USDC faucet for Lantern. Never deployed to mainnet."
+edition = "2021"
+rust-version = "1.84"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "lantern_faucet"
+
+[dependencies]
+solana-program = "2.2"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))', 'cfg(feature, values("custom-heap", "custom-panic"))'] }

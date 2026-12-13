@@ -1,0 +1,232 @@
+# Lantern
+
+Community-funded prediction markets on Solana. Anyone proposes a yes/no market, the community funds its counterparty vault on a bonding curve, and Yes/No trading opens once the vault is full.
+
+This repo holds the whole protocol:
+
+- **`programs/lantern`**: the Anchor program (accounts, instructions, state machine).
+- **`crates/lantern-math`**: the curve, pool and settlement math, integer-exact, with no Solana dependencies.
+- **`programs/faucet`**: a devnet-only test-USDC faucet (one instruction, no state). Never deployed to mainnet.
+- **The app** (Vite + React + TypeScript): runs on **Solana devnet** by default: real transactions signed in your wallet, test USDC from the faucet. It can also run on the **preview ledger**: the program's instructions implemented in the browser with the same checks, error codes and math, with nothing sent on-chain.
+
+The design (architecture, accounts, instructions, state machine, math, risks, $LANTERN, parlays) is in **[docs/PROTOCOL.md](docs/PROTOCOL.md)**.
+
+## How a market works
+
+```
+propose_market ─► Funding ─(fund reaches target: graduates in the same instruction)─► Trading
+                     │ deadline passes                                                   │ close
+                     ▼                                                                   ▼
+                 Cancelled ─► refund (exact deposit)         propose_resolution (resolver) ─► Resolving
+                                                                 48 h, no challenge ─► finalize ─► Settled
+                                                                 challenge (+100 USDC) ─► Disputed ─► arbitrate ─► Settled
+Settled ─► redeem (1 USDC per winning share, 0.5 on Invalid) · claim_lp (pro-rata) · claim_bond
+```
+
+The rules that matter:
+
+- Every Yes + No pair is backed by exactly 1 USDC in the market's vault. After every instruction the program checks `vault ≥ pairs + LP fees + bonds`.
+- The vault only pays out by formula. No instruction lets the config authority or the arbitrator move funds.
+- No market can get stuck: every deadline can be acted on by anyone (`cancel_unfunded`, `finalize`).
+
+## Run it
+
+```
+npm install
+npm run dev            # devnet, http://localhost:5173
+npm run dev:preview    # preview ledger instead of devnet
+npm run build          # type-check + production build (devnet, no preview tools) into dist/ + per-route HTML
+npm run build:preview  # preview ledger, with the preview tools below switched on
+npm run preview        # serve dist/ on http://localhost:4173
+npm run test:protocol  # math + ledger tests (Node 22.6+; writes/checks tests/protocol/vectors.json)
+npm run devnet:smoke   # real devnet transactions through the app's client (needs the deployer keypair; see below)
+npm run devnet:lifecycle  # every instruction on devnet: three short markets settled, cancelled and disputed (~4 min)
+npm run devnet:leaderboard  # checks leaderboard volume, shares and P/L against the chain itself
+npm run rebate         # weekly $LANTERN fee rebates (keeper/rebate.mjs): dry run by default; npm run rebate -- --pay to send
+npm run check:deploy -- https://your-site.example   # checks a deployed site: pages, deep links, share pages, card, 404s, headers
+```
+
+`VITE_NETWORK=preview` switches any build to the preview ledger (`.env.preview` sets it for the preview scripts). `VITE_RPC_URL` points the app at another devnet RPC. Every variable is listed in [.env.example](.env.example).
+
+## Deploy (Vercel)
+
+Import the repository in Vercel (the framework preset is detected as Vite). [vercel.json](vercel.json) sets the build (`npm run build` into `dist/`), the two functions in `api/`, the rewrites and the headers. No variable is required: the app defaults to devnet and the addresses in [deployments/devnet.json](deployments/devnet.json).
+
+| Variable | Read by | What it's for |
+|---|---|---|
+| `LANTERN_RPC` | functions, at runtime | Strongly recommended: a dedicated devnet RPC for share pages and cards. All functions share Vercel's IP addresses, which the public RPC rate-limits. Stays on the server. |
+| `VITE_RPC_URL` | browsers, set at build | Recommended before promoting the site: a dedicated devnet RPC for visitors. It's compiled into the JavaScript, so use a key locked to your domain. |
+| `SITE_URL` | build and functions | Optional: your public origin (`https://…`, no trailing slash) for absolute share-image and canonical URLs. Without it, builds use Vercel's production domain (`VERCEL_PROJECT_PRODUCTION_URL`) and share pages use the request's host. |
+| `TOKEN_CA` | browsers, set at build | Leave unset until $LANTERN launches; the banner says "coming" until then. |
+
+Variables read at build time need a redeploy after a change. Never put `KEEPER_KEYPAIR` or any key on Vercel: the rebate keeper runs on your own machine. After each deploy, run `npm run check:deploy -- https://<your-domain>`.
+
+Routing: with `cleanUrls`, Vercel serves `index.html` at `/` only, so the SPA fallback rewrites to `/` (a rewrite to `/index.html` would 404 every deep link). `/api/`, `/assets/` and `/fonts/` are left out of the fallback, so a missing file is a real 404. A tab left open across a redeploy still points at the old build's page files, which are gone; when one fails to load, the app reloads once (Vite's `vite:preloadError`, at most once a minute) instead of showing a blank page.
+
+## Devnet
+
+The app talks to the Lantern program on devnet (addresses in [deployments/devnet.json](deployments/devnet.json)).
+
+- **Getting started:** connect Phantom, Solflare or Backpack. You need a little devnet SOL for fees (free at faucet.solana.com: choose Devnet, paste your address). Then press **Get 1,000 test USDC** in the wallet menu. That calls the faucet program, which owns the test-USDC mint authority, so no key is shipped in the app.
+- **Signing:** every transaction is dry-run on devnet first (`simulateTransaction`, no signature needed). If the program would refuse it (no SOL for fees, a closed market, a moved price), the app says why and the wallet never opens. Then the wallet signs and the app sends through its own devnet RPC, so the transaction goes to devnet whatever network the wallet is set to. Wallets still check transactions on their own network, so set Phantom to devnet (Settings → Developer Settings → Testnet Mode → Solana Devnet). A signing error that looks like a network mismatch says exactly that. Every confirmed transaction has a Solana Explorer link in its toast. If the RPC won't serve the confirmed transaction's logs (rate limits), the dry run's events stand in, so a transaction that landed is never reported as failed.
+- **No SOL:** while the wallet has no devnet SOL, action buttons read "Get devnet SOL first" with a faucet link.
+- **Short windows:** devnet's Config uses `DEVNET_PARAMS` (`src/protocol/ledger.ts`): trading can close 30 s after funding ends, a proposed outcome can be challenged for 1 minute, and the arbitrator has 5 minutes. Mainnet will use `PARAMS` (1 day, 48 hours, 7 days). Markets copy the windows when they're proposed, so the earlier devnet markets (#0 to #4) keep the long ones. `devnet:smoke` applies them with `update_config`. The UI shows each market's own windows.
+- **Test market:** on devnet the Propose page has a **Devnet test market** panel. It creates a market that closes in 2, 5 or 10 minutes with your wallet as its resolver, so the whole lifecycle (fund, trade, propose the outcome, settle, redeem, claim) runs from one wallet in minutes. Step-by-step: [docs/devnet-phantom-test.md](docs/devnet-phantom-test.md).
+- **Clock:** deadlines are checked against the chain's clock (the Clock sysvar), which can be seconds off this computer's. Each snapshot reads it, and the app runs on chain time, leaning a second late. Market pages re-read right after each deadline, and the last ten minutes count down in seconds.
+- **Reading:** the app builds the same `LedgerData` the preview ledger uses from the chain, so the indexer and every page work unchanged. It reads market and LP accounts, vault balances, your wallet's token accounts and SOL, and every program event from transaction logs. Accounts are read every 20 s while the tab is visible and right after each transaction. Event history is cached in localStorage and only new transactions are fetched.
+- **History and rate limits:** each historical transaction costs one `getTransaction` call, which the public RPC rate-limits hard. So history loads after the markets, at most 25 transactions per refresh, and a rate limit just ends that read; the next one resumes where it stopped. Charts, volume and P/L can lag on a first visit. For heavier use set `VITE_RPC_URL` to a dedicated devnet RPC, or add an indexer.
+- **Market metadata:** the market account holds the question, `rules_hash` and a 128-byte `rules_uri`. On devnet `rules_uri` is `lantern:<category>|<source URL>`, and the rules text goes in a Memo instruction in the propose transaction, verified against `rules_hash` when read back. Everything has to fit in one 1,232-byte transaction, so the propose form shows how many characters of rules are left (about 300 to 400). Mainnet will point `rules_uri` at Arweave instead.
+- **Roles on devnet:** the deployer `2dS5…W8R5` is the upgrade authority, config authority, arbitrator and the "resolver council" option. Mainnet needs separate keys (a multisig for the arbitrator and upgrade authority).
+- **First visit:** the header's **Devnet beta** badge links to How it works → Try the devnet beta (wallet, devnet mode, SOL faucet, test USDC). The connect dialog repeats the Phantom steps and links wallets to install when none is found.
+- **Burner wallet (preview tools only):** in `npm run dev`, the connect dialog offers a burner wallet: a throwaway devnet keypair kept in this browser's localStorage, for trying devnet without an extension. It still needs devnet SOL. It reconnects after reloads until you press Disconnect.
+
+## Share cards (X and other link previews)
+
+Link previews don't run JavaScript, so market links get their card from the server:
+
+- **`/m/<number>`** is the link to share (the market page's **Post to X** and **Copy market link** use it). It returns a small HTML page with the market's own Open Graph and Twitter tags (`summary_large_image`), then forwards people to `/markets/<slug>`. An unknown number gets a 404 page with the site card.
+- **`/api/card?id=<number>`** is a 1200×630 PNG: the question, the Yes/No odds bar (or funding progress, the outcome, or "didn't reach its target"), volume and the Lantern logo, in the site's colours and fonts. The page's image URL includes the stage, price and volume, so a re-shared link shows the current odds instead of a cached card.
+- **Where the code is:** `server/` (plain Node ESM: `market.mjs` reads the market account, `share.mjs`, `card.mjs`, `routes.mjs` with Web-standard handlers). `api/card.mjs` and `api/m/[id].mjs` mount them as Vercel Functions, and [vercel.json](vercel.json) rewrites `/m/:id` to them. The same config sends link-preview bots that fetch `/markets/<slug>` to the share page, and adds the SPA fallback. In `npm run dev` and `npm run preview`, a Vite plugin serves the same routes.
+- **Rendering:** satori lays the card out as SVG and resvg turns it into PNG (about 45 KB, 0.2 s once warm). satori can't read woff2, so `server/fonts` holds TTF copies of the site's own fonts, made by `node scripts/card-fonts.mjs` (rerun it only if the fonts change). Questions get smaller type as they get longer and are clamped to 3 or 4 lines, so the odds bar always stays in frame.
+- **Absolute URLs:** previews need them. The server uses `SITE_URL` if set, else the request's host. The static pages' share tags use `SITE_URL`, else Vercel's production domain.
+
+## $LANTERN and the weekly fee rebate
+
+- **In the app:** a dismissible banner under the header, and a modal (also linked from the Vaults page). They say Lantern runs 100% in USDC, and that wallets holding 1,000,000+ $LANTERN get the protocol's part of the fee on their own trades back in USDC every week. Before launch they say the token isn't live and that any token using the name isn't Lantern's. `TOKEN_CA` (the mint address) shows it with a copy button and a Solscan link, and brings the banner back for people who dismissed it.
+- **Settings:** [src/token.json](src/token.json): `symbol`, `rebateMinTokens` (1,000,000) and `rebateShareBps` (10,000 = the protocol's whole 0.3%). The app and the keeper both read this file, so the banner and the payouts can't disagree.
+- **Keeper:** [keeper/rebate.mjs](keeper/rebate.mjs).
+  - **What it computes:** for one ISO week (Monday 00:00 → Monday 00:00 UTC; default: the last full week), it reads every `Traded` event from the chain and sums each wallet's protocol fee with the program's own split.
+  - **Fee check:** in every trade transaction it checks the fee against what the treasury actually received.
+  - **Who qualifies:** wallets holding at least the threshold of `TOKEN_CA` when it runs.
+  - **Dry run (default):** prints a table and writes `keeper/out/rebates-<week>.json` and `.csv`.
+  - **`--pay`:** sends the USDC from the treasury and needs `KEEPER_KEYPAIR`, the treasury token account's owner. If the treasury is a multisig, pay from the CSV instead. Every payment carries the memo `lantern-rebate:<week>`, and `keeper/paid/<week>.json` records each wallet as its transaction confirms. Reruns skip paid wallets and stop if the chain shows rebate payments for that week that aren't in the record.
+  - **Refuses** to pay a week that isn't over (unless `--allow-open-week`, for tests) and won't pay the treasury's own owner. `--force` overrides the on-chain payment check.
+  - Other flags: `--week 2026-W50|current`, `--min-tokens`, `--share-bps`, `--min-payout`, `--only`, `--no-cache`.
+  - **Cache:** transactions it has read are kept in `keeper/cache` (git-ignored), so the `--pay` run after a dry run doesn't read them all again.
+- **Run it weekly** (cron or a scheduled job) with a dedicated RPC in `LANTERN_RPC`: it makes one `getTransaction` per program transaction, which the public RPC rate-limits.
+- **Eligibility** is the balance when the keeper runs, so a wallet could buy the token just before it runs and sell after. A time-weighted or snapshot-at-a-random-time balance closes that; not built.
+- **Legal:** a token that pays holders out of protocol fees may be treated as a security in some places. docs/PROTOCOL.md already flags fee-sharing tokens for legal review before launch.
+
+## Program (Rust / Anchor)
+
+Program ID: `BkyvEtoqaE78fG3hpSiMbUf6rBka7ZkTw6GHkQBjXkgY`, **live on devnet** (test USDC, no real money). Every devnet address (config, test USDC mint, treasury, markets) is in [deployments/devnet.json](deployments/devnet.json). The program keypair and the upgrade-authority keypair live only on the build machine (WSL); never commit them.
+
+Built in WSL (Ubuntu) with **Agave/Solana CLI 4.5.0**, **cargo-build-sbf 4.5.0** (platform-tools v1.57, Rust 1.95) and Anchor 0.31 (program crates; the Anchor CLI is only used for the IDL).
+
+```
+cargo test -p lantern-math                                   # math + parity with tests/protocol/vectors.json
+cargo build-sbf --arch v3 --manifest-path programs/lantern/Cargo.toml --sbf-out-dir target/deploy      # deployable binary
+cargo build-sbf --arch v0 --manifest-path programs/lantern/Cargo.toml --sbf-out-dir target/deploy-v0   # test binary
+cargo test -p lantern --test lifecycle -- --nocapture        # the compiled program, end to end, in LiteSVM
+anchor idl build -o idl/lantern.json                         # IDL for the Anchor client
+```
+
+Deploy and smoke-test on devnet:
+
+```
+solana program deploy target/deploy/lantern.so --program-id target/deploy/lantern-keypair.json --max-len 700000 --with-compute-unit-price 10000
+cargo build-sbf --arch v3 --manifest-path programs/faucet/Cargo.toml --sbf-out-dir target/deploy
+solana program deploy target/deploy/lantern_faucet.so --program-id target/deploy/lantern_faucet-keypair.json
+npm run devnet:smoke                                         # LANTERN_DEPLOYER_KEYPAIR=<upgrade authority keypair> on Windows
+```
+
+The smoke test sends every transaction through the app's own client (`src/protocol/devnet/lantern.ts`). On its first run it hands the test-USDC mint authority to the faucet's PDA. Faucet program: `Hm6YRMzofuk9WNmTT1mtFsXo1UR1KJ7ENaYNz7R5awFd`, mint authority PDA `6pkaC8GVkiFCRPNKgiCi6XiooiCHzwEgNRwoqt7ZsGeY` (25 KB, up to 10,000 test USDC per call, no rate limit).
+
+Notes:
+
+- **SBPF v3 is required to deploy.** Since SIMD-0500, devnet only accepts new deploys and upgrades built for SBPF v3 (mainnet was scheduled to follow with Agave 4.4). `cargo build-sbf` still defaults to v0, so always pass `--arch v3`. The 2.2 build tools' v3 output is rejected (`invalid file header`); use cargo-build-sbf 4.x.
+- **Agave 4 doesn't bundle the build tools.** Install them with `cargo install cargo-build-sbf --version 4.5.0 --locked` (installs `cargo-test-sbf` too).
+- **Tests run a v0 build.** LiteSVM 0.6 runs the Solana 2.2 runtime and can't load final v3 binaries, so `lifecycle.rs` loads `target/deploy-v0/lantern.so`: same source, same compiler. The deployed v3 binary is exercised by `scripts/devnet-smoke.ts`. Moving to Anchor 1.x and a current LiteSVM removes the split.
+- **Deploy through validators, not RPC.** Leave out `--use-rpc`: through the public devnet RPC, the upload managed ~3 writes a minute. Sent directly to validators, it took 20 seconds. The program account is sized at 700 KB (binary: 539 KB) to leave room for upgrades.
+- `scripts/devnet-smoke.ts` sets up devnet once (test USDC mint it controls, treasury, Config with `DEVNET_PARAMS`, applied with `update_config` if they differ), then runs a fresh market through propose → fund → graduate → buy/sell/mint/merge. It checks every fill against `src/protocol/math.ts` and the vault against what the market owes. Negative checks (wrong authority, trading before graduation, slippage) run as simulations. It writes only public addresses.
+- On devnet the deployer is also the Config authority, the arbitrator, the test-USDC mint authority and the treasury owner. Mainnet needs separate keys (a multisig for the arbitrator and upgrade authority).
+- `scripts/devnet-lifecycle.ts` runs every remaining instruction on devnet with short markets: a happy path (fund ×2 → graduate → buy, sell, mint, merge → close → propose Yes → finalize → redeem → LP claims → bond), failed funding (cancel → refund → bond), and a dispute (propose No → challenge → arbitrate Yes → redeem → both bonds). Every payout is checked against the math and every vault ends with only rounding dust.
+- `programs/lantern/tests/lifecycle.rs` covers the full lifecycle, failed funding and refunds, and the silent-resolver Invalid path. Every instruction fits the default 200k compute budget (largest: a first buy, ~116k, because it creates the trader's token accounts).
+- `rust-version = "1.84"` and the `blake3` 1.5.5 pin date from the 2.2 build tools; they still build with the 4.5 tools and can be relaxed later.
+- Next: a real-wallet run of [docs/devnet-phantom-test.md](docs/devnet-phantom-test.md), an indexer (so history doesn't depend on public-RPC `getTransaction` limits), then mainnet. Anchor 1.x is current; upgrading is a separate step.
+
+## Pages
+
+| Route | Page |
+|---|---|
+| `/` | Landing |
+| `/markets` | Markets (app home): stats, search, category + sort, stage tabs, card grid |
+| `/markets/:id` | Market detail: price or curve chart, trade/fund/resolution panel, collateral breakdown, lifecycle |
+| `/markets/:id/funding` | Funding curve: full curve, your deposits on it, the math with this market's numbers, deposit list |
+| `/vault` | Vaults: totals, every vault, your LP stakes, how backing works, $LANTERN (planned) |
+| `/propose` | Propose a market: form + live preview and cost panel |
+| `/portfolio` | Positions, vault stakes, your proposals |
+| `/leaderboard` | Ranked by volume, profit or vault funding |
+| `/how-it-works` | Propose, fund, trade, resolve, settle, contract address, risks |
+
+## Checking every state (preview tools)
+
+Only in `npm run dev` and `npm run build:preview`. A normal `npm run build` ignores all of this.
+
+Add `?state=` to any URL (combine with commas):
+
+| Value | What you see |
+|---|---|
+| `loading` | Skeletons in the same layout, forever |
+| `empty` | Empty states (no markets, no positions, no leaderboard rows) |
+| `error` | Error states with a Try again button |
+| `connected` | The demo wallet (it holds positions, LP stakes and a proposal in the sample world) |
+| `disconnected` | Forces the wallet-not-connected state |
+| `wrong-network` | Wrong-network banner, warning header button, blocked actions |
+| `tx-rejected` | The next transaction is declined in the wallet (error toast) |
+| `tx-failed` | The next transaction fails at the network (error toast) |
+
+Examples: `/portfolio?state=connected,empty`, `/markets/sol-300-mar27?state=wrong-network`.
+
+With preview tools on the preview ledger, the connect dialog also offers a **demo wallet**, and each market page has a **preview clock** to skip past deadlines (funding, close, challenge, arbitration) and a **reset** for the preview data. Real wallets get 1,250 test USDC on the preview ledger the first time they connect. Sample traders keep trading every 20–45 seconds while a tab is open. On devnet, preview tools offer the burner wallet instead, and `?state=` still works for the loading, empty, error and toast states.
+
+## Where things live
+
+```
+src/
+  config.ts              network switch (devnet / preview), RPC, USDC mint, fees, bond, program address, preview tools
+  protocol/              math.ts (mirror of crates/lantern-math), ledger.ts (the program's instructions),
+                         indexer.ts (prices, volume, PnL from events), seed.ts (sample world),
+                         store.ts (the ledger the app reads: preview ledger, or devnet snapshots),
+                         chain.ts (every instruction the UI runs, on either network)
+  protocol/devnet/       lantern.ts (PDAs, instruction builders, sending, snapshot reader; also used by
+                         scripts/devnet-smoke.ts), backend.ts (loaded on demand: client, event cache, burner)
+  data/                  types and the data layer (api.ts): reads the ledger through the indexer
+  lib/                   formatting, clipboard, wallet + program error messages, transaction runner (tx.ts)
+  wallet/                Solana Wallet Adapter wrapper (status, balance, modal, faucet button), signer.ts
+deployments/devnet.json  public devnet addresses (program, config, test USDC, faucet, smoke-test markets)
+scripts/                 devnet-smoke.ts, devnet-lifecycle.ts, devnet-leaderboard-check.ts, card-fonts.mjs, prerender-meta.mjs, check-deploy.mjs
+server/                  share pages and PNG cards (plain Node ESM), mounted by api/ (Vercel) and vite.config.ts
+keeper/rebate.mjs        weekly $LANTERN fee-rebate keeper
+src/token.json           token settings shared by the app and the keeper
+  components/            shell (header, nav, wallet button, banner, footer), ui primitives,
+                         Icon (the only way icons render), Select, DateTimePicker, Address,
+                         Toaster (sonner), market card / odds / funding bars, charts, panels
+  assets/brands/         third-party logos from SVGL (X, Solana)
+  pages/                 one file per page
+  styles/                tokens.css (colours, fonts, sizes) → base → components → pages
+```
+
+## Brand
+
+Starter identity, easy to swap in `src/styles/tokens.css`: dark night background, amber accent for actions only (buttons, links, focus, selection), teal for Yes, rose for No, neutral grey for funding. Fonts are Space Grotesk (headings), Manrope (UI) and JetBrains Mono (numbers), self-hosted as Latin-only woff2 files in `public/fonts` (licences alongside), with the three most-used weights preloaded.
+
+Design tokens: one type scale (`--fs-*`), one spacing scale (`--sp-4` to `--sp-64`), one radius (`--radius`, plus `--radius-inner` for nested elements and `--radius-full` for pills), two shadows (`--shadow-raised`, `--shadow-overlay`), and motion tokens (`--dur-1..3` = 150/200/300ms, `--ease`). Use them; don't add raw values. The logo (Counterparty mark + outlined wordmark) lives in `src/brand/logo.ts` and `public/favicon.svg`; the full kit is in `../logo`.
+
+## Conventions
+
+- **Icons:** always `<Icon as={…} size="sm|md|lg" />` (lucide-react, 1.75px stroke, 16/20/24px). Brand marks use `<BrandLogo>` with SVGL files only.
+- **Feedback:** toasts go through sonner (`toast` from `sonner`). Every error says what happened and what to do next. Wallet errors go through `describeWalletError`.
+- **Transactions:** use `useTx().run({ label, exec })` with an async `exec` that calls `chain.<instruction>()` (devnet: signs, sends, confirms, re-reads; preview: runs on the ledger). It shows one toast (waiting → done with an explorer link, or failed with the program error explained) and blocks double presses. Every action panel also shows the instruction it signs ("What you'll sign").
+- **Addresses:** always `<Address address={…} />` (first 4 … last 4, with copy).
+
+## Known gaps
+
+- **Real wallets:** connect uses Wallet Standard (Phantom, Solflare, Backpack…). Every devnet instruction has run through the app's client (scripts) and the burner wallet (same signing path: dry run, `signTransaction`, send); a run with a real extension is in [docs/devnet-phantom-test.md](docs/devnet-phantom-test.md).
+- **Wrong network:** wallets don't tell apps which network they're on. The app sends to devnet itself, tells people how to set Phantom to devnet (connect dialog, wallet menu), and explains signing errors that look like a network mismatch. `?state=wrong-network` previews the warning state.
+- **No indexer yet:** devnet history comes from public-RPC transaction reads, which are rate-limited (see Devnet). Running scripts and the app from one machine at the same time makes the app's reads fail with 429s until the script ends. While history is still loading, the leaderboard says how many transactions are left and reads the next chunk right away (backing off when rate-limited) instead of waiting for the 20 s poll.
+- **Leaderboard accuracy:** `scripts/devnet-leaderboard-check.ts` checks it against the chain itself. Each market's event volume equals its on-chain counter. The shares replayed from events equal every wallet's token accounts. Each wallet's P/L equals the USDC that actually moved in its trades plus its holdings at today's price. Each ranking lists only wallets that have that metric (traders for volume and P/L, backers for funded), and refunds come out of "funded".
+- **Share cards on a host:** the routes run in `npm run dev`/`preview` and as Vercel Functions (`api/`, `vercel.json`). Cards were checked for every stage (trading, funding, closed, resolved, cancelled) and for 160-character questions. The Vercel build was checked with the Vercel CLI (`vercel build` on Linux, from a clean install of the committed files): the routing table, and both functions run from their own bundles. A live deploy and X's own card preview haven't been tried yet; other hosts need a thin adapter around `server/routes.mjs`.
+- **Dependency advisories:** routing is on React Router 7 (`react-router` 7.18.7, which fixes the v6 advisories; v8 needs React 19). `npm audit` still flags old packages inside Anchor and web3.js (TOML parsing in Anchor's workspace loader, JSON-stream parsing of RPC replies), all on trusted input and with no upstream fix.
+- **Parlays and $LANTERN staking:** designed in docs/PROTOCOL.md, not built (v1.1).
+- **Bundle size:** the first load is about 100 kB gzipped. Each page loads its own chunk. On devnet the chain client (Anchor + IDL, about 49 kB gzipped, plus the shared web3.js chunk) loads right after the first paint to read markets. The wallet stack (Wallet Adapter) loads only when someone hovers or presses Connect, or on idle for returning visitors with a remembered wallet.

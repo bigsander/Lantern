@@ -1,0 +1,38 @@
+{
+  "siteName": "Lantern",
+  "pitch": "Yes/No prediction markets on Solana that anyone can create.",
+  "routes": {
+    "404": {
+      "title": "Page not found · Lantern",
+      "description": "This page doesn't exist on Lantern. Head back home or browse markets."
+    },
+    "/": {
+      "title": "Lantern: Yes/No prediction markets on Solana that anyone can create",
+      "description": "Propose a yes/no question, back the vault that takes the other side, and trade Yes or No in USDC once it's funded. Built on Solana."
+    },
+    "/markets": {
+      "title": "Markets · Lantern",
+      "description": "Browse Lantern prediction markets on Solana: markets being funded, trading now and resolved, with live Yes/No prices in USDC."
+    },
+    "/vault": {
+      "title": "Vaults · Lantern",
+      "description": "Every Lantern market has its own USDC vault, funded by the community on a bonding curve. See every vault, how backers earn, and your stakes."
+    },
+    "/propose": {
+      "title": "Propose a market · Lantern",
+      "description": "Ask a yes/no question with a clear source and closing date. If the community funds its vault, trading opens on Lantern."
+    },
+    "/portfolio": {
+      "title": "Portfolio · Lantern",
+      "description": "Your Lantern positions, vault stakes and market proposals, read from your Solana wallet."
+    },
+    "/leaderboard": {
+      "title": "Leaderboard · Lantern",
+      "description": "Every wallet that traded on Lantern or funded a vault, ranked by volume, profit or funding."
+    },
+    "/how-it-works": {
+      "title": "How it works · Lantern",
+      "description": "How Lantern markets are proposed, funded on a bonding curve, traded and resolved on Solana, and what the risks are."
+    }
+  }
+}

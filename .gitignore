@@ -1,0 +1,32 @@
+# Dependencies and build output
+node_modules
+dist
+target
+.anchor
+test-ledger
+.vercel
+*.tsbuildinfo
+
+# Logs and OS files
+*.log
+.DS_Store
+Thumbs.db
+
+# Env files: only the two committed ones (no secrets in either) are allowed
+.env
+.env.*
+!.env.example
+!.env.preview
+
+# Key files: never commit a keypair, wherever it ends up
+*keypair*.json
+id.json
+*.pem
+*.key
+
+# Local tool settings
+.claude/
+
+# Rebate keeper reports and RPC cache (keeper/paid is tracked on purpose: it is the payout record)
+keeper/out
+keeper/cache

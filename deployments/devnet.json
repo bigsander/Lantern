@@ -1,0 +1,45 @@
+{
+  "cluster": "devnet",
+  "rpc": "https://api.devnet.solana.com",
+  "programId": "BkyvEtoqaE78fG3hpSiMbUf6rBka7ZkTw6GHkQBjXkgY",
+  "programData": "HJYXrQp54gg8A1urZM7rbJfvd6eRPmQiaMPnJCKHrw6h",
+  "upgradeAuthority": "2dS5WtxuFJERDeN1ytkUt2LERB2aSDK1d8wY9JgiW8R5",
+  "config": "21MQQTrtw389GmXA3Q1hsbmjGYiYGYFysfraPeivycfY",
+  "usdcMint": "8Jdx1n1RQaJg1aD12EgAV9pnWGqjMuRQLUBpdWLC6k5E",
+  "treasury": "5AqVmGeFL7ujx9bn5DRFeRiJJNrMxi5kNaVENKGJtnCD",
+  "arbitrator": "2dS5WtxuFJERDeN1ytkUt2LERB2aSDK1d8wY9JgiW8R5",
+  "faucetProgram": "Hm6YRMzofuk9WNmTT1mtFsXo1UR1KJ7ENaYNz7R5awFd",
+  "faucetMintAuthority": "6pkaC8GVkiFCRPNKgiCi6XiooiCHzwEgNRwoqt7ZsGeY",
+  "markets": [
+    {
+      "id": 0,
+      "address": "3W2X1nhGG6zLo2jzMVwnge82N5zkhXm8piCJkZAJ7hS5",
+      "question": "Devnet smoke test #0: does the Lantern program run a market end to end?",
+      "fundingDeadline": 1797328883,
+      "closeTs": 1797418883,
+      "resolveBy": 1798023683
+    },
+    {
+      "id": 1,
+      "address": "jPasXZoeixhdk1q4Lxe66GahuPJumqbY9N4mdYxZvsq",
+      "question": "Devnet smoke test #1: does the Lantern program run a market end to end?"
+    },
+    {
+      "id": 3,
+      "address": "D1bnevYab3GeUmZjHapJHFo3ukcKxtgB84Fw8oZt83jB",
+      "question": "Devnet smoke test #3: does the Lantern program run a market end to end?",
+      "fundingDeadline": 1797332281,
+      "closeTs": 1797422281,
+      "resolveBy": 1798027081
+    },
+    {
+      "id": 4,
+      "address": "EkCE3u4ijoke1hVd8BbNUFi24Fh8Y6xRoD7SsproGSmz",
+      "question": "Devnet smoke test #4: does the Lantern program run a market end to end?",
+      "fundingDeadline": 1797344379,
+      "closeTs": 1797434379,
+      "resolveBy": 1798039179
+    }
+  ],
+  "updatedAt": "2026-12-13T14:21:23.206Z"
+}
