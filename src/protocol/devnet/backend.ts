@@ -1,20 +1,22 @@
 /**
- * Devnet backend, loaded on demand (it carries web3.js and Anchor): the Lantern client bound to the
- * app's devnet deployment, the event cache kept in localStorage between visits, the instruction
- * calls the UI makes, and the burner wallet for preview tools.
+ * Chain backend (mainnet or devnet), loaded on demand (it carries web3.js and Anchor): the Lantern
+ * client bound to the app's deployment, the event cache kept in localStorage between visits, the
+ * instruction calls the UI makes, and the burner wallet for devnet preview tools.
  */
 import './polyfill';
-import { Connection, Keypair, PublicKey } from '@solana/web3.js';
+import { Keypair, PublicKey } from '@solana/web3.js';
 import idl from '../../../idl/lantern.json';
-import { DEVNET, RPC_ENDPOINT } from '../../config';
+import { DEPLOYMENT, NETWORK, RPC_ENDPOINT } from '../../config';
 import type { Outcome, Side } from '../math';
 import { LanternClient, emptyCache, type ChainSigner, type EventCache, type RawEvent, type Snapshot } from './lantern';
+import { connect } from './rpc';
 
-const client = new LanternClient(new Connection(RPC_ENDPOINT, 'confirmed'), idl, DEVNET);
+const client = new LanternClient(connect(RPC_ENDPOINT), idl, DEPLOYMENT);
 
-/* ── Snapshot, with the event cache persisted per program ── */
+/* ── Snapshot, with the event cache persisted per network and program ── */
 
-const CACHE_KEY = `lantern-devnet-cache-v1:${DEVNET.programId}`;
+// Mainnet and devnet share the program address, so the network is part of the key.
+const CACHE_KEY = `lantern-${NETWORK}-cache-v1:${DEPLOYMENT.programId}`;
 const replacer = (_k: string, v: unknown) => (typeof v === 'bigint' ? { $n: v.toString() } : v);
 const reviver = (_k: string, v: any) => (v && typeof v === 'object' && typeof v.$n === 'string' && Object.keys(v).length === 1 ? BigInt(v.$n) : v);
 
@@ -51,6 +53,7 @@ const ev = (events: RawEvent[], name: string) => events.find((e) => e.name === n
 
 /** Each call signs with `signer`, waits for confirmation and returns what the program reported. */
 export const ops = {
+  /** Devnet only: test USDC from the faucet program. */
   async faucet(signer: ChainSigner, amount: bigint) {
     const r = await client.send(client.faucetIxs(signer.publicKey, amount), signer);
     return { amount, signature: r.signature };
@@ -144,9 +147,10 @@ const BURNER_KEY = 'lantern-devnet-burner';
 
 /**
  * A throwaway devnet keypair kept in this browser's localStorage, for trying devnet without a wallet
- * extension. Only offered with preview tools on (dev server and preview builds); never holds real money.
+ * extension. Only offered with preview tools on a devnet build (BURNER_WALLET); never on mainnet.
  */
 export function burner(): { address: string; signer: ChainSigner } {
+  if (NETWORK !== 'devnet') throw new Error('The burner wallet is devnet only.');
   let kp: Keypair | null = null;
   try {
     const raw = localStorage.getItem(BURNER_KEY);

@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 import { Users, Clock } from 'lucide-react';
 import type { Market, OutcomeLabel } from '../data/types';
+import { IS_DEVNET } from '../config';
 import { fmtCents, fmtCompact, fmtCount, fmtPct, fmtUsdc, noWidow } from '../lib/format';
 import { Sparkline } from './charts';
 import { Skeleton, StageBadge } from './ui';
@@ -44,11 +45,41 @@ function change7d(m: Market) {
   return h[h.length - 1] - h[h.length - 169];
 }
 
-export function MarketCard({ m, preview = false }: { m: Market; preview?: boolean }) {
+/** Devnet fixtures: the smoke, lifecycle and test markets created by the scripts and the test-market panel. Never on mainnet. */
+export function isDevnetFixture(question: string) {
+  return IS_DEVNET && /^Devnet (smoke|lifecycle|test)\b/i.test(question);
+}
+
+const RING_R = 20.25; // 44px box minus the 3.5px stroke, halved
+const RING_C = 2 * Math.PI * RING_R;
+
+/** The Yes chance as a ring beside the big percent. Decorative: the percent next to it is what's read out. */
+function YesRing({ yes }: { yes: number }) {
+  const arc = Math.min(1, Math.max(0, yes)) * RING_C;
+  return (
+    <svg className="yes-ring" width="44" height="44" viewBox="0 0 44 44" aria-hidden="true" focusable="false">
+      <circle className="yes-ring-track" cx="22" cy="22" r={RING_R} fill="none" strokeWidth="3.5" />
+      {arc > 0.5 && (
+        <circle
+          className="yes-ring-arc" cx="22" cy="22" r={RING_R} fill="none" strokeWidth="3.5" strokeLinecap="round"
+          strokeDasharray={`${arc.toFixed(2)} ${RING_C.toFixed(2)}`} transform="rotate(-90 22 22)"
+        />
+      )}
+    </svg>
+  );
+}
+
+export function MarketCard({ m, preview = false, featured = false }: { m: Market; preview?: boolean; featured?: boolean }) {
+  const test = isDevnetFixture(m.question);
+  const size = featured ? 'lg' : 'md';
+  const spark = featured ? { width: 220, height: 56 } : { width: 128, height: 40 };
   const body = (
     <>
       <div className="card-top">
-        <span className="card-cat">{m.category}</span>
+        <span className="card-tags">
+          <span className="card-cat">{m.category}</span>
+          {test && <span className="test-chip">Test</span>}
+        </span>
         <StageBadge stage={m.stage} />
       </div>
       <h3 className="card-q">{noWidow(m.question)}</h3>
@@ -67,7 +98,7 @@ export function MarketCard({ m, preview = false }: { m: Market; preview?: boolea
               </div>
             )}
           </div>
-          <FundingProgress raised={m.fundingRaised} target={m.fundingTarget} />
+          <FundingProgress raised={m.fundingRaised} target={m.fundingTarget} size={size} />
         </>
       ) : m.stage === 'resolved' ? (
         <>
@@ -77,21 +108,24 @@ export function MarketCard({ m, preview = false }: { m: Market; preview?: boolea
               <span className="figure-label">final result</span>
             </div>
           </div>
-          <OddsBar yes={m.yesPrice} outcome={m.outcome} />
+          <OddsBar yes={m.yesPrice} outcome={m.outcome} size={size} />
         </>
       ) : (
         <>
           <div className="card-figure">
             <div>
-              <span className="figure-big mono">{fmtPct(m.yesPrice)}</span>
+              <div className="figure-value">
+                <span className="figure-big mono">{fmtPct(m.yesPrice)}</span>
+                <YesRing yes={m.yesPrice} />
+              </div>
               <span className="figure-label">{m.stage === 'resolving' ? 'last Yes price' : 'chance of Yes'}</span>
             </div>
             <div className="figure-side">
-              <Sparkline points={m.history.slice(-168)} />
+              <Sparkline points={m.history.slice(-168)} width={spark.width} height={spark.height} area />
               <DeltaText d={change7d(m)} />
             </div>
           </div>
-          <OddsBar yes={m.yesPrice} />
+          <OddsBar yes={m.yesPrice} size={size} />
         </>
       )}
 
@@ -110,9 +144,10 @@ export function MarketCard({ m, preview = false }: { m: Market; preview?: boolea
       </div>
     </>
   );
-  if (preview) return <div className="market-card is-preview">{body}</div>;
+  const cls = `market-card${featured ? ' is-featured' : ''}${test ? ' is-test' : ''}`;
+  if (preview) return <div className={`${cls} is-preview`} data-cat={m.category}>{body}</div>;
   return (
-    <Link to={`/markets/${m.id}`} className="market-card">
+    <Link to={`/markets/${m.id}`} className={cls} data-cat={m.category}>
       {body}
     </Link>
   );

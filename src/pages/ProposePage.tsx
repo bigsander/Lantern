@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { toast } from 'sonner';
 import { CheckCircle2, Info, LayoutTemplate } from 'lucide-react';
 import { CATEGORIES, type Category, type Market } from '../data/types';
-import { DEVNET, IS_DEVNET, MAX_FUNDING_TARGET, MIN_FUNDING_TARGET, PROPOSAL_BOND, SIMULATED_TX } from '../config';
+import { IS_DEVNET, MAX_FUNDING_TARGET, MIN_FUNDING_TARGET, ON_CHAIN, PROPOSAL_BOND, RESOLVER_COUNCIL_ADDRESS, SIMULATED_TX } from '../config';
 import { fmtPct, fmtShares, fmtUsdc, nowMs } from '../lib/format';
 import { useTx } from '../lib/tx';
 import { useLanternWallet } from '../wallet/WalletContext';
@@ -23,21 +23,21 @@ import { chain } from '../protocol/chain';
 
 type Resolver = 'me' | 'council';
 
-/** On devnet the deployer stands in for the resolver council. */
-const COUNCIL = IS_DEVNET ? DEVNET.arbitrator : RESOLVER_COUNCIL;
+/** The resolver council's address from the deployment (on devnet the deployer stands in; the preview ledger uses a sample key). */
+const COUNCIL = ON_CHAIN ? RESOLVER_COUNCIL_ADDRESS : RESOLVER_COUNCIL;
 
 /**
- * Devnet keeps a market's rules in a memo inside the propose transaction, and its category and
- * source in rules_uri (128 bytes max). A transaction holds 1,232 bytes; memo + propose_market + fund
- * take 673 of them before the question, rules and rules_uri (measured by scripts/devnet-smoke.ts),
- * so this is what's left, less a small margin.
+ * On-chain, a market's rules travel in a memo inside the propose transaction, and its category and
+ * source in rules_uri (128 bytes max). A transaction holds 1,232 bytes; the two priority-fee
+ * instructions + memo + propose_market + fund take 727 of them before the question, rules and
+ * rules_uri (measured with LanternClient.txSize), so this is what's left, less a small margin.
  */
-const DEVNET_TEXT_ROOM = 1232 - 673 - 8;
+const TX_TEXT_ROOM = 1232 - 727 - 8;
 const RULES_URI_MAX = 128;
 const bytes = (t: string) => new TextEncoder().encode(t).length;
 const uriBytes = (f: { category: string; source: string }) => bytes(`lantern:${f.category}|${f.source.trim()}`);
-/** Devnet: bytes of rules that still fit with this question, category and source. */
-const rulesRoom = (f: { question: string; category: string; source: string }) => DEVNET_TEXT_ROOM - bytes(f.question.trim()) - uriBytes(f);
+/** On-chain: bytes of rules that still fit with this question, category and source. */
+const rulesRoom = (f: { question: string; category: string; source: string }) => TX_TEXT_ROOM - bytes(f.question.trim()) - uriBytes(f);
 
 interface Form {
   question: string;
@@ -80,10 +80,10 @@ function validate(f: Form, balance: number | null) {
     e.source = 'Add a public link people can check, starting with https://';
   }
   if (f.rules.trim().length < 30) e.rules = 'Say exactly what counts as Yes (at least 30 characters).';
-  if (IS_DEVNET && !e.source && uriBytes(f) > RULES_URI_MAX)
-    e.source = `On devnet the link is stored on the market account: keep it under ${RULES_URI_MAX - uriBytes({ ...f, source: '' })} characters.`;
-  if (IS_DEVNET && !e.rules && bytes(f.rules.trim()) > rulesRoom(f))
-    e.rules = `On devnet the rules travel inside the transaction: shorten them by ${bytes(f.rules.trim()) - Math.max(0, rulesRoom(f))} characters, or shorten the question or link.`;
+  if (ON_CHAIN && !e.source && uriBytes(f) > RULES_URI_MAX)
+    e.source = `The link is stored on the market account: keep it under ${RULES_URI_MAX - uriBytes({ ...f, source: '' })} characters.`;
+  if (ON_CHAIN && !e.rules && bytes(f.rules.trim()) > rulesRoom(f))
+    e.rules = `The rules travel inside the transaction: shorten them by ${bytes(f.rules.trim()) - Math.max(0, rulesRoom(f))} characters, or shorten the question or link.`;
   const t = parseFloat(f.target);
   if (!t || t < MIN_FUNDING_TARGET) e.target = `Enter at least ${fmtUsdc(MIN_FUNDING_TARGET)} USDC.`;
   else if (t > MAX_FUNDING_TARGET) e.target = `Enter at most ${fmtUsdc(MAX_FUNDING_TARGET)} USDC.`;
@@ -164,7 +164,7 @@ export default function ProposePage() {
       label: `Propose a market and pay ${fmtUsdc(PROPOSAL_BOND + (seedQuote?.cost ?? 0), 2)} USDC`,
       exec: async () => {
         // A minute's margin so a wallet clock slightly ahead of the chain can't overshoot the 14-day limit.
-        const now = getLedger().now() - (IS_DEVNET ? 60 : 0);
+        const now = getLedger().now() - (ON_CHAIN ? 60 : 0);
         // propose_market (+ fund for the seed) in one transaction: both land or neither does.
         const r = await chain.propose(me, {
           question: f.question, rules: f.rules, source: f.source, category: f.category,
@@ -227,7 +227,7 @@ export default function ProposePage() {
             <input id="p-source" type="url" inputMode="url" value={f.source} onChange={set('source')} onBlur={blur('source')} placeholder="https://" {...aria('source')} />
           </Field>
           <Field id="p-rules" label="What counts as Yes" error={show('rules')}
-            hint={`Be exact: dates, time zone, thresholds, what happens in edge cases. It’s fixed once proposed.${IS_DEVNET ? ` On devnet it travels inside the transaction: ${Math.max(0, rulesRoom(f) - bytes(f.rules.trim()))} characters left.` : ''}`}>
+            hint={`Be exact: dates, time zone, thresholds, what happens in edge cases. It’s fixed once proposed.${ON_CHAIN ? ` It travels inside the transaction: ${Math.max(0, rulesRoom(f) - bytes(f.rules.trim()))} characters left.` : ''}`}>
             <textarea id="p-rules" rows={4} value={f.rules} onChange={set('rules')} onBlur={blur('rules')} {...aria('rules')} />
           </Field>
           <div className="field-pair">

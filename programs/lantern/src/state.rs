@@ -16,6 +16,17 @@ pub const QUESTION_MAX: usize = 160;
 pub const QUESTION_MIN: usize = 10;
 pub const RULES_URI_MAX: usize = 128;
 
+/// Circle's USDC on Solana mainnet: the only collateral the mainnet build accepts.
+pub const MAINNET_USDC: Pubkey = anchor_lang::solana_program::pubkey!("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
+
+/// Shortest time window (funding, trading, resolution, challenge, arbitration) the Config accepts.
+/// Mainnet: an hour, so no market runs on test-length windows. Devnet: any positive length, so a
+/// test market can run its whole life in a few minutes.
+#[cfg(not(feature = "devnet"))]
+pub const MIN_WINDOW: i64 = 3_600;
+#[cfg(feature = "devnet")]
+pub const MIN_WINDOW: i64 = 1;
+
 /// Protocol-wide settings. Markets copy what they need at creation, so later changes never
 /// affect a live market.
 #[account]
@@ -62,7 +73,7 @@ impl ProtocolParams {
         // Keeps every u128 intermediate in the math crate far from overflow.
         require!(self.max_target <= 10_000_000 * 1_000_000, LanternError::InvalidParams);
         for p in [self.max_funding_period, self.min_trading_period, self.resolution_period, self.challenge_period, self.arbitration_period] {
-            require!(p > 0 && p <= 365 * 86_400, LanternError::InvalidParams);
+            require!(p >= MIN_WINDOW && p <= 365 * 86_400, LanternError::InvalidParams);
         }
         Ok(())
     }

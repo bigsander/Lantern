@@ -5,7 +5,7 @@
   "cleanUrls": true,
   "functions": {
     "api/**/*.mjs": {
-      "includeFiles": "{server/**,idl/lantern.json,deployments/devnet.json,src/brand/logo.ts}"
+      "includeFiles": "{server/**,idl/lantern.json,deployments/*.json,src/brand/logo.ts}"
     }
   },
   "rewrites": [

@@ -4,12 +4,12 @@
  * Preview ledger: loaded from (and saved to) localStorage, seeded on first visit, shared across tabs,
  * with a small live-activity simulator so prices move like a real market.
  *
- * Devnet: a snapshot of the chain (markets, vaults, LP positions, every program event, and the
+ * On-chain (mainnet or devnet): a snapshot of the chain (markets, vaults, LP positions, every program event, and the
  * connected wallet's balances) in the same LedgerData shape, refreshed every 20 seconds while the
  * tab is visible and right after each transaction. The web3 code loads on demand.
  */
 import { useSyncExternalStore } from 'react';
-import { DEMO_ADDRESS, DEMO_USDC, IS_DEVNET } from '../config';
+import { DEMO_ADDRESS, DEMO_USDC, ON_CHAIN } from '../config';
 import { setClockOffset } from '../lib/format';
 import { UNIT } from './math.ts';
 import { DAY, Ledger, deserialize, serialize, type MarketAcct } from './ledger.ts';
@@ -26,7 +26,7 @@ let version = 0;
 const listeners = new Set<() => void>();
 
 function persist(l: Ledger) {
-  if (IS_DEVNET) return;
+  if (ON_CHAIN) return;
   try {
     localStorage.setItem(KEY, serialize(l.data));
   } catch {
@@ -35,7 +35,7 @@ function persist(l: Ledger) {
 }
 
 function load(): Ledger {
-  if (IS_DEVNET) return new Ledger();
+  if (ON_CHAIN) return new Ledger();
   const now = Math.floor(Date.now() / 1000);
   try {
     const raw = localStorage.getItem(KEY);
@@ -81,7 +81,7 @@ export function useLedgerVersion() {
   return useSyncExternalStore(subscribe, () => version, () => version);
 }
 
-if (typeof window !== 'undefined' && !IS_DEVNET) {
+if (typeof window !== 'undefined' && !ON_CHAIN) {
   window.addEventListener('storage', (e) => {
     if (e.key !== KEY || !e.newValue) return;
     try {
@@ -116,7 +116,7 @@ export function resetLedger() {
   commit();
 }
 
-/* ── Devnet: snapshot of the chain ── */
+/* ── On-chain: snapshot of the chain ── */
 
 let loaded = false;
 let inflight: Promise<void> | null = null;
@@ -152,18 +152,18 @@ async function read(events: boolean): Promise<void> {
 }
 
 /**
- * Devnet: program transactions not yet read into history (volume, charts, P/L and the leaderboard
+ * On-chain: program transactions not yet read into history (volume, charts, P/L and the leaderboard
  * come from it). null until the first history read finishes; 0 once it's caught up.
  */
 let historyPending: number | null = null;
-export const historyBacklog = () => (IS_DEVNET ? historyPending : 0);
+export const historyBacklog = () => (ON_CHAIN ? historyPending : 0);
 
 /**
  * Full read: accounts, balances and new history. One at a time; a call during a read queues one
  * more after it. On a first visit, a quick accounts-only read lands first so markets show at once.
  */
 export function refresh(): Promise<void> {
-  if (!IS_DEVNET) return Promise.resolve();
+  if (!ON_CHAIN) return Promise.resolve();
   if (inflight) {
     return (queued ??= inflight.catch(() => {}).then(() => {
       queued = null;
@@ -213,13 +213,13 @@ let catchUpDelay = 1_500;
  * a transaction and when the wallet changes; history catches up on the next full read.
  */
 export function refreshNow(): Promise<void> {
-  if (!IS_DEVNET) return Promise.resolve();
+  if (!ON_CHAIN) return Promise.resolve();
   return read(false);
 }
 
-/** Resolves once the first devnet snapshot has loaded (immediately on the preview ledger). */
+/** Resolves once the first chain snapshot has loaded (immediately on the preview ledger). */
 export function ready(): Promise<void> {
-  if (!IS_DEVNET || loaded) return Promise.resolve();
+  if (!ON_CHAIN || loaded) return Promise.resolve();
   if (!first) {
     let resolve!: () => void;
     let reject!: (e: unknown) => void;
@@ -230,36 +230,36 @@ export function ready(): Promise<void> {
   return first.promise;
 }
 
-/** Devnet: include this wallet's balances in every snapshot. */
+/** On-chain: include this wallet's balances in every snapshot. */
 export function watchWallet(address: string | null) {
-  if (!IS_DEVNET || address === watched) return;
+  if (!ON_CHAIN || address === watched) return;
   watched = address;
   // Read right away, even during the first load: the newest read wins, so its balances show.
   refreshNow().catch(() => {});
 }
 
-/** Devnet: the watched wallet's balances, once a snapshot that includes them has loaded. */
+/** On-chain: the watched wallet's balances, once a snapshot that includes them has loaded. */
 export function walletBalances(address: string | null): { usdc: bigint; sol: number | null } | null {
-  if (!IS_DEVNET || !address || snapshotWallet !== address) return null;
+  if (!ON_CHAIN || !address || snapshotWallet !== address) return null;
   return { usdc: getLedger().usdc(address), sol: lamports == null ? null : lamports / 1e9 };
 }
 
 /**
- * Re-reads the chain (devnet) or re-renders (preview) just after the ledger clock passes `ts`, so a
+ * Re-reads the chain (on-chain) or re-renders (preview) just after the ledger clock passes `ts`, so a
  * market page switches stage at its deadline instead of at the next poll. Returns a cancel function.
  */
 export function wakeAt(ts: number): () => void {
   const ms = (ts - getLedger().now() + 1) * 1000;
   if (ms > 2 ** 31 - 1) return () => {};
-  const t = setTimeout(() => (IS_DEVNET ? refreshNow().catch(notify) : notify()), Math.max(0, ms));
+  const t = setTimeout(() => (ON_CHAIN ? refreshNow().catch(notify) : notify()), Math.max(0, ms));
   return () => clearTimeout(t);
 }
 
 let polling: ReturnType<typeof setInterval> | null = null;
 
-/** Devnet: refresh every 20 s while the tab is visible, and when it becomes visible again. */
+/** On-chain: refresh every 20 s while the tab is visible, and when it becomes visible again. */
 export function startPolling() {
-  if (!IS_DEVNET || polling || typeof document === 'undefined') return;
+  if (!ON_CHAIN || polling || typeof document === 'undefined') return;
   polling = setInterval(() => {
     if (document.visibilityState === 'visible') refresh().catch(() => {});
   }, 20_000);
@@ -298,7 +298,7 @@ function tick() {
 }
 
 export function startActivity() {
-  if (IS_DEVNET || activity || typeof document === 'undefined') return;
+  if (ON_CHAIN || activity || typeof document === 'undefined') return;
   const loop = () => {
     activity = setTimeout(() => {
       if (document.visibilityState === 'visible') tick();

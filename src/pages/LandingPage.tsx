@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { ArrowRight, HandCoins, MessageSquarePlus, Scale } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { api } from '../data/api';
 import { useAsync } from '../lib/useAsync';
 import { useLedgerVersion } from '../protocol/store';
@@ -15,11 +15,12 @@ import { ContractLine } from '../components/ContractLine';
 import { usePageMeta } from '../lib/pageMeta';
 import meta from '../meta.json';
 import { noWidow } from '../lib/format';
+import { ChapterFund, ChapterPropose, ChapterTrade, HeroLantern } from '../components/LanternArt';
 
 const STEPS = [
-  { icon: MessageSquarePlus, title: 'Propose', text: `Ask a yes/no question with a public source, exact rules and a closing time. A ${PROPOSAL_BOND} USDC bond keeps questions answerable; it comes back unless the market can’t be resolved.` },
-  { icon: HandCoins, title: 'Fund', text: 'Backers fill the market’s vault on a curve: 1 USDC per share at the start, 2 at the target. If it isn’t filled in time, everyone withdraws exactly what they paid.' },
-  { icon: Scale, title: 'Trade', text: 'At the target, Yes and No open against the vault. Every Yes + No pair is backed by 1 USDC, so each winning share pays exactly 1 USDC.' },
+  { Art: ChapterPropose, title: 'Propose', text: `Ask a yes/no question with a public source, exact rules and a closing time. A ${PROPOSAL_BOND} USDC bond keeps questions answerable; it comes back unless the market can’t be resolved.` },
+  { Art: ChapterFund, title: 'Fund', text: 'Backers fill the market’s vault on a curve: 1 USDC per share at the start, 2 at the target. If it isn’t filled in time, everyone withdraws exactly what they paid.' },
+  { Art: ChapterTrade, title: 'Trade', text: 'At the target, Yes and No open against the vault. Every Yes + No pair is backed by 1 USDC, so each winning share pays exactly 1 USDC.' },
 ];
 
 const FAQ = [
@@ -53,10 +54,21 @@ export default function LandingPage() {
 
   return (
     <div className="landing">
-      <section className="container hero">
-        <div className="hero-copy">
+      {/* Full-bleed night: the background runs edge to edge, the copy stays in the container. */}
+      <section className="hero">
+        <div className="container hero-inner">
+          <p className="hero-kicker">A light on the question</p>
           <h1>{noWidow(meta.pitch)}</h1>
           <p className="lede">Propose a question, back the vault that takes the other side, and trade Yes or No in USDC once it’s funded.</p>
+          <div className="hero-stage">
+            <HeroLantern className="hero-lantern" />
+            {(hero || res.status === 'loading') && (
+              <section className="hero-card" aria-labelledby="hero-card-title">
+                <h2 id="hero-card-title" className="sr-only">A market being funded right now</h2>
+                {hero ? <MarketCard m={hero} /> : <MarketCardSkeleton />}
+              </section>
+            )}
+          </div>
           <div className="hero-actions" ref={actionsRef}>
             {w.status === 'connected' ? (
               <Link to="/markets" className="btn btn-primary btn-lg">Browse markets <Icon as={ArrowRight} size="md" /></Link>
@@ -69,29 +81,29 @@ export default function LandingPage() {
           </div>
           <ContractLine />
         </div>
-        <section className="hero-card" aria-labelledby="hero-card-title">
-          <h2 id="hero-card-title" className="sr-only">A market being funded right now</h2>
-          {res.status === 'loading' && <MarketCardSkeleton />}
-          {hero && <MarketCard m={hero} />}
-        </section>
       </section>
 
-      <section className="container section" aria-labelledby="steps-title">
-        <h2 id="steps-title" className="section-heading">How a Lantern market comes to life</h2>
-        <p className="section-lede">A market is only as honest as what backs it. On Lantern, every share is paid for before it trades, and every answer can be challenged before it pays.</p>
-        <ol className="steps">
-          {STEPS.map((s, i) => (
-            <li key={s.title} className="step card">
-              <span className="step-index mono">0{i + 1}</span>
-              <Icon as={s.icon} size="lg" className="step-icon" />
-              <h3>{s.title}</h3>
-              <p>{s.text}</p>
-            </li>
-          ))}
-        </ol>
+      {/* The one light band on the site: three chapters on paper. */}
+      <section className="chapters" aria-labelledby="steps-title">
+        <div className="container">
+          <h2 id="steps-title" className="chapters-heading">How a Lantern market comes to life</h2>
+          <p className="chapters-lede">A market is only as honest as what backs it. On Lantern, every share is paid for before it trades, and every answer can be challenged before it pays.</p>
+          <ol className="chapter-list">
+            {STEPS.map((s, i) => (
+              <li key={s.title} className={`chapter${i % 2 === 1 ? ' is-flipped' : ''}`}>
+                <span className="chapter-index">0{i + 1}</span>
+                <div className="chapter-art"><s.Art /></div>
+                <div className="chapter-text">
+                  <h3>{s.title}</h3>
+                  <p>{s.text}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </div>
       </section>
 
-      <section className="container section" aria-labelledby="funding-title">
+      <section className="container section funding-section" aria-labelledby="funding-title">
         <div className="section-head">
           <h2 id="funding-title" className="section-heading">Being funded now</h2>
           <Link to="/markets" className="btn btn-ghost">All markets <Icon as={ArrowRight} size="md" /></Link>

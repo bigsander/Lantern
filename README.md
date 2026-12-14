@@ -7,7 +7,7 @@ This repo holds the whole protocol:
 - **`programs/lantern`**: the Anchor program (accounts, instructions, state machine).
 - **`crates/lantern-math`**: the curve, pool and settlement math, integer-exact, with no Solana dependencies.
 - **`programs/faucet`**: a devnet-only test-USDC faucet (one instruction, no state). Never deployed to mainnet.
-- **The app** (Vite + React + TypeScript): runs on **Solana devnet** by default: real transactions signed in your wallet, test USDC from the faucet. It can also run on the **preview ledger**: the program's instructions implemented in the browser with the same checks, error codes and math, with nothing sent on-chain.
+- **The app** (Vite + React + TypeScript): runs on **Solana mainnet** with USDC once the mainnet program is deployed and set up, and on **Solana devnet** until then (test USDC from the faucet, the Devnet beta badge, test markets): real transactions signed in your wallet either way. `VITE_NETWORK` forces one, and `VITE_NETWORK=preview` runs the **preview ledger**: the program's instructions implemented in the browser with the same checks, error codes and math, with nothing sent on-chain.
 
 The design (architecture, accounts, instructions, state machine, math, risks, $LANTERN, parlays) is in **[docs/PROTOCOL.md](docs/PROTOCOL.md)**.
 
@@ -33,29 +33,35 @@ The rules that matter:
 
 ```
 npm install
-npm run dev            # devnet, http://localhost:5173
-npm run dev:preview    # preview ledger instead of devnet
-npm run build          # type-check + production build (devnet, no preview tools) into dist/ + per-route HTML
+npm run dev            # http://localhost:5173: mainnet once deployments/mainnet.json is filled in, devnet until then
+npm run dev:devnet     # devnet, whatever the mainnet state: test USDC, faucet, Devnet beta badge, test markets
+npm run dev:preview    # preview ledger instead of a chain
+npm run build          # type-check + production build into dist/ + per-route HTML (network chosen as for dev)
+npm run build:devnet   # the same for devnet
 npm run build:preview  # preview ledger, with the preview tools below switched on
-npm run preview        # serve dist/ on http://localhost:4173
+npm run preview        # serve dist/ on http://localhost:4173 (add `-- --mode devnet` for a devnet build's share pages)
 npm run test:protocol  # math + ledger tests (Node 22.6+; writes/checks tests/protocol/vectors.json)
 npm run devnet:smoke   # real devnet transactions through the app's client (needs the deployer keypair; see below)
 npm run devnet:lifecycle  # every instruction on devnet: three short markets settled, cancelled and disputed (~4 min)
 npm run devnet:leaderboard  # checks leaderboard volume, shares and P/L against the chain itself
+npm run mainnet:init   # once, after the mainnet program deploy: Config + treasury (dry run unless --send; docs/mainnet-deploy.md)
+npm run check:secrets  # before a push: keypairs, private keys, RPC API keys or .env files in anything git would send (-- --history: old commits too)
 npm run rebate         # weekly $LANTERN fee rebates (keeper/rebate.mjs): dry run by default; npm run rebate -- --pay to send
 npm run check:deploy -- https://your-site.example   # checks a deployed site: pages, deep links, share pages, card, 404s, headers
 ```
 
-`VITE_NETWORK=preview` switches any build to the preview ledger (`.env.preview` sets it for the preview scripts). `VITE_RPC_URL` points the app at another devnet RPC. Every variable is listed in [.env.example](.env.example).
+The network is fixed at build time (`vite.config.ts`, which logs its choice): `VITE_NETWORK` picks `mainnet`, `devnet` (`.env.devnet` sets it for the devnet scripts) or `preview` (`.env.preview`). Unset, it's mainnet once `scripts/mainnet-init.ts` has filled in `deployments/mainnet.json`, devnet until then. The RPC is `VITE_MAINNET_RPC_URL` or `VITE_DEVNET_RPC_URL` for that network, else `VITE_RPC_URL`; only that URL goes into the bundle, and mainnet builds stop without one. Every transaction gets a compute-unit limit from its dry run and a priority fee (recent fees on the same accounts, 100,000 to 2,000,000 µlamports per compute unit). Every RPC call in the app goes through one fetch ([src/protocol/devnet/rpc.ts](src/protocol/devnet/rpc.ts)): at most four requests at a time, HTTP 429 and 5xx retried after `Retry-After` or an exponential backoff with jitter, and a shared cool-down after a 429, so a rate limit slows the app down instead of breaking it. Every variable is listed in [.env.example](.env.example).
 
 ## Deploy (Vercel)
 
-Import the repository in Vercel (the framework preset is detected as Vite). [vercel.json](vercel.json) sets the build (`npm run build` into `dist/`), the two functions in `api/`, the rewrites and the headers. No variable is required: the app defaults to devnet and the addresses in [deployments/devnet.json](deployments/devnet.json).
+Import the repository in Vercel (the framework preset is detected as Vite). [vercel.json](vercel.json) sets the build (`npm run build` into `dist/`), the two functions in `api/`, the rewrites and the headers. No variable is required today: until [the mainnet program is deployed and set up](docs/mainnet-deploy.md), the site builds for devnet. Committing the filled-in [deployments/mainnet.json](deployments/mainnet.json) switches it to mainnet; if that build has no mainnet RPC it stops with a message, and Vercel keeps the last good deployment live.
 
 | Variable | Read by | What it's for |
 |---|---|---|
-| `LANTERN_RPC` | functions, at runtime | Strongly recommended: a dedicated devnet RPC for share pages and cards. All functions share Vercel's IP addresses, which the public RPC rate-limits. Stays on the server. |
-| `VITE_RPC_URL` | browsers, set at build | Recommended before promoting the site: a dedicated devnet RPC for visitors. It's compiled into the JavaScript, so use a key locked to your domain. |
+| `VITE_MAINNET_RPC_URL` | browsers, set at build | Required for mainnet: a dedicated RPC (Helius, QuickNode…) for visitors. It's compiled into the JavaScript, so use a key locked to your domain. Devnet builds ignore it, so add it any time before launch. |
+| `LANTERN_MAINNET_RPC` | functions, at runtime | Strongly recommended: a mainnet RPC for share pages and cards. All functions share Vercel's IP addresses, which the public RPC rate-limits. Stays on the server. |
+| `VITE_DEVNET_RPC_URL`, `LANTERN_DEVNET_RPC` | as above | Optional: dedicated devnet RPCs while the site is on devnet. The generic `VITE_RPC_URL` and `LANTERN_RPC` (or `RPC_URL`) apply to whichever network is live. |
+| `VITE_NETWORK` | build and functions | Leave unset: it follows deployments/mainnet.json. `devnet` or `mainnet` forces one. |
 | `SITE_URL` | build and functions | Optional: your public origin (`https://…`, no trailing slash) for absolute share-image and canonical URLs. Without it, builds use Vercel's production domain (`VERCEL_PROJECT_PRODUCTION_URL`) and share pages use the request's host. |
 | `TOKEN_CA` | browsers, set at build | Leave unset until $LANTERN launches; the banner says "coming" until then. |
 
@@ -65,7 +71,7 @@ Routing: with `cleanUrls`, Vercel serves `index.html` at `/` only, so the SPA fa
 
 ## Devnet
 
-The app talks to the Lantern program on devnet (addresses in [deployments/devnet.json](deployments/devnet.json)).
+On devnet (automatically until the mainnet launch, or forced with `VITE_NETWORK=devnet`, `npm run dev:devnet`, `npm run build:devnet`) the app talks to the Lantern program on devnet (addresses in [deployments/devnet.json](deployments/devnet.json)). The faucet, badge, test markets, burner wallet and devnet instructions below never appear on mainnet.
 
 - **Getting started:** connect Phantom, Solflare or Backpack. You need a little devnet SOL for fees (free at faucet.solana.com: choose Devnet, paste your address). Then press **Get 1,000 test USDC** in the wallet menu. That calls the faucet program, which owns the test-USDC mint authority, so no key is shipped in the app.
 - **Signing:** every transaction is dry-run on devnet first (`simulateTransaction`, no signature needed). If the program would refuse it (no SOL for fees, a closed market, a moved price), the app says why and the wallet never opens. Then the wallet signs and the app sends through its own devnet RPC, so the transaction goes to devnet whatever network the wallet is set to. Wallets still check transactions on their own network, so set Phantom to devnet (Settings → Developer Settings → Testnet Mode → Solana Devnet). A signing error that looks like a network mismatch says exactly that. Every confirmed transaction has a Solana Explorer link in its toast. If the RPC won't serve the confirmed transaction's logs (rate limits), the dry run's events stand in, so a transaction that landed is never reported as failed.
@@ -75,8 +81,8 @@ The app talks to the Lantern program on devnet (addresses in [deployments/devnet
 - **Clock:** deadlines are checked against the chain's clock (the Clock sysvar), which can be seconds off this computer's. Each snapshot reads it, and the app runs on chain time, leaning a second late. Market pages re-read right after each deadline, and the last ten minutes count down in seconds.
 - **Reading:** the app builds the same `LedgerData` the preview ledger uses from the chain, so the indexer and every page work unchanged. It reads market and LP accounts, vault balances, your wallet's token accounts and SOL, and every program event from transaction logs. Accounts are read every 20 s while the tab is visible and right after each transaction. Event history is cached in localStorage and only new transactions are fetched.
 - **History and rate limits:** each historical transaction costs one `getTransaction` call, which the public RPC rate-limits hard. So history loads after the markets, at most 25 transactions per refresh, and a rate limit just ends that read; the next one resumes where it stopped. Charts, volume and P/L can lag on a first visit. For heavier use set `VITE_RPC_URL` to a dedicated devnet RPC, or add an indexer.
-- **Market metadata:** the market account holds the question, `rules_hash` and a 128-byte `rules_uri`. On devnet `rules_uri` is `lantern:<category>|<source URL>`, and the rules text goes in a Memo instruction in the propose transaction, verified against `rules_hash` when read back. Everything has to fit in one 1,232-byte transaction, so the propose form shows how many characters of rules are left (about 300 to 400). Mainnet will point `rules_uri` at Arweave instead.
-- **Roles on devnet:** the deployer `2dS5…W8R5` is the upgrade authority, config authority, arbitrator and the "resolver council" option. Mainnet needs separate keys (a multisig for the arbitrator and upgrade authority).
+- **Market metadata:** the market account holds the question, `rules_hash` and a 128-byte `rules_uri`. `rules_uri` is `lantern:<category>|<source URL>`, and the rules text goes in a Memo instruction in the propose transaction, verified against `rules_hash` when read back. Everything has to fit in one 1,232-byte transaction, so the propose form shows how many characters of rules are left (about 250 to 400). Mainnet works the same way.
+- **Roles on devnet:** the deployer `2dS5…W8R5` is the upgrade authority, config authority, arbitrator and the "resolver council" option. On mainnet, `scripts/mainnet-init.ts` takes the treasury owner, arbitrator and council as options; a multisig is the right home for each, and for the upgrade authority.
 - **First visit:** the header's **Devnet beta** badge links to How it works → Try the devnet beta (wallet, devnet mode, SOL faucet, test USDC). The connect dialog repeats the Phantom steps and links wallets to install when none is found.
 - **Burner wallet (preview tools only):** in `npm run dev`, the connect dialog offers a burner wallet: a throwaway devnet keypair kept in this browser's localStorage, for trying devnet without an extension. It still needs devnet SOL. It reconnects after reloads until you press Disconnect.
 
@@ -109,22 +115,32 @@ Link previews don't run JavaScript, so market links get their card from the serv
 
 ## Program (Rust / Anchor)
 
-Program ID: `BkyvEtoqaE78fG3hpSiMbUf6rBka7ZkTw6GHkQBjXkgY`, **live on devnet** (test USDC, no real money). Every devnet address (config, test USDC mint, treasury, markets) is in [deployments/devnet.json](deployments/devnet.json). The program keypair and the upgrade-authority keypair live only on the build machine (WSL); never commit them.
+Program ID: `BkyvEtoqaE78fG3hpSiMbUf6rBka7ZkTw6GHkQBjXkgY` on both networks: **live on devnet** (test USDC, no real money) and ready for mainnet: [docs/mainnet-deploy.md](docs/mainnet-deploy.md) has the exact cost, the commands and how to recover the SOL. Every devnet address (config, test USDC mint, treasury, markets) is in [deployments/devnet.json](deployments/devnet.json). The program keypair and the upgrade-authority keypair live only on the build machine (WSL); never commit them.
 
 Built in WSL (Ubuntu) with **Agave/Solana CLI 4.5.0**, **cargo-build-sbf 4.5.0** (platform-tools v1.57, Rust 1.95) and Anchor 0.31 (program crates; the Anchor CLI is only used for the IDL).
 
 ```
 cargo test -p lantern-math                                   # math + parity with tests/protocol/vectors.json
-cargo build-sbf --arch v3 --manifest-path programs/lantern/Cargo.toml --sbf-out-dir target/deploy      # deployable binary
-cargo build-sbf --arch v0 --manifest-path programs/lantern/Cargo.toml --sbf-out-dir target/deploy-v0   # test binary
+cargo build-sbf --arch v3 --manifest-path programs/lantern/Cargo.toml --sbf-out-dir target/deploy      # mainnet binary (the default build)
+cargo build-sbf --arch v3 --manifest-path programs/lantern/Cargo.toml --sbf-out-dir target/devnet --features devnet   # devnet binary
+cargo build-sbf --arch v0 --manifest-path programs/lantern/Cargo.toml --sbf-out-dir target/deploy-v0   # test binary (--features devnet here and in cargo test for the devnet build)
 cargo test -p lantern --test lifecycle -- --nocapture        # the compiled program, end to end, in LiteSVM
-anchor idl build -o idl/lantern.json                         # IDL for the Anchor client
+anchor idl build -p lantern -o idl/lantern.json              # IDL for the Anchor client
 ```
+
+**Mainnet and devnet builds.** The default build is the mainnet build:
+
+- **Collateral:** it only accepts Circle's USDC.
+- **Time windows:** each must be at least an hour, so no test markets.
+- **Size:** it leaves out Anchor's on-chain IDL instructions, the per-instruction log line and the error message text. Logs still carry the error name, which is what the app reads, and the IDL keeps the messages.
+- **Rent:** with the size-optimised profile in `Cargo.toml` it's 329,224 bytes instead of 539,352, which is 0.8486 SOL of rent on mainnet instead of 1.3897.
+
+`--features devnet` lifts the mint and window limits (test markets) and keeps the messages.
 
 Deploy and smoke-test on devnet:
 
 ```
-solana program deploy target/deploy/lantern.so --program-id target/deploy/lantern-keypair.json --max-len 700000 --with-compute-unit-price 10000
+solana program deploy target/devnet/lantern.so --program-id BkyvEtoqaE78fG3hpSiMbUf6rBka7ZkTw6GHkQBjXkgY -u devnet --with-compute-unit-price 10000   # upgrade
 cargo build-sbf --arch v3 --manifest-path programs/faucet/Cargo.toml --sbf-out-dir target/deploy
 solana program deploy target/deploy/lantern_faucet.so --program-id target/deploy/lantern_faucet-keypair.json
 npm run devnet:smoke                                         # LANTERN_DEPLOYER_KEYPAIR=<upgrade authority keypair> on Windows
@@ -137,13 +153,13 @@ Notes:
 - **SBPF v3 is required to deploy.** Since SIMD-0500, devnet only accepts new deploys and upgrades built for SBPF v3 (mainnet was scheduled to follow with Agave 4.4). `cargo build-sbf` still defaults to v0, so always pass `--arch v3`. The 2.2 build tools' v3 output is rejected (`invalid file header`); use cargo-build-sbf 4.x.
 - **Agave 4 doesn't bundle the build tools.** Install them with `cargo install cargo-build-sbf --version 4.5.0 --locked` (installs `cargo-test-sbf` too).
 - **Tests run a v0 build.** LiteSVM 0.6 runs the Solana 2.2 runtime and can't load final v3 binaries, so `lifecycle.rs` loads `target/deploy-v0/lantern.so`: same source, same compiler. The deployed v3 binary is exercised by `scripts/devnet-smoke.ts`. Moving to Anchor 1.x and a current LiteSVM removes the split.
-- **Deploy through validators, not RPC.** Leave out `--use-rpc`: through the public devnet RPC, the upload managed ~3 writes a minute. Sent directly to validators, it took 20 seconds. The program account is sized at 700 KB (binary: 539 KB) to leave room for upgrades.
+- **Deploy through validators, not RPC.** Leave out `--use-rpc`: through the public devnet RPC, the upload managed ~3 writes a minute. Sent directly to validators, it took 20 seconds. The devnet program account was sized at 700 KB (binary: 539 KB) to leave room for upgrades. On mainnet it's sized to the binary exactly (upgrades grow it automatically), and a paid RPC makes `--use-rpc` the better choice there.
 - `scripts/devnet-smoke.ts` sets up devnet once (test USDC mint it controls, treasury, Config with `DEVNET_PARAMS`, applied with `update_config` if they differ), then runs a fresh market through propose → fund → graduate → buy/sell/mint/merge. It checks every fill against `src/protocol/math.ts` and the vault against what the market owes. Negative checks (wrong authority, trading before graduation, slippage) run as simulations. It writes only public addresses.
-- On devnet the deployer is also the Config authority, the arbitrator, the test-USDC mint authority and the treasury owner. Mainnet needs separate keys (a multisig for the arbitrator and upgrade authority).
+- On devnet the deployer is also the Config authority, the arbitrator, the test-USDC mint authority and the treasury owner. On mainnet they're separate (docs/mainnet-deploy.md).
 - `scripts/devnet-lifecycle.ts` runs every remaining instruction on devnet with short markets: a happy path (fund ×2 → graduate → buy, sell, mint, merge → close → propose Yes → finalize → redeem → LP claims → bond), failed funding (cancel → refund → bond), and a dispute (propose No → challenge → arbitrate Yes → redeem → both bonds). Every payout is checked against the math and every vault ends with only rounding dust.
-- `programs/lantern/tests/lifecycle.rs` covers the full lifecycle, failed funding and refunds, and the silent-resolver Invalid path. Every instruction fits the default 200k compute budget (largest: a first buy, ~116k, because it creates the trader's token accounts).
+- `programs/lantern/tests/lifecycle.rs` covers the full lifecycle, failed funding and refunds, and the silent-resolver Invalid path. Every instruction fits the default 200k compute budget (largest: a first buy, ~120k in the v0 test build and ~83k on SBPF v3, because it creates the trader's token accounts). The mainnet-only checks (other mints, windows under an hour) are tested there too.
 - `rust-version = "1.84"` and the `blake3` 1.5.5 pin date from the 2.2 build tools; they still build with the 4.5 tools and can be relaxed later.
-- Next: a real-wallet run of [docs/devnet-phantom-test.md](docs/devnet-phantom-test.md), an indexer (so history doesn't depend on public-RPC `getTransaction` limits), then mainnet. Anchor 1.x is current; upgrading is a separate step.
+- Next: a real-wallet run of [docs/devnet-phantom-test.md](docs/devnet-phantom-test.md), an indexer (so history doesn't depend on public-RPC `getTransaction` limits), then the mainnet deploy ([docs/mainnet-deploy.md](docs/mainnet-deploy.md)). Anchor 1.x is current; upgrading is a separate step.
 
 ## Pages
 
@@ -184,18 +200,21 @@ With preview tools on the preview ledger, the connect dialog also offers a **dem
 
 ```
 src/
-  config.ts              network switch (devnet / preview), RPC, USDC mint, fees, bond, program address, preview tools
+  config.ts              network switch (mainnet / devnet / preview), RPC, USDC mint, fees, bond, program address, preview tools
   protocol/              math.ts (mirror of crates/lantern-math), ledger.ts (the program's instructions),
                          indexer.ts (prices, volume, PnL from events), seed.ts (sample world),
-                         store.ts (the ledger the app reads: preview ledger, or devnet snapshots),
+                         store.ts (the ledger the app reads: preview ledger, or chain snapshots),
                          chain.ts (every instruction the UI runs, on either network)
-  protocol/devnet/       lantern.ts (PDAs, instruction builders, sending, snapshot reader; also used by
-                         scripts/devnet-smoke.ts), backend.ts (loaded on demand: client, event cache, burner)
+  protocol/devnet/       the chain client for mainnet and devnet: lantern.ts (PDAs, instruction builders, sending,
+                         snapshot reader; also used by the scripts), backend.ts (loaded on demand: client, event
+                         cache, burner), rpc.ts (the rate-limit-aware fetch every connection uses)
   data/                  types and the data layer (api.ts): reads the ledger through the indexer
   lib/                   formatting, clipboard, wallet + program error messages, transaction runner (tx.ts)
   wallet/                Solana Wallet Adapter wrapper (status, balance, modal, faucet button), signer.ts
-deployments/devnet.json  public devnet addresses (program, config, test USDC, faucet, smoke-test markets)
-scripts/                 devnet-smoke.ts, devnet-lifecycle.ts, devnet-leaderboard-check.ts, card-fonts.mjs, prerender-meta.mjs, check-deploy.mjs
+deployments/            public addresses only: mainnet.json (written by scripts/mainnet-init.ts), devnet.json
+scripts/                 mainnet-deploy.sh, mainnet-init.ts, check-secrets.mjs, devnet-smoke.ts, devnet-lifecycle.ts, devnet-leaderboard-check.ts,
+                         card-fonts.mjs, prerender-meta.mjs, check-deploy.mjs
+docs/                    PROTOCOL.md (design), mainnet-deploy.md (deploy steps and costs), devnet-phantom-test.md
 server/                  share pages and PNG cards (plain Node ESM), mounted by api/ (Vercel) and vite.config.ts
 keeper/rebate.mjs        weekly $LANTERN fee-rebate keeper
 src/token.json           token settings shared by the app and the keeper
@@ -217,16 +236,16 @@ Design tokens: one type scale (`--fs-*`), one spacing scale (`--sp-4` to `--sp-6
 
 - **Icons:** always `<Icon as={…} size="sm|md|lg" />` (lucide-react, 1.75px stroke, 16/20/24px). Brand marks use `<BrandLogo>` with SVGL files only.
 - **Feedback:** toasts go through sonner (`toast` from `sonner`). Every error says what happened and what to do next. Wallet errors go through `describeWalletError`.
-- **Transactions:** use `useTx().run({ label, exec })` with an async `exec` that calls `chain.<instruction>()` (devnet: signs, sends, confirms, re-reads; preview: runs on the ledger). It shows one toast (waiting → done with an explorer link, or failed with the program error explained) and blocks double presses. Every action panel also shows the instruction it signs ("What you'll sign").
+- **Transactions:** use `useTx().run({ label, exec })` with an async `exec` that calls `chain.<instruction>()` (on-chain: signs, sends, confirms, re-reads; preview: runs on the ledger). It shows one toast (waiting → done with an explorer link, or failed with the program error explained) and blocks double presses. Every action panel also shows the instruction it signs ("What you'll sign").
 - **Addresses:** always `<Address address={…} />` (first 4 … last 4, with copy).
 
 ## Known gaps
 
 - **Real wallets:** connect uses Wallet Standard (Phantom, Solflare, Backpack…). Every devnet instruction has run through the app's client (scripts) and the burner wallet (same signing path: dry run, `signTransaction`, send); a run with a real extension is in [docs/devnet-phantom-test.md](docs/devnet-phantom-test.md).
-- **Wrong network:** wallets don't tell apps which network they're on. The app sends to devnet itself, tells people how to set Phantom to devnet (connect dialog, wallet menu), and explains signing errors that look like a network mismatch. `?state=wrong-network` previews the warning state.
+- **Wrong network:** wallets don't tell apps which network they're on. The app sends to its own network itself, tells people which network to set their wallet to (connect dialog, wallet menu), and explains signing errors that look like a network mismatch. `?state=wrong-network` previews the warning state.
 - **No indexer yet:** devnet history comes from public-RPC transaction reads, which are rate-limited (see Devnet). Running scripts and the app from one machine at the same time makes the app's reads fail with 429s until the script ends. While history is still loading, the leaderboard says how many transactions are left and reads the next chunk right away (backing off when rate-limited) instead of waiting for the 20 s poll.
 - **Leaderboard accuracy:** `scripts/devnet-leaderboard-check.ts` checks it against the chain itself. Each market's event volume equals its on-chain counter. The shares replayed from events equal every wallet's token accounts. Each wallet's P/L equals the USDC that actually moved in its trades plus its holdings at today's price. Each ranking lists only wallets that have that metric (traders for volume and P/L, backers for funded), and refunds come out of "funded".
 - **Share cards on a host:** the routes run in `npm run dev`/`preview` and as Vercel Functions (`api/`, `vercel.json`). Cards were checked for every stage (trading, funding, closed, resolved, cancelled) and for 160-character questions. The Vercel build was checked with the Vercel CLI (`vercel build` on Linux, from a clean install of the committed files): the routing table, and both functions run from their own bundles. A live deploy and X's own card preview haven't been tried yet; other hosts need a thin adapter around `server/routes.mjs`.
 - **Dependency advisories:** routing is on React Router 7 (`react-router` 7.18.7, which fixes the v6 advisories; v8 needs React 19). `npm audit` still flags old packages inside Anchor and web3.js (TOML parsing in Anchor's workspace loader, JSON-stream parsing of RPC replies), all on trusted input and with no upstream fix.
 - **Parlays and $LANTERN staking:** designed in docs/PROTOCOL.md, not built (v1.1).
-- **Bundle size:** the first load is about 100 kB gzipped. Each page loads its own chunk. On devnet the chain client (Anchor + IDL, about 49 kB gzipped, plus the shared web3.js chunk) loads right after the first paint to read markets. The wallet stack (Wallet Adapter) loads only when someone hovers or presses Connect, or on idle for returning visitors with a remembered wallet.
+- **Bundle size:** the first load is about 100 kB gzipped. Each page loads its own chunk. On-chain, the chain client (Anchor + IDL, about 49 kB gzipped, plus the shared web3.js chunk) loads right after the first paint to read markets. The wallet stack (Wallet Adapter) loads only when someone hovers or presses Connect, or on idle for returning visitors with a remembered wallet.

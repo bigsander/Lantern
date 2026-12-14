@@ -3,7 +3,7 @@ import { ArrowLeft } from 'lucide-react';
 import { PageIntro } from '../components/ui';
 import { ContractLine } from '../components/ContractLine';
 import { Icon } from '../components/Icon';
-import { CHALLENGE_BOND, FAUCET_USDC, IS_DEVNET, LP_FEE_SHARE, MAX_FUNDING_TARGET, MIN_FUNDING_TARGET, PROPOSAL_BOND, SOL_FAUCET_URL, TRADE_FEE, USDC_LABEL } from '../config';
+import { CHALLENGE_BOND, FAUCET_USDC, IS_DEVNET, IS_MAINNET, LP_FEE_SHARE, MAX_FUNDING_TARGET, MIN_FUNDING_TARGET, PROPOSAL_BOND, SOL_FAUCET_URL, TRADE_FEE, USDC_LABEL } from '../config';
 import { fmtPct, fmtUsdc } from '../lib/format';
 import { usePageMeta } from '../lib/pageMeta';
 
@@ -81,7 +81,9 @@ export function HowItWorksPage() {
         <p>
           Traders can lose what they put in. Vault backers can lose too: if traders are right more often than the fees cover, the vault pays out more than it takes in.
           Until the program is audited and its upgrade authority is given up, an upgrade could change these rules. Prediction markets are regulated in many places.
-          {IS_DEVNET
+          {IS_MAINNET
+            ? ' Lantern runs on Solana mainnet with real USDC: only use money you can afford to lose.'
+            : IS_DEVNET
             ? ' This beta runs on Solana devnet with test USDC: nothing here is real money.'
             : ' This is a preview build: nothing is sent on-chain.'}
         </p>

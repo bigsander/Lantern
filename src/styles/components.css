@@ -15,6 +15,15 @@
 }
 .brand:hover { color: var(--text); }
 .lantern-logo { display: block; flex-shrink: 0; }
+/* The header mark breathes like a flame: a soft amber glow (atmosphere, never a click target). */
+.brand .lantern-logo { filter: drop-shadow(0 0 7px var(--glow)); animation: lantern-breath 6s ease-in-out infinite; }
+@keyframes lantern-breath {
+  0%, 100% { opacity: 0.92; filter: drop-shadow(0 0 4px rgba(255, 181, 71, 0.16)); }
+  50% { opacity: 1; filter: drop-shadow(0 0 12px rgba(255, 181, 71, 0.42)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand .lantern-logo { animation: none; opacity: 1; filter: drop-shadow(0 0 7px var(--glow)); }
+}
 .brand-wrap { justify-self: start; display: inline-flex; align-items: center; gap: var(--sp-12); }
 .beta-badge {
   display: inline-block; padding: 6px var(--sp-8);
@@ -246,15 +255,35 @@ body:has(.mobile-action-bar) .site-footer { padding-bottom: var(--sp-32); }
 @media (max-width: 639px) { .market-grid { grid-template-columns: minmax(0, 1fr); gap: var(--sp-12); } }
 
 .market-card {
+  /* A faint wash in the top-right corner, tinted by category (atmosphere, not an action colour). */
+  --wash: transparent;
   display: flex; flex-direction: column; gap: var(--sp-16); min-height: 262px; padding: var(--sp-16) var(--sp-16) var(--sp-16);
-  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
-  color: var(--text); text-decoration: none; transition: border-color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease);
+  background-color: var(--surface);
+  background-image: radial-gradient(ellipse 45% 55% at 100% 0%, var(--wash), transparent);
+  border: 1px solid var(--line); border-radius: var(--radius);
+  color: var(--text); text-decoration: none;
+  transition: border-color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease);
 }
-a.market-card:hover { border-color: var(--line-strong); background: #171d2a; color: var(--text); }
+.market-card[data-cat='Crypto'], .market-card[data-cat='Solana'] { --wash: var(--accent-soft); }
+.market-card[data-cat='Sports'] { --wash: var(--yes-soft); }
+.market-card[data-cat='Culture'] { --wash: var(--no-soft); }
+.market-card[data-cat='Tech'] { --wash: rgba(125, 211, 252, 0.14); }
+.market-card[data-cat='Lantern'] { --wash: rgba(255, 181, 71, 0.07); }
+/* Real links only (not previews or skeletons); colour and shadow only, so nothing moves. */
+a.market-card:hover { border-color: var(--hairline); background-color: #171d2a; box-shadow: 0 0 24px rgba(255, 181, 71, 0.16); color: var(--text); }
+.hero-card a.market-card:hover { box-shadow: var(--shadow-raised), 0 0 24px rgba(255, 181, 71, 0.16); }
 .market-card:focus-visible { outline-offset: 3px; }
-.market-card.is-preview { min-height: 0; background: var(--bg-raised); }
+.market-card.is-preview { min-height: 0; background-color: var(--bg-raised); }
+/* Devnet fixtures stay listed, dimmed, with a Test chip. */
+.market-card.is-test { opacity: 0.78; filter: saturate(0.9); }
 .card-top { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-8); }
+.card-tags { display: inline-flex; align-items: center; gap: var(--sp-8); min-width: 0; }
 .card-cat { font-size: var(--fs-12); font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.test-chip {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 var(--sp-8);
+  border: 1px solid var(--line-strong); border-radius: var(--radius-full);
+  color: var(--text-2); font: 700 var(--fs-12)/1 var(--font-ui); letter-spacing: 0.04em;
+}
 .card-q {
   margin: 0; font: 600 var(--fs-18)/1.32 var(--font-display); letter-spacing: -0.01em; min-height: 2.64em;
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
@@ -263,13 +292,19 @@ a.market-card:hover { border-color: var(--line-strong); background: #171d2a; col
 .figure-big { font: 700 var(--fs-30)/1 var(--font-display); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
 .figure-label { display: block; margin-top: var(--sp-4); color: var(--muted); font-size: var(--fs-14); font-weight: 600; }
 .figure-side { display: flex; flex-direction: column; align-items: flex-end; gap: var(--sp-4); text-align: right; }
+.figure-value { display: flex; align-items: center; gap: var(--sp-12); }
+.yes-ring { flex-shrink: 0; }
+.yes-ring-track { stroke: var(--surface-2); }
+.yes-ring-arc { stroke: var(--yes); }
 .card-foot {
   display: flex; justify-content: space-between; gap: var(--sp-8); padding-top: var(--sp-12); border-top: 1px solid var(--line);
   color: var(--muted); font-size: var(--fs-14); font-weight: 600;
 }
 .card-foot span { display: inline-flex; align-items: center; gap: var(--sp-8); }
-.sparkline.is-up path { stroke: var(--up); }
-.sparkline.is-down path { stroke: var(--down); }
+.sparkline.is-up { color: var(--up); }
+.sparkline.is-down { color: var(--down); }
+.sparkline .spark-line { stroke: currentColor; }
+.sparkline .spark-area { fill: currentColor; opacity: 0.18; }
 .delta { font: 500 var(--fs-12) var(--font-mono); color: var(--muted); }
 .delta.is-up { color: var(--up); }
 .delta.is-down { color: var(--down); }
@@ -285,6 +320,33 @@ a.market-card:hover { border-color: var(--line-strong); background: #171d2a; col
 .funding-labels b { color: var(--text); font-weight: 600; }
 .funding-track { height: 8px; border-radius: var(--radius-full); background: var(--surface-2); overflow: hidden; }
 .funding-track span { display: block; height: 100%; border-radius: var(--radius-full); background: var(--fund); }
+.market-card .odds-track { height: 8px; }
+
+/* Featured card (Markets): two columns, the question on the left, the numbers on the right. */
+.market-card.is-featured {
+  display: grid; min-height: 220px; padding: var(--sp-24);
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  grid-template-rows: auto 1fr auto;
+  grid-template-areas: "top fig" "q fig" "foot bar";
+  gap: var(--sp-16) var(--sp-48);
+}
+.is-featured .card-top { grid-area: top; justify-content: flex-start; gap: var(--sp-12); }
+.is-featured .card-q { grid-area: q; align-self: start; min-height: 0; font-size: var(--fs-30); line-height: 1.15; letter-spacing: -0.02em; -webkit-line-clamp: 4; }
+.is-featured .card-figure { grid-area: fig; align-self: center; margin-top: 0; }
+.is-featured .figure-big { font-size: var(--fs-48); }
+.is-featured .odds, .is-featured .funding { grid-area: bar; align-self: end; }
+.is-featured .card-foot { grid-area: foot; align-self: end; }
+.market-card.is-featured .odds-track, .market-card.is-featured .funding-track { height: 12px; }
+@media (max-width: 719px) {
+  .market-card.is-featured {
+    grid-template-columns: minmax(0, 1fr); grid-template-rows: none;
+    grid-template-areas: "q" "top" "fig" "bar" "foot";
+    gap: var(--sp-16); padding: var(--sp-16); min-height: 0;
+  }
+  .is-featured .card-q { font-size: var(--fs-24); }
+  .is-featured .figure-big { font-size: var(--fs-36); }
+  .is-featured .card-figure { flex-wrap: wrap; }
+}
 
 /* ---------- Skeleton ---------- */
 .skeleton {

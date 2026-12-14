@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { fmtCents, fmtUsdc } from '../lib/format';
 
-export function Sparkline({ points, width = 96, height = 32 }: { points: number[]; width?: number; height?: number }) {
+export function Sparkline({ points, width = 96, height = 32, area = false }: { points: number[]; width?: number; height?: number; area?: boolean }) {
   if (points.length < 2) return null;
   const pts = points.filter((_, i) => i % 4 === 0 || i === points.length - 1);
   const min = Math.min(...pts);
@@ -13,7 +13,8 @@ export function Sparkline({ points, width = 96, height = 32 }: { points: number[
   const up = pts[pts.length - 1] >= pts[0];
   return (
     <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} className={`sparkline ${up ? 'is-up' : 'is-down'}`} aria-hidden>
-      <path d={d} fill="none" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" />
+      {area && <path className="spark-area" d={`${d} L${width},${height} L0,${height} Z`} />}
+      <path className="spark-line" d={d} fill="none" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round" />
     </svg>
   );
 }

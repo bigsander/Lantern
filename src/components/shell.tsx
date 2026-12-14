@@ -2,7 +2,7 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { Suspense, useEffect, useState } from 'react';
 import { AlertTriangle, ExternalLink, WifiOff, Wallet } from 'lucide-react';
 import { useLanternWallet } from '../wallet/WalletContext';
-import { CLUSTER_LABEL, DEVNET_EXPLORER_ACCOUNT_URL, DEVNET_PROGRAM_ID, EXPLORER_ACCOUNT_URL, IS_DEVNET, PROGRAM_ID, USDC_LABEL } from '../config';
+import { CLUSTER_LABEL, DEVNET_EXPLORER_ACCOUNT_URL, DEVNET_PROGRAM_ID, EXPLORER_ACCOUNT_URL, IS_DEVNET, IS_MAINNET, PROGRAM_ID, USDC_LABEL } from '../config';
 import { fmtUsdc, shortAddress } from '../lib/format';
 import { Icon } from './Icon';
 import { Address } from './Address';
@@ -179,7 +179,9 @@ export function SiteFooter() {
           </p>
         ) : null}
         <p className="footer-note">
-          {IS_DEVNET
+          {IS_MAINNET
+            ? 'Markets run on the Lantern program on Solana mainnet, with USDC. Prediction markets carry risk: only use money you can afford to lose, and check they’re allowed where you live.'
+            : IS_DEVNET
             ? 'Devnet build. Markets run on the Lantern program on Solana devnet, with test USDC from the faucet in your wallet menu; nothing here is real money. Prediction markets carry risk: only use money you can afford to lose, and check they’re allowed where you live.'
             : 'Preview build. Markets run on a preview ledger in your browser with test USDC, under the same rules as the Lantern program; nothing is sent on-chain. Prediction markets carry risk: only use money you can afford to lose, and check they’re allowed where you live.'}
         </p>

@@ -1,37 +1,70 @@
 import devnet from '../deployments/devnet.json';
+import mainnet from '../deployments/mainnet.json';
 import token from './token.json';
 
 /**
- * Which chain the app runs on.
- * - 'devnet' (default): the Lantern program on Solana devnet, real transactions, test USDC from the faucet.
+ * Which chain the app runs on, fixed at build time by vite.config.ts (resolveNetwork):
+ * - VITE_NETWORK picks one. Unset, it's mainnet once scripts/mainnet-init.ts has filled in
+ *   deployments/mainnet.json, and devnet until then.
+ * - 'mainnet': the Lantern program on Solana mainnet, with real USDC. vite.config.ts stops a build
+ *   that has no deployment or no mainnet RPC.
+ * - 'devnet': the program on Solana devnet, with test USDC from the faucet. `npm run dev:devnet`,
+ *   `npm run build:devnet`, or VITE_NETWORK=devnet.
  * - 'preview': the in-browser preview ledger (same rules, nothing sent). `npm run dev:preview`,
  *   `npm run build:preview`, or VITE_NETWORK=preview.
  */
-export type Network = 'devnet' | 'preview';
-export const NETWORK: Network = import.meta.env.VITE_NETWORK === 'preview' ? 'preview' : 'devnet';
+export type Network = 'mainnet' | 'devnet' | 'preview';
+export const NETWORK: Network = __LANTERN_NETWORK__;
+export const IS_MAINNET = NETWORK === 'mainnet';
+/** Devnet only: the faucet, the beta badge, test markets and devnet wallet instructions. */
 export const IS_DEVNET = NETWORK === 'devnet';
+/** Real transactions on a Solana cluster (mainnet or devnet), as opposed to the preview ledger. */
+export const ON_CHAIN = NETWORK !== 'preview';
 
-/** Public addresses of the devnet deployment (written by scripts/devnet-smoke.ts). */
-export const DEVNET = devnet;
+/** Public addresses of one deployment (deployments/<cluster>.json). */
+export interface Deployment {
+  cluster: string;
+  /** Public RPC of the cluster: only a fallback, set VITE_RPC_URL (app) and LANTERN_RPC (server). */
+  rpc: string;
+  programId: string;
+  config: string;
+  usdcMint: string;
+  treasury: string;
+  arbitrator: string;
+  /** Resolves markets proposed with "Lantern resolver council" as the resolver. */
+  resolverCouncil?: string;
+  /** Devnet only: the test-USDC faucet program. */
+  faucetProgram?: string;
+}
+
+/** The deployment the app talks to. The preview ledger only borrows mainnet's USDC mint and RPC. */
+export const DEPLOYMENT: Deployment = IS_DEVNET ? devnet : mainnet;
+/** False until scripts/mainnet-init.ts has written deployments/mainnet.json (a mainnet build stops without it). */
+export const DEPLOYMENT_READY = [DEPLOYMENT.programId, DEPLOYMENT.config, DEPLOYMENT.usdcMint, DEPLOYMENT.treasury, DEPLOYMENT.arbitrator].every(Boolean);
+/** Default resolver for "Lantern resolver council" markets (on devnet the deployer stands in). */
+export const RESOLVER_COUNCIL_ADDRESS = DEPLOYMENT.resolverCouncil || DEPLOYMENT.arbitrator;
 
 /** Network the app expects wallets to be on. */
 export const CLUSTER_LABEL = IS_DEVNET ? 'Solana Devnet' : 'Solana Mainnet';
-export const RPC_ENDPOINT = IS_DEVNET ? import.meta.env.VITE_RPC_URL || devnet.rpc : 'https://api.mainnet-beta.solana.com';
-export const USDC_MINT = IS_DEVNET ? devnet.usdcMint : 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v';
+/**
+ * The RPC the app reads and sends through (Helius, QuickNode, Triton…): VITE_MAINNET_RPC_URL or
+ * VITE_DEVNET_RPC_URL for the network being built, else VITE_RPC_URL, picked in vite.config.ts. It
+ * ends up in the browser bundle, so use a key that's locked to your site's domain. Only devnet and
+ * the preview ledger fall back to the cluster's public RPC, which rate-limits hard.
+ */
+export const RPC_ENDPOINT: string = __LANTERN_RPC__ || DEPLOYMENT.rpc;
+export const USDC_MINT = DEPLOYMENT.usdcMint;
 export const EXPLORER_ACCOUNT_URL = (address: string) =>
   IS_DEVNET ? `https://explorer.solana.com/address/${address}?cluster=devnet` : `https://solscan.io/account/${address}`;
 export const EXPLORER_TX_URL = (signature: string) =>
   IS_DEVNET ? `https://explorer.solana.com/tx/${signature}?cluster=devnet` : `https://solscan.io/tx/${signature}`;
 export const EXPLORER_NAME = IS_DEVNET ? 'Solana Explorer' : 'Solscan';
 
-/**
- * Mainnet Lantern program address. Shown in the footer with copy + explorer link once set.
- * Left empty until mainnet launch.
- */
-export const PROGRAM_ID: string | null = null;
+/** Mainnet Lantern program address, shown in the footer and on How it works with copy + explorer link. */
+export const PROGRAM_ID: string | null = IS_MAINNET && DEPLOYMENT_READY ? mainnet.programId : null;
 
-/** Test deployment on Solana devnet (test USDC, no real money), shown while PROGRAM_ID is empty. */
-export const DEVNET_PROGRAM_ID: string | null = devnet.programId;
+/** Test deployment on Solana devnet (test USDC, no real money), shown on devnet and in previews. */
+export const DEVNET_PROGRAM_ID: string | null = IS_MAINNET ? null : devnet.programId;
 export const DEVNET_EXPLORER_ACCOUNT_URL = (address: string) => `https://explorer.solana.com/address/${address}?cluster=devnet`;
 
 /** Protocol constants shown in the UI. Must match PARAMS in src/protocol/ledger.ts and the program's Config. */
@@ -58,20 +91,20 @@ export const REBATE_SHARE = token.rebateShareBps / 10_000;
 
 /**
  * True on the preview ledger: success toasts say "Simulated transaction" and nothing is sent.
- * False on devnet, where every action is a real transaction signed in the wallet.
+ * False on mainnet and devnet, where every action is a real transaction signed in the wallet.
  */
-export const SIMULATED_TX = !IS_DEVNET;
+export const SIMULATED_TX = !ON_CHAIN;
 
-/** Both networks use test USDC; only mainnet would use real USDC. */
-export const USDC_LABEL = 'test USDC';
+/** Mainnet runs on real USDC; devnet and the preview ledger on test USDC. */
+export const USDC_LABEL = IS_MAINNET ? 'USDC' : 'test USDC';
 
 /** Devnet: how much test USDC one press of "Get test USDC" mints (the faucet allows up to 10,000). */
 export const FAUCET_USDC = 1_000;
 /** Devnet: where to get SOL for network fees. */
 export const SOL_FAUCET_URL = 'https://faucet.solana.com';
-/** Devnet: below this SOL balance, the wallet menu says to top up for fees. */
+/** On-chain: below this SOL balance, the wallet menu says to top up for fees. */
 export const LOW_SOL = 0.01;
-/** Devnet: below this (one network fee), actions are disabled until the wallet gets devnet SOL. */
+/** On-chain: below this (one network fee), actions are disabled until the wallet gets some SOL. */
 export const NO_SOL = 0.000_005;
 
 /**
@@ -81,7 +114,7 @@ export const NO_SOL = 0.000_005;
 export const PREVIEW_TOOLS = import.meta.env.DEV || import.meta.env.VITE_PREVIEW_TOOLS === '1';
 /** Preview-ledger-only tools: the demo wallet and the clock that jumps to deadlines. */
 export const LEDGER_TOOLS = PREVIEW_TOOLS && SIMULATED_TX;
-/** Devnet + preview tools: a throwaway keypair kept in this browser, for trying devnet without a wallet extension. */
+/** Devnet + preview tools: a throwaway keypair kept in this browser, for trying devnet without a wallet extension. Never on mainnet. */
 export const BURNER_WALLET = PREVIEW_TOOLS && IS_DEVNET;
 export const DEMO_ADDRESS = 'E4229j6hfuhSNgvLcnqwLpXBZaEReLc5TQCuDbvphHHV';
 export const DEMO_USDC = 1250;

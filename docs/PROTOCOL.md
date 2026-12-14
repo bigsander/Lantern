@@ -64,7 +64,7 @@ visible even before mainnet.
 
 | Instruction | Who | When | Effect |
 |---|---|---|---|
-| `initialize_config` | deployer | once | Creates Config. |
+| `initialize_config` | program's upgrade authority | once | Creates Config. The mainnet build only accepts Circle's USDC (`EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`) as the collateral mint, and every time window must be at least an hour (the devnet build, `--features devnet`, accepts any mint and any positive window). |
 | `update_config` | Config authority | any time | Changes params **for future markets only**. Cannot touch any market or vault. |
 | `propose_market` | anyone | — | Pays the proposal bond; creates Market, vault, mints. State `Funding`. |
 | `fund(amount, min_lp_out)` | anyone | `Funding`, before deadline | Buys LP shares on the curve. If this purchase reaches the target, the market graduates in the same instruction: pool seeded, state `Trading`. |

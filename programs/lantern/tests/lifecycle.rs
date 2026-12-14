@@ -7,6 +7,8 @@
 //!   cargo build-sbf --arch v3 --manifest-path programs/lantern/Cargo.toml --sbf-out-dir target/deploy
 //!   cargo build-sbf --arch v0 --manifest-path programs/lantern/Cargo.toml --sbf-out-dir target/deploy-v0
 //!   cargo test -p lantern --test lifecycle -- --nocapture
+//! Those are the mainnet build (the default). To test the devnet build, add `--features devnet` to
+//! the v0 build and to `cargo test`: the binary and the tests must be built for the same network.
 //!
 //! The program is deployed as an upgradeable program with a real upgrade authority, USDC is a
 //! real SPL mint, and every check below reads on-chain account state after real transactions.
@@ -106,6 +108,14 @@ fn deploy_upgradeable(svm: &mut LiteSVM, so: &[u8], upgrade_authority: Pubkey) -
     programdata
 }
 
+fn set_mint(svm: &mut LiteSVM, addr: Pubkey, authority: Pubkey) {
+    let mut data = vec![0u8; spl_token::state::Mint::LEN];
+    spl_token::state::Mint { mint_authority: COption::Some(authority), supply: 0, decimals: 6, is_initialized: true, freeze_authority: COption::None }
+        .pack_into_slice(&mut data);
+    let lamports = svm.minimum_balance_for_rent_exemption(data.len());
+    svm.set_account(addr, Account { lamports, data, owner: spl_token::ID, executable: false, rent_epoch: 0 }).unwrap();
+}
+
 fn set_token_account(svm: &mut LiteSVM, addr: Pubkey, mint: Pubkey, owner: Pubkey, amount: u64) {
     let mut data = vec![0u8; spl_token::state::Account::LEN];
     spl_token::state::Account {
@@ -150,12 +160,9 @@ fn setup(wallets: &[&Keypair]) -> Env {
     let programdata = deploy_upgradeable(&mut svm, &so, authority.pubkey());
     set_time(&mut svm, T0);
 
-    let usdc = Pubkey::new_unique();
-    let mut data = vec![0u8; spl_token::state::Mint::LEN];
-    spl_token::state::Mint { mint_authority: COption::Some(authority.pubkey()), supply: 0, decimals: 6, is_initialized: true, freeze_authority: COption::None }
-        .pack_into_slice(&mut data);
-    let lamports = svm.minimum_balance_for_rent_exemption(data.len());
-    svm.set_account(usdc, Account { lamports, data, owner: spl_token::ID, executable: false, rent_epoch: 0 }).unwrap();
+    // USDC at its real mainnet address: the mainnet build accepts no other collateral.
+    let usdc = MAINNET_USDC;
+    set_mint(&mut svm, usdc, authority.pubkey());
 
     for k in [&authority, &arbitrator].into_iter().chain(wallets.iter().copied()) {
         svm.airdrop(&k.pubkey(), 10_000_000_000).unwrap();
@@ -173,13 +180,29 @@ fn setup(wallets: &[&Keypair]) -> Env {
     // Someone other than the upgrade authority can't create the config.
     let impostor = wallets[0];
     let accounts = |auth: Pubkey| lantern::accounts::InitializeConfig {
-        authority: auth, config, usdc_mint: usdc, treasury, program: lantern::ID, program_data: programdata, system_program: system_program::ID,
+        authority: auth, config, usdc_mint: usdc, treasury, program_data: programdata, system_program: system_program::ID,
     };
     let r = send(&mut env, "initialize_config", ix(accounts(impostor.pubkey()), lantern::instruction::InitializeConfig { arbitrator: Pubkey::default(), params: params() }), &[impostor]);
     expect_err(r, "NotAuthority");
     let arb = env.arbitrator.pubkey();
     let auth = env.authority.insecure_clone();
-    send(&mut env, "initialize_config", ix(accounts(auth.pubkey()), lantern::instruction::InitializeConfig { arbitrator: arb, params: params() }), &[&auth]).unwrap();
+    let init = |params: ProtocolParams| lantern::instruction::InitializeConfig { arbitrator: arb, params };
+
+    // The mainnet build refuses any other collateral, and time windows under an hour.
+    #[cfg(not(feature = "devnet"))]
+    {
+        let (fake, owner) = (Pubkey::new_unique(), Pubkey::new_unique());
+        let fake_treasury = get_associated_token_address(&owner, &fake);
+        set_mint(&mut env.svm, fake, auth.pubkey());
+        set_token_account(&mut env.svm, fake_treasury, fake, owner, 0);
+        let other_mint = lantern::accounts::InitializeConfig { usdc_mint: fake, treasury: fake_treasury, ..accounts(auth.pubkey()) };
+        expect_err(send(&mut env, "initialize_config", ix(other_mint, init(params())), &[&auth]), "InvalidParams");
+        let test_windows = ProtocolParams { challenge_period: 60, ..params() };
+        expect_err(send(&mut env, "initialize_config", ix(accounts(auth.pubkey()), init(test_windows)), &[&auth]), "InvalidParams");
+        let just_under = ProtocolParams { min_trading_period: MIN_WINDOW - 1, ..params() };
+        expect_err(send(&mut env, "initialize_config", ix(accounts(auth.pubkey()), init(just_under)), &[&auth]), "InvalidParams");
+    }
+    send(&mut env, "initialize_config", ix(accounts(auth.pubkey()), init(params())), &[&auth]).unwrap();
     env
 }
 

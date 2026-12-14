@@ -4,7 +4,7 @@ import { AlertTriangle, Droplets, ExternalLink, FlaskConical, Info, LogOut, Shie
 import { Modal } from '../components/Modal';
 import { Address } from '../components/Address';
 import { BrandLogo, Icon } from '../components/Icon';
-import { BURNER_WALLET, CLUSTER_LABEL, EXPLORER_ACCOUNT_URL, EXPLORER_NAME, FAUCET_USDC, IS_DEVNET, LEDGER_TOOLS, LOW_SOL, NO_SOL, SOL_FAUCET_URL, USDC_LABEL } from '../config';
+import { BURNER_WALLET, CLUSTER_LABEL, EXPLORER_ACCOUNT_URL, EXPLORER_NAME, FAUCET_USDC, IS_DEVNET, LEDGER_TOOLS, LOW_SOL, NO_SOL, ON_CHAIN, SOL_FAUCET_URL, USDC_LABEL } from '../config';
 import { chain } from '../protocol/chain';
 import { fmtUsdc } from '../lib/format';
 import { useTx } from '../lib/tx';
@@ -92,8 +92,8 @@ function AccountView({ onClose }: { onClose: () => void }) {
   const lw = useLanternWallet();
   const tx = useTx();
   const wrong = lw.status === 'wrong-network';
-  const lowSol = IS_DEVNET && lw.sol != null && lw.sol < LOW_SOL;
-  const noSol = IS_DEVNET && lw.sol != null && lw.sol < NO_SOL;
+  const lowSol = ON_CHAIN && lw.sol != null && lw.sol < LOW_SOL;
+  const noSol = ON_CHAIN && lw.sol != null && lw.sol < NO_SOL;
   const canSign = IS_DEVNET && lw.status === 'connected' && !!lw.address && lw.walletName !== 'Demo wallet';
   const getUsdc = () => tx.run({
     label: `Get ${fmtUsdc(FAUCET_USDC)} ${USDC_LABEL}`,
@@ -127,7 +127,7 @@ function AccountView({ onClose }: { onClose: () => void }) {
           <dt>{IS_DEVNET ? 'Test USDC' : 'USDC balance'}</dt>
           <dd className="mono">{lw.balanceError ? <span className="text-warn">Couldn’t load</span> : lw.usdc == null ? '–' : fmtUsdc(lw.usdc, 2)}</dd>
         </div>
-        {IS_DEVNET && (
+        {ON_CHAIN && (
           <div>
             <dt>SOL for fees</dt>
             <dd className="mono">{lw.sol == null ? '–' : lowSol ? <span className="text-warn">{lw.sol.toFixed(4)}</span> : lw.sol.toFixed(4)}</dd>
@@ -144,11 +144,15 @@ function AccountView({ onClose }: { onClose: () => void }) {
       {lw.balanceError && <p className="panel-hint panel-hint-warn">Solana didn’t respond when reading your balance. Disconnect and connect again, or try in a minute.</p>}
       {lowSol && (
         <p className="panel-hint panel-hint-warn">
-          <span>
-            Every transaction needs a little devnet SOL for fees. Get some free at{' '}
-            <a href={SOL_FAUCET_URL} target="_blank" rel="noopener noreferrer">{SOL_FAUCET_URL.replace('https://', '')}</a>{' '}
-            (choose Devnet and paste your address), then come back.
-          </span>
+          {IS_DEVNET ? (
+            <span>
+              Every transaction needs a little devnet SOL for fees. Get some free at{' '}
+              <a href={SOL_FAUCET_URL} target="_blank" rel="noopener noreferrer">{SOL_FAUCET_URL.replace('https://', '')}</a>{' '}
+              (choose Devnet and paste your address), then come back.
+            </span>
+          ) : (
+            <span>Every transaction needs a little SOL for fees. Add some to this wallet (0.01 SOL covers many transactions).</span>
+          )}
         </p>
       )}
       {IS_DEVNET && !lw.isDemo && (

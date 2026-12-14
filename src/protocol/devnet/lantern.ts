@@ -1,19 +1,20 @@
 /**
- * Lantern on Solana: addresses, PDAs, instruction builders, sending, and the reader that turns chain
- * accounts + Anchor events into the same LedgerData the preview ledger uses, so the indexer and the
- * UI read devnet exactly like the preview.
+ * Lantern on Solana (mainnet or devnet): addresses, PDAs, instruction builders, sending, and the
+ * reader that turns chain accounts + Anchor events into the same LedgerData the preview ledger uses,
+ * so the indexer and the UI read the chain exactly like the preview.
  *
- * Shared by the app's devnet backend and scripts/devnet-smoke.ts: no Vite or DOM APIs here.
+ * Shared by the app's chain backend and the scripts (devnet-smoke, mainnet-init): no Vite or DOM APIs here.
  *
- * Market metadata that has no account field (devnet only; mainnet will use rules_uri → Arweave):
+ * Market metadata that has no account field:
  *   rules_uri  = "lantern:<category>|<source URL>"
  *   rules text = a Memo instruction in the propose transaction, verified against rules_hash.
  */
 import * as anchor from '@coral-xyz/anchor';
 import { Buffer } from 'buffer';
-import { Connection, PublicKey, SYSVAR_CLOCK_PUBKEY, SystemProgram, Transaction, TransactionInstruction, VersionedTransaction } from '@solana/web3.js';
+import { ComputeBudgetProgram, Connection, PublicKey, SYSVAR_CLOCK_PUBKEY, SystemProgram, Transaction, TransactionInstruction, VersionedTransaction } from '@solana/web3.js';
 import { slugify, type LedgerData, type LedgerEvent, type MarketAcct, type MarketState, type OutcomeName } from '../ledger.ts';
 import type { Outcome, Side } from '../math.ts';
+import { connect } from './rpc.ts';
 
 const { AnchorProvider, BN, EventParser, Program } = anchor;
 
@@ -24,17 +25,32 @@ export const MEMO_PROGRAM = new PublicKey('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDL
 export const FAUCET_MAX = 10_000_000_000n;
 /** Solana's packet limit for one serialized transaction. */
 export const TX_MAX_BYTES = 1232;
+/**
+ * Priority fee bounds, in microlamports per compute unit. The floor lands reliably when mainnet is
+ * busy for about 0.00001 SOL on a typical Lantern transaction (~100k compute units); the cap keeps a
+ * fee spike under ~0.0003 SOL.
+ */
+export const PRIORITY_FEE_FLOOR = 100_000;
+export const PRIORITY_FEE_CAP = 2_000_000;
+/** Compute units for the dry run's measurement: +20 % and +5k, so a slightly different path still fits. */
+const unitsFor = (consumed: number) => Math.min(1_400_000, Math.ceil(consumed * 1.2) + 5_000);
+/** set_compute_unit_limit + set_compute_unit_price, prepended to every transaction (52 bytes). */
+export const budgetIxs = (units: number, microLamports: number): TransactionInstruction[] => [
+  ComputeBudgetProgram.setComputeUnitLimit({ units }),
+  ComputeBudgetProgram.setComputeUnitPrice({ microLamports }),
+];
 const RULES_URI_PREFIX = 'lantern:';
 const CATEGORIES = ['Crypto', 'Solana', 'Sports', 'Culture', 'Tech', 'Lantern'];
 
-/** Public addresses of one deployment (deployments/devnet.json). */
+/** Public addresses of one deployment (deployments/<cluster>.json). */
 export interface Deployment {
   programId: string;
   config: string;
   usdcMint: string;
   treasury: string;
   arbitrator: string;
-  faucetProgram: string;
+  /** Devnet only: the test-USDC faucet program. */
+  faucetProgram?: string;
 }
 
 /** What a wallet (or a local keypair) must provide to sign. */
@@ -146,7 +162,7 @@ export function classifyError(e: unknown, logs: string[] = []): ChainError {
 export const isRejection = (e: unknown) => (e as { code?: number })?.code === 4001 || /reject/i.test((e as Error)?.message ?? '');
 
 /**
- * An error the wallet threw while signing. A wallet set to another network can't find a devnet
+ * An error the wallet threw while signing. A wallet set to another network can't find this
  * transaction's blockhash or accounts when it checks the transaction, which shows up as a blockhash,
  * simulation or network error: reported as WalletNetwork, so the UI can say which network to pick.
  */
@@ -168,12 +184,12 @@ export class LanternClient {
   readonly config: PublicKey;
   readonly usdcMint: PublicKey;
   readonly treasury: PublicKey;
-  readonly faucetProgram: PublicKey;
-  readonly faucetAuthority: PublicKey;
+  readonly faucetProgram: PublicKey | null;
+  readonly faucetAuthority: PublicKey | null;
 
   constructor(connection: Connection, idl: any, d: Deployment) {
     this.connection = connection;
-    this.history = new Connection(connection.rpcEndpoint, { commitment: 'confirmed', disableRetryOnRateLimit: true });
+    this.history = connect(connection.rpcEndpoint, 'confirmed', 0);
     this.d = d;
     // Read-only provider: instructions are built here and signed by the caller's wallet.
     const readOnly = {
@@ -186,8 +202,8 @@ export class LanternClient {
     this.config = new PublicKey(d.config);
     this.usdcMint = new PublicKey(d.usdcMint);
     this.treasury = new PublicKey(d.treasury);
-    this.faucetProgram = new PublicKey(d.faucetProgram);
-    this.faucetAuthority = PublicKey.findProgramAddressSync([Buffer.from('mint-authority')], this.faucetProgram)[0];
+    this.faucetProgram = d.faucetProgram ? new PublicKey(d.faucetProgram) : null;
+    this.faucetAuthority = this.faucetProgram && PublicKey.findProgramAddressSync([Buffer.from('mint-authority')], this.faucetProgram)[0];
   }
 
   /* PDAs */
@@ -213,7 +229,9 @@ export class LanternClient {
   /* Instructions */
   private m = () => this.program.methods as any;
 
+  /** Devnet only: test USDC from the faucet program. */
   faucetIxs(owner: PublicKey, amount: bigint, payer: PublicKey = owner): TransactionInstruction[] {
+    if (!this.faucetProgram || !this.faucetAuthority) throw new ChainError('This network has no test-USDC faucet.', null);
     return [
       createAtaIdempotentIx(payer, owner, this.usdcMint),
       new TransactionInstruction({
@@ -346,13 +364,36 @@ export class LanternClient {
   }
 
   /**
-   * Dry run on devnet: what the program would do with these instructions right now. Needs no
-   * signature, so it runs before the wallet is asked to sign.
+   * Dry run: what the program would do with these instructions right now, and the compute units it
+   * takes. Needs no signature, so it runs before the wallet is asked to sign.
    */
-  async simulate(ixs: TransactionInstruction[], feePayer: PublicKey): Promise<{ err: unknown; logs: string[] }> {
+  async simulate(ixs: TransactionInstruction[], feePayer: PublicKey): Promise<{ err: unknown; logs: string[]; unitsConsumed: number | null }> {
     const message = new Transaction({ feePayer, recentBlockhash: PublicKey.default.toBase58() }).add(...ixs).compileMessage();
     const r = await this.connection.simulateTransaction(new VersionedTransaction(message), { sigVerify: false, replaceRecentBlockhash: true, commitment: 'confirmed' });
-    return { err: r.value.err, logs: r.value.logs ?? [] };
+    return { err: r.value.err, logs: r.value.logs ?? [], unitsConsumed: r.value.unitsConsumed ?? null };
+  }
+
+  private feeCache: { key: string; at: number; price: number } | null = null;
+
+  /**
+   * Priority fee for these instructions, in microlamports per compute unit: the 75th percentile of
+   * what recent transactions writing the same accounts paid (getRecentPrioritizationFees, any RPC),
+   * kept between PRIORITY_FEE_FLOOR and PRIORITY_FEE_CAP. Cached for 20 s; the floor if the RPC can't say.
+   */
+  async priorityFee(ixs: TransactionInstruction[]): Promise<number> {
+    const writable = [...new Set(ixs.flatMap((ix) => ix.keys.filter((k) => k.isWritable).map((k) => k.pubkey.toBase58())))].slice(0, 128);
+    const key = writable.join(',');
+    if (this.feeCache?.key === key && Date.now() - this.feeCache.at < 20_000) return this.feeCache.price;
+    let price = PRIORITY_FEE_FLOOR;
+    try {
+      const recent = await this.connection.getRecentPrioritizationFees({ lockedWritableAccounts: writable.map((k) => new PublicKey(k)) });
+      const fees = recent.map((f) => f.prioritizationFee).sort((a, b) => a - b);
+      if (fees.length) price = Math.min(PRIORITY_FEE_CAP, Math.max(PRIORITY_FEE_FLOOR, fees[Math.floor(fees.length * 0.75)]));
+    } catch {
+      // No answer (rate limit, or an RPC without the method): the floor still lands.
+    }
+    this.feeCache = { key, at: Date.now(), price };
+    return price;
   }
 
   /**
@@ -360,23 +401,28 @@ export class LanternClient {
    * program events it emitted.
    * - The dry run comes first, so a transaction that would fail (no SOL for fees, a closed market,
    *   a moved price…) is refused with the program's reason and the wallet never opens.
+   * - Every transaction carries a compute-unit limit sized from the dry run and a priority fee
+   *   (priorityFee), so it lands when mainnet is congested and pays only for what it uses.
    * - The app sends through its own RPC, so the wallet's network setting doesn't decide where it goes.
    * - Events come from the confirmed transaction's logs; if the RPC won't serve those (public RPCs
    *   rate-limit getTransaction), the dry run's events stand in (`estimated`), so a transaction that
    *   landed is never reported as failed.
    */
   async send(ixs: TransactionInstruction[], signer: ChainSigner): Promise<{ signature: string; events: RawEvent[]; estimated: boolean }> {
-    const size = this.txSize(ixs, signer.publicKey);
+    const size = this.txSize([...budgetIxs(0, 0), ...ixs], signer.publicKey);
     if (size > TX_MAX_BYTES) throw new ChainError(`Transaction is ${size - TX_MAX_BYTES} bytes too large`, 'TooLarge');
 
     let dryRunLogs: string[];
+    let budget: TransactionInstruction[];
     try {
-      const sim = await this.simulate(ixs, signer.publicKey);
+      const [sim, price] = await Promise.all([this.simulate(ixs, signer.publicKey), this.priorityFee(ixs)]);
       if (sim.err) {
         const e = classifyError(new Error(`Dry run failed: ${JSON.stringify(sim.err)}`), sim.logs);
         throw e.code ? e : new ChainError(e.message, 'DryRunFailed', e.logs);
       }
       dryRunLogs = sim.logs;
+      // An RPC that doesn't report compute units: no limit, so the runtime default applies, and no fee on it.
+      budget = sim.unitsConsumed ? budgetIxs(unitsFor(sim.unitsConsumed), price) : [];
     } catch (e) {
       throw e instanceof ChainError ? e : classifyError(e);
     }
@@ -386,7 +432,7 @@ export class LanternClient {
     let lastValidBlockHeight: number;
     try {
       ({ blockhash, lastValidBlockHeight } = await this.connection.getLatestBlockhash('confirmed'));
-      const tx = new Transaction({ feePayer: signer.publicKey, blockhash, lastValidBlockHeight }).add(...ixs);
+      const tx = new Transaction({ feePayer: signer.publicKey, blockhash, lastValidBlockHeight }).add(...budget, ...ixs);
       if (signer.signTransaction) {
         const signed = await signer.signTransaction(tx).catch((e) => {
           throw walletSignError(e);

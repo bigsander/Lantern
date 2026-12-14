@@ -12,7 +12,13 @@ crate-type = ["cdylib", "lib"]
 name = "lantern"
 
 [features]
-default = []
+# The default build is the mainnet build. It leaves out Anchor's on-chain IDL instructions and the
+# "Instruction: <name>" log line (less code, less rent); the IDL ships with the app (idl/lantern.json).
+default = ["no-idl", "no-log-ix-name"]
+# Devnet build (`--features devnet`): accepts any collateral mint (the faucet's test USDC), allows
+# time windows under an hour (test markets that run in minutes) and keeps full error messages.
+# Never deploy a devnet build to mainnet.
+devnet = []
 cpi = ["no-entrypoint"]
 no-entrypoint = []
 no-idl = []
@@ -24,6 +30,8 @@ anchor-debug = []
 
 [dependencies]
 anchor-lang = { version = "0.31.3", features = ["init-if-needed"] }
+# Default features are already the minimum: Anchor's generated `init` code for mints and token
+# accounts calls into token_2022 and its extensions. Unused code is dropped at link time.
 anchor-spl = "0.31.3"
 lantern-math = { path = "../../crates/lantern-math" }
 

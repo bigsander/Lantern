@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ConnectionProvider, WalletProvider, useConnection, useWallet } from '@solana/wallet-adapter-react';
 import type { WalletError } from '@solana/wallet-adapter-base';
-import { PublicKey } from '@solana/web3.js';
+import { PublicKey, type ConnectionConfig } from '@solana/web3.js';
 import { toast } from 'sonner';
-import { IS_DEVNET, RPC_ENDPOINT, USDC_MINT } from '../config';
+import { ON_CHAIN, RPC_ENDPOINT, USDC_MINT } from '../config';
 import type { ChainSigner } from '../protocol/devnet/lantern';
+import { rpcFetch } from '../protocol/devnet/rpc';
 import { shortAddress } from '../lib/format';
 import { describeWalletError } from '../lib/walletErrors';
 import { WalletModal } from './WalletModal';
 import type { RuntimeInfo, RuntimeProps } from './WalletContext';
+
+/** The wallet adapter's own connection goes through the same rate-limit-aware fetch as the app's. */
+const CONNECTION_CONFIG: ConnectionConfig = { commitment: 'confirmed', fetch: rpcFetch(4), disableRetryOnRateLimit: true };
 
 /** Set when the person presses a wallet in the dialog, so we only toast for connections they started. */
 let connectIntent = false;
@@ -19,11 +23,11 @@ function Bridge({ onInfo }: { onInfo: (i: RuntimeInfo) => void }) {
   const [usdc, setUsdc] = useState<number | null>(null);
   const [balanceError, setBalanceError] = useState(false);
 
-  // Read the wallet's USDC balance once connected. (Devnet: balances come with each chain snapshot.)
+  // Read the wallet's USDC balance once connected. (On-chain: balances come with each chain snapshot.)
   useEffect(() => {
     const pk = adapter.publicKey;
     setBalanceError(false);
-    if (!pk || IS_DEVNET) {
+    if (!pk || ON_CHAIN) {
       setUsdc(null);
       return;
     }
@@ -61,8 +65,8 @@ function Bridge({ onInfo }: { onInfo: (i: RuntimeInfo) => void }) {
     prev.current = status;
   }, [status, walletName, address]);
 
-  // What devnet transactions sign with. Prefer signTransaction, so the app sends through its own
-  // devnet RPC whatever network the wallet is set to.
+  // What on-chain transactions sign with. Prefer signTransaction, so the app sends through its own
+  // RPC whatever network the wallet is set to.
   const { select, disconnect, publicKey, signTransaction, sendTransaction } = adapter;
   const signer = useMemo<ChainSigner | null>(
     () => (status === 'connected' && publicKey ? {
@@ -102,7 +106,7 @@ export default function WalletRuntime({ modal, closeModal, onInfo }: RuntimeProp
   // Wallet Standard wallets (Phantom, Solflare, Backpack…) register themselves, so no adapters are listed here.
   const wallets = useMemo(() => [], []);
   return (
-    <ConnectionProvider endpoint={RPC_ENDPOINT}>
+    <ConnectionProvider endpoint={RPC_ENDPOINT} config={CONNECTION_CONFIG}>
       <WalletProvider wallets={wallets} autoConnect onError={onError}>
         <Bridge onInfo={onInfo} />
         {modal && <WalletModal view={modal} onClose={closeModal} />}

@@ -5,8 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:devnet": "vite --mode devnet",
     "dev:preview": "vite --mode preview",
     "build": "tsc --noEmit && vite build && node scripts/prerender-meta.mjs",
+    "build:devnet": "tsc --noEmit && vite build --mode devnet && node scripts/prerender-meta.mjs",
     "build:preview": "tsc --noEmit && vite build --mode preview && node scripts/prerender-meta.mjs",
     "preview": "vite preview --port 4173 --strictPort",
     "check:deploy": "node scripts/check-deploy.mjs",
@@ -15,7 +17,9 @@
     "devnet:smoke": "node scripts/devnet-smoke.ts",
     "devnet:lifecycle": "node scripts/devnet-lifecycle.ts",
     "devnet:leaderboard": "node scripts/devnet-leaderboard-check.ts",
-    "rebate": "node keeper/rebate.mjs"
+    "rebate": "node keeper/rebate.mjs",
+    "check:secrets": "node scripts/check-secrets.mjs",
+    "mainnet:init": "node --use-system-ca scripts/mainnet-init.ts"
   },
   "dependencies": {
     "@coral-xyz/anchor": "^0.31.1",

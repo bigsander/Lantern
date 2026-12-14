@@ -8,8 +8,27 @@ import { Connection, PublicKey } from '@solana/web3.js';
 
 const read = (rel) => JSON.parse(fs.readFileSync(new URL(rel, import.meta.url), 'utf8'));
 const IDL = read('../idl/lantern.json');
-export const DEPLOYMENT = read('../deployments/devnet.json');
-const RPC = process.env.LANTERN_RPC || process.env.VITE_RPC_URL || DEPLOYMENT.rpc;
+/**
+ * The network the app was built for, chosen the same way as vite.config.ts: LANTERN_NETWORK or
+ * VITE_NETWORK, else mainnet once deployments/mainnet.json is filled in, devnet until then. The
+ * preview ledger has no chain, so it reads devnet.
+ */
+const mainnetReady = ['programId', 'config', 'usdcMint', 'treasury', 'arbitrator'].every((k) => read('../deployments/mainnet.json')[k]);
+const chosen = process.env.LANTERN_NETWORK || process.env.VITE_NETWORK;
+export const NETWORK = chosen === 'mainnet' || (!chosen && mainnetReady) ? 'mainnet' : 'devnet';
+export const DEPLOYMENT = read(`../deployments/${NETWORK}.json`);
+/**
+ * RPC, server-side first: LANTERN_MAINNET_RPC / LANTERN_DEVNET_RPC for this network, then the app's
+ * VITE_MAINNET_RPC_URL / VITE_DEVNET_RPC_URL, then the app build's own choice (LANTERN_APP_RPC, set by
+ * vite.config.ts in dev and preview), then the generic LANTERN_RPC, RPC_URL or VITE_RPC_URL (skipped if
+ * it looks like the other network's), then the public endpoint, which rate-limits.
+ */
+const env = process.env;
+const otherNetwork = NETWORK === 'mainnet' ? /devnet|testnet/i : /mainnet/i;
+const RPC = (NETWORK === 'mainnet' ? env.LANTERN_MAINNET_RPC || env.VITE_MAINNET_RPC_URL : env.LANTERN_DEVNET_RPC || env.VITE_DEVNET_RPC_URL)
+  || env.LANTERN_APP_RPC
+  || [env.LANTERN_RPC, env.RPC_URL, env.VITE_RPC_URL].find((u) => u && !otherNetwork.test(u))
+  || DEPLOYMENT.rpc;
 const programId = new PublicKey(DEPLOYMENT.programId);
 const coder = new anchor.BorshAccountsCoder(IDL);
 const connection = new Connection(RPC, 'confirmed');

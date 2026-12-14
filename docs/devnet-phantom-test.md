@@ -18,7 +18,7 @@ on within 5 minutes. Mainnet will use 1 day, 48 hours and 7 days.
    **Devnet**, paste the address and request 1 SOL. A whole test run uses about 0.05 SOL (fees,
    plus rent for the new market's accounts).
 3. **Open the app** in the browser where Phantom is installed: the deployed site, or locally with
-   `npm install` then `npm run dev` in the project folder and http://localhost:5173.
+   `npm install` then `npm run dev:devnet` in the project folder and http://localhost:5173.
 
 ## The test
 

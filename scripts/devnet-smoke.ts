@@ -127,7 +127,7 @@ const params = {
 const paramsMatch = (c: any) => Object.entries(params).every(([k, v]) => c.params[k].toString() === v.toString());
 if (!cfg) {
   const sig = await program.methods.initializeConfig(deployer.publicKey, params).accountsPartial({
-    authority: deployer.publicKey, config, usdcMint, treasury, program: PROGRAM_ID, programData, systemProgram: SystemProgram.programId,
+    authority: deployer.publicKey, config, usdcMint, treasury, programData, systemProgram: SystemProgram.programId,
   }).rpc({ commitment: 'confirmed' });
   console.log(`  → initialize_config  ${explorer('tx', sig)}`);
   cfg = await program.account.config.fetch(config);
@@ -146,10 +146,10 @@ const client = new LanternClient(conn, IDL, {
   arbitrator: cfg.arbitrator.toBase58(), faucetProgram: FAUCET_PROGRAM.toBase58(),
 });
 if ((await getMint(conn, usdcMint, 'confirmed')).mintAuthority?.equals(deployer.publicKey)) {
-  await setAuthority(conn, deployer, usdcMint, deployer, AuthorityType.MintTokens, client.faucetAuthority, [], { commitment: 'confirmed' });
+  await setAuthority(conn, deployer, usdcMint, deployer, AuthorityType.MintTokens, client.faucetAuthority!, [], { commitment: 'confirmed' });
   console.log(`  → handed the test USDC mint authority to the faucet (${client.faucetAuthority})`);
 }
-check(!!(await getMint(conn, usdcMint, 'confirmed')).mintAuthority?.equals(client.faucetAuthority), 'only the faucet can mint test USDC');
+check(!!(await getMint(conn, usdcMint, 'confirmed')).mintAuthority?.equals(client.faucetAuthority!), 'only the faucet can mint test USDC');
 
 /* ── 3. test wallets, through the faucet ── */
 
@@ -278,7 +278,7 @@ markets.push({ id, address: market.toBase58(), question, fundingDeadline: Number
 const out = {
   cluster: 'devnet', rpc: RPC, programId: PROGRAM_ID.toBase58(), programData: programData.toBase58(),
   upgradeAuthority: deployer.publicKey.toBase58(), config: config.toBase58(), usdcMint: usdcMint.toBase58(), treasury: treasury.toBase58(),
-  arbitrator: cfg.arbitrator.toBase58(), faucetProgram: FAUCET_PROGRAM.toBase58(), faucetMintAuthority: client.faucetAuthority.toBase58(),
+  arbitrator: cfg.arbitrator.toBase58(), faucetProgram: FAUCET_PROGRAM.toBase58(), faucetMintAuthority: client.faucetAuthority!.toBase58(),
   markets: markets.sort((a: any, b: any) => a.id - b.id), updatedAt: new Date().toISOString(),
 };
 fs.mkdirSync(new URL('.', OUT), { recursive: true });

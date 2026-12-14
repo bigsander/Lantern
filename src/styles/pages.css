@@ -16,6 +16,13 @@
   .howto-strip li span:last-child { white-space: nowrap; }
   .howto-strip .step-more, .howto-link { display: none; }
 }
+/* One mono line tucked under the page lede (the intro keeps its own 24px below). */
+.page-note { margin: calc(-1 * var(--sp-16)) 0 var(--sp-24); color: var(--muted); font-size: var(--fs-12); letter-spacing: 0.02em; }
+.featured-row { margin-bottom: var(--sp-16); }
+@media (max-width: 719px) {
+  .page-note { margin-top: calc(-1 * var(--sp-12)); margin-bottom: var(--sp-16); }
+  .featured-row { margin-bottom: var(--sp-12); }
+}
 
 /* ---------- Detail layout (market, propose) ---------- */
 .detail-layout {
@@ -98,41 +105,104 @@
 
 /* ---------- Landing ---------- */
 .landing { overflow-x: clip; }
-.hero { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: center; gap: var(--sp-48); padding-top: var(--sp-48); padding-bottom: var(--sp-48); }
-.hero h1 { margin: 0 0 var(--sp-16); font-size: var(--fs-48); line-height: 1.08; font-weight: 700; letter-spacing: -0.035em; }
-.hero .lede { margin: 0; max-width: 560px; color: var(--text-2); font-size: var(--fs-18); }
-.hero-actions { display: flex; flex-wrap: wrap; gap: var(--sp-12); margin-top: var(--sp-32); }
+
+/* Hero: full-bleed night lit by one lantern. Copy on the left, the lantern (and a funding market
+   overlapping its lower part) on the right; on phones the lantern comes right after the lede. */
+.hero {
+  background:
+    radial-gradient(ellipse at 72% 42%, rgba(255, 181, 71, 0.2), transparent 55%),
+    radial-gradient(ellipse at 6% 96%, rgba(45, 212, 191, 0.06), transparent 45%),
+    var(--bg);
+}
+.hero-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  /* The 1fr rows above and below centre the copy against a taller lantern column. */
+  grid-template-rows: 1fr auto auto auto auto auto 1fr;
+  grid-template-areas: ". stage" "kicker stage" "title stage" "lede stage" "actions stage" "contract stage" ". stage";
+  column-gap: var(--sp-48);
+  min-height: min(760px, calc(100svh - var(--header-h)));
+  padding-top: var(--sp-48); padding-bottom: var(--sp-48);
+}
+.hero-kicker { grid-area: kicker; margin: 0 0 var(--sp-16); color: var(--accent); font: 500 var(--fs-12)/1.4 var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; }
+.hero h1 { grid-area: title; margin: 0 0 var(--sp-24); max-width: 11ch; font-size: clamp(40px, 6.4vw, 92px); line-height: 0.96; letter-spacing: -0.045em; font-weight: 700; }
+.hero .lede { grid-area: lede; margin: 0; max-width: 28ch; color: var(--text-2); font: italic 400 clamp(20px, 2vw, 26px)/1.35 var(--font-serif); letter-spacing: 0; }
+.hero-actions { grid-area: actions; display: flex; flex-wrap: wrap; gap: var(--sp-12); margin-top: var(--sp-32); }
 .hero-actions .btn { min-height: 52px; padding: 0 var(--sp-24); font-size: var(--fs-16); }
+.hero .contract-line { grid-area: contract; color: var(--muted); font-size: var(--fs-12); }
+.hero .contract-pending { color: var(--muted); }
+.hero .contract-line a { font-weight: 600; }
+.hero-stage { grid-area: stage; align-self: center; display: flex; flex-direction: column; align-items: center; min-width: 0; }
+.hero-lantern { display: block; width: auto; height: 360px; max-width: 100%; }
+.hero-card { position: relative; z-index: 1; width: 100%; max-width: 420px; margin-top: -132px; }
 .hero-card .market-card { box-shadow: var(--shadow-raised); }
+
 .section { padding-top: var(--sp-48); padding-bottom: var(--sp-48); }
 .section-head { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-12); margin-bottom: var(--sp-24); }
 .section-head .section-heading { margin: 0; }
 .section-heading { margin: 0 0 var(--sp-24); font-size: var(--fs-30); line-height: var(--lh-heading); font-weight: 700; letter-spacing: -0.02em; }
-.steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-16); margin: 0; padding: 0; list-style: none; }
-.step { position: relative; }
-.step-index { color: var(--muted); font-size: var(--fs-14); }
-.step-icon { margin: var(--sp-16) 0 var(--sp-12); color: var(--text); }
-.step h3 { margin: 0 0 var(--sp-8); font-size: var(--fs-18); }
-.step p { margin: 0; color: var(--text-2); font-size: var(--fs-16); }
+
+/* Chapters: the only light band on the site. Rows on paper, not cards; art alternates sides. */
+.chapters {
+  background: var(--paper); color: var(--paper-ink);
+  border-top: 1px solid var(--hairline); border-bottom: 1px solid var(--hairline);
+  padding: 88px 0 96px;
+}
+.chapters ::selection { background: rgba(227, 155, 43, 0.35); color: var(--paper-ink); }
+.chapters-heading { margin: 0 0 var(--sp-12); color: var(--paper-ink); font-size: var(--fs-36); line-height: var(--lh-heading); font-weight: 700; letter-spacing: -0.02em; }
+.chapters-lede { margin: 0 0 64px; max-width: 42ch; color: var(--paper-muted); font: italic 400 clamp(20px, 2vw, 24px)/1.4 var(--font-serif); }
+.chapter-list { display: grid; gap: 64px; margin: 0; padding: 0; list-style: none; }
+.chapter {
+  display: grid; grid-template-columns: 200px minmax(0, 1fr); grid-template-areas: "art index" "art text";
+  column-gap: 48px; align-items: center; max-width: 860px;
+}
+.chapter.is-flipped { grid-template-columns: minmax(0, 1fr) 200px; grid-template-areas: "index art" "text art"; margin-left: auto; }
+.chapter-index { grid-area: index; align-self: end; font: 700 clamp(64px, 8vw, 120px)/0.8 var(--font-display); letter-spacing: -0.04em; color: rgba(27, 20, 12, 0.12); }
+.chapter-art { grid-area: art; width: 200px; }
+.chapter-art svg { display: block; width: 100%; height: auto; }
+.chapter-text { grid-area: text; align-self: start; }
+.chapter-text h3 { margin: var(--sp-16) 0 var(--sp-8); color: var(--paper-ink); font-size: var(--fs-24); line-height: var(--lh-title); }
+.chapter-text p { margin: 0; max-width: 54ch; color: var(--paper-muted); font-size: var(--fs-18); line-height: 1.6; }
+
+.funding-section { padding-top: 72px; }
+
 .narrow-section { max-width: 860px; }
 .faq { margin: 0; }
-.faq-item { padding: var(--sp-16) 0; border-top: 1px solid var(--line); }
-.faq-item dt { font-weight: 700; font-size: var(--fs-18); }
-.faq-item dd { margin: var(--sp-8) 0 0; color: var(--text-2); }
+.faq-item { padding: var(--sp-16) 0; }
+.faq-item + .faq-item { border-top: 1px solid var(--hairline); }
+.faq-item dt { padding-left: var(--sp-12); border-left: 3px solid var(--accent); font: 700 var(--fs-18)/var(--lh-title) var(--font-display); letter-spacing: -0.01em; }
+.faq-item dd { margin: var(--sp-8) 0 0; padding-left: 15px; color: var(--text-2); }
 .mobile-action-bar { display: none; }
 
 @media (max-width: 1023px) {
-  .hero { grid-template-columns: minmax(0, 1fr); gap: var(--sp-32); padding-top: var(--sp-48); }
-  .hero-card { max-width: 480px; }
-  .steps { grid-template-columns: minmax(0, 1fr); }
+  .hero-lantern { height: 300px; }
+  .hero-card { margin-top: -110px; }
 }
 @media (max-width: 719px) {
-  .hero { padding-top: var(--sp-24); padding-bottom: var(--sp-24); gap: var(--sp-32); }
-  .hero h1 { font-size: var(--fs-36); }
-  .hero .lede { font-size: var(--fs-16); }
+  .hero {
+    background:
+      radial-gradient(ellipse at 50% 18%, rgba(255, 181, 71, 0.2), transparent 55%),
+      radial-gradient(ellipse at 6% 96%, rgba(45, 212, 191, 0.06), transparent 45%),
+      var(--bg);
+  }
+  .hero-inner {
+    grid-template-columns: minmax(0, 1fr); grid-template-rows: none;
+    grid-template-areas: "kicker" "title" "lede" "stage" "actions" "contract";
+    min-height: auto; padding-top: 32px; padding-bottom: 48px;
+  }
+  .hero-stage { margin-top: var(--sp-24); }
+  .hero-lantern { height: 280px; }
+  .hero-card { margin-top: -96px; }
   .hero-actions { margin-top: var(--sp-24); }
   .hero-actions .btn { flex: 1 1 100%; }
+  .chapters { padding: 56px 0 64px; }
+  .chapters-heading { font-size: var(--fs-24); }
+  .chapters-lede { margin-bottom: var(--sp-48); }
+  .chapter-list { gap: var(--sp-48); }
+  .chapter, .chapter.is-flipped { grid-template-columns: minmax(0, 1fr); grid-template-areas: "index" "art" "text"; margin-left: 0; }
+  .chapter-art { width: 160px; margin-top: var(--sp-16); }
   .section { padding-top: var(--sp-32); padding-bottom: var(--sp-32); }
+  .funding-section { padding-top: 72px; }
   .section-heading { font-size: var(--fs-24); }
   .mobile-action-bar {
     display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
@@ -167,4 +237,3 @@
 .contract-line a { display: inline-flex; align-items: center; gap: var(--sp-4); min-height: 44px; font-weight: 700; }
 .prose .contract-line { margin: var(--sp-8) 0 var(--sp-16); }
 
-.section-lede { margin: calc(-1 * var(--sp-8)) 0 var(--sp-24); max-width: 62ch; color: var(--text-2); font-size: var(--fs-18); }

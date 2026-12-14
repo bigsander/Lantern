@@ -2,7 +2,7 @@ import { useId, useRef, type ReactNode } from 'react';
 import { AlertCircle, RefreshCw, Search, Wallet, X } from 'lucide-react';
 import { useLanternWallet } from '../wallet/WalletContext';
 import { STAGE_LABEL, type Stage } from '../data/types';
-import { CLUSTER_LABEL, IS_DEVNET, NO_SOL, SOL_FAUCET_URL } from '../config';
+import { CLUSTER_LABEL, IS_DEVNET, NO_SOL, ON_CHAIN, SOL_FAUCET_URL } from '../config';
 import { Icon } from './Icon';
 
 export function PageIntro({ title, lede, children }: { title: string; lede?: ReactNode; children?: ReactNode }) {
@@ -163,19 +163,23 @@ export function WalletAction({ label, onClick, disabledReason, hint, busy = fals
         <p className="panel-hint">Change the network in your wallet's settings, then come back.</p>
       </>
     );
-  // Devnet: a wallet with no SOL can't pay a single network fee, so say how to get some first.
-  const noSol = IS_DEVNET && w.sol != null && w.sol < NO_SOL;
+  // On-chain: a wallet with no SOL can't pay a single network fee, so say how to get some first.
+  const noSol = ON_CHAIN && w.sol != null && w.sol < NO_SOL;
   return (
     <>
       <button type="button" className={`btn btn-${tone} btn-block btn-lg`} onClick={onClick} disabled={!!disabledReason || busy || noSol} aria-busy={busy}>
-        {busy ? (<><span className="spinner" aria-hidden /> Confirm in your wallet…</>) : noSol ? 'Get devnet SOL first' : disabledReason || label}
+        {busy ? (<><span className="spinner" aria-hidden /> Confirm in your wallet…</>) : noSol ? (IS_DEVNET ? 'Get devnet SOL first' : 'Add SOL for fees first') : disabledReason || label}
       </button>
       {!busy && noSol ? (
         <p className="panel-hint panel-hint-warn" role="status">
-          <span>
-            Network fees are paid in SOL, and this wallet has none on devnet. Get some free at{' '}
-            <a href={SOL_FAUCET_URL} target="_blank" rel="noopener noreferrer">{SOL_FAUCET_URL.replace('https://', '')}</a> (choose Devnet), then come back.
-          </span>
+          {IS_DEVNET ? (
+            <span>
+              Network fees are paid in SOL, and this wallet has none on devnet. Get some free at{' '}
+              <a href={SOL_FAUCET_URL} target="_blank" rel="noopener noreferrer">{SOL_FAUCET_URL.replace('https://', '')}</a> (choose Devnet), then come back.
+            </span>
+          ) : (
+            <span>Network fees are paid in SOL, and this wallet has none. Add a little SOL to it (0.01 SOL covers many transactions), then come back.</span>
+          )}
         </p>
       ) : !busy && disabledReason && hint && <p className="panel-hint panel-hint-warn" role="status">{hint}</p>}
     </>

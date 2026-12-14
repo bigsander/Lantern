@@ -920,15 +920,89 @@
           "name": "treasury"
         },
         {
-          "name": "program",
+          "name": "program_data",
           "docs": [
-            "Only the program's upgrade authority may create the config, so nobody can front-run it",
-            "right after deploy."
+            "This program's ProgramData account, which records its upgrade authority. Its address derives",
+            "from the program id, so no other account can stand in for it."
           ],
-          "address": "BkyvEtoqaE78fG3hpSiMbUf6rBka7ZkTw6GHkQBjXkgY"
-        },
-        {
-          "name": "program_data"
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  159,
+                  217,
+                  51,
+                  139,
+                  248,
+                  194,
+                  158,
+                  235,
+                  190,
+                  125,
+                  18,
+                  97,
+                  175,
+                  24,
+                  83,
+                  235,
+                  174,
+                  126,
+                  84,
+                  208,
+                  80,
+                  108,
+                  45,
+                  35,
+                  248,
+                  47,
+                  186,
+                  152,
+                  161,
+                  219,
+                  120,
+                  209
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                2,
+                168,
+                246,
+                145,
+                78,
+                136,
+                161,
+                176,
+                226,
+                16,
+                21,
+                62,
+                247,
+                99,
+                174,
+                43,
+                0,
+                194,
+                185,
+                61,
+                22,
+                193,
+                36,
+                210,
+                192,
+                83,
+                122,
+                16,
+                4,
+                128,
+                0,
+                0
+              ]
+            }
+          }
         },
         {
           "name": "system_program",

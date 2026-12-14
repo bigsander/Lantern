@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react';
 import type { WalletName } from '@solana/wallet-adapter-base';
 import { toast } from 'sonner';
-import { BURNER_WALLET, DEMO_ADDRESS, IS_DEVNET, LEDGER_TOOLS, SIMULATED_TX } from '../config';
+import { BURNER_WALLET, DEMO_ADDRESS, LEDGER_TOOLS, ON_CHAIN, SIMULATED_TX } from '../config';
 import type { ChainSigner } from '../protocol/devnet/lantern';
 import { toUsdc } from '../protocol/indexer';
 import { ensureTestUsdc, getLedger, startActivity, startPolling, useLedgerVersion, walletBalances, watchWallet } from '../protocol/store';
@@ -92,13 +92,13 @@ export function LanternWalletProvider({ children }: { children: ReactNode }) {
     import('../protocol/devnet/backend').then((b) => setBurner(b.burner()), () => {});
   }, []);
 
-  // Preview ledger: sample traders keep the markets moving. Devnet: read the chain every 20 s.
+  // Preview ledger: sample traders keep the markets moving. On-chain: read the chain every 20 s.
   useEffect(() => {
     if (SIMULATED_TX) startActivity();
     else startPolling();
   }, []);
 
-  // Devnet: transactions go through the burner (preview tools) or the connected wallet.
+  // On-chain: transactions go through the connected wallet (or, on devnet with preview tools, the burner).
   const realSigner = info?.status === 'connected' ? info.signer : null;
   const activeAddress = burner ? burner.address : info?.status === 'connected' ? info.address : null;
   useEffect(() => {
@@ -161,8 +161,8 @@ export function LanternWalletProvider({ children }: { children: ReactNode }) {
       usdc = toUsdc(getLedger().usdc(address));
       balanceError = false;
     }
-    // Devnet: balances come with each chain snapshot (null until one that includes this wallet lands).
-    if (IS_DEVNET && address && status === 'connected') {
+    // On-chain: balances come with each chain snapshot (null until one that includes this wallet lands).
+    if (ON_CHAIN && address && status === 'connected') {
       const b = walletBalances(address);
       usdc = b ? toUsdc(b.usdc) : null;
       sol = b?.sol ?? null;

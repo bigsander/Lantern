@@ -1,4 +1,4 @@
-import { DEVNET, IS_DEVNET } from '../config';
+import { CLUSTER_LABEL, DEPLOYMENT, DEPLOYMENT_READY, ON_CHAIN, RESOLVER_COUNCIL_ADDRESS } from '../config';
 import { currentDevStates } from '../lib/devState';
 import { ARBITRATOR, RESOLVER_COUNCIL, type MarketAcct } from '../protocol/ledger';
 import { fundingPrice, leaderboard, lpPositions, positions, priceHistory, toUsdc, traderCount, volumeSince, yesPrice } from '../protocol/indexer';
@@ -6,8 +6,8 @@ import { getLedger, ready } from '../protocol/store';
 import type { Category, Collateral, LeaderRow, Market, Portfolio, ResolutionStep, Stage, Stats, VaultRow } from './types';
 
 /**
- * Data layer. Reads the ledger (a devnet snapshot, or the preview ledger running the program's rules
- * in the browser) through the same derivations the indexer will run on mainnet. The preview switch
+ * Data layer. Reads the ledger (a snapshot of the chain, or the preview ledger running the program's
+ * rules in the browser) through the same derivations an indexer would run. The preview switch
  * (?state=loading|empty|error) is honoured here.
  */
 
@@ -16,10 +16,12 @@ const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function simulate<T>(value: (empty: boolean) => T, ms = 300): Promise<T> {
   const s = currentDevStates();
   if (s.has('loading')) return new Promise<T>(() => {});
-  if (IS_DEVNET) {
-    // Devnet: wait for the first snapshot of the chain (later reads use the latest one).
+  if (ON_CHAIN) {
+    // Only a dev server gets here before launch: a mainnet build stops until the deployment exists.
+    if (!DEPLOYMENT_READY) throw new Error(`Lantern isn’t live on ${CLUSTER_LABEL} yet.`);
+    // Wait for the first snapshot of the chain (later reads use the latest one).
     await ready().catch(() => {
-      throw new Error('Lantern couldn’t reach Solana devnet.');
+      throw new Error(`Lantern couldn’t reach ${CLUSTER_LABEL}.`);
     });
   } else await delay(ms);
   if (s.has('error')) throw new Error('Lantern couldn’t reach the Solana network.');
@@ -114,8 +116,8 @@ export function toMarket(m: MarketAcct): Market {
 const ORDER: Record<Stage, number> = { trading: 0, funding: 1, resolving: 2, resolved: 3, cancelled: 4 };
 
 export type LeaderSort = 'volume' | 'pnl' | 'funded';
-/** Protocol accounts left off the leaderboard (on devnet, the deployer acts as arbitrator and council). */
-const SYSTEM = IS_DEVNET ? [DEVNET.arbitrator] : [RESOLVER_COUNCIL, ARBITRATOR];
+/** Protocol accounts left off the leaderboard: the arbitrator and the resolver council. */
+const SYSTEM = ON_CHAIN ? [DEPLOYMENT.arbitrator, RESOLVER_COUNCIL_ADDRESS] : [RESOLVER_COUNCIL, ARBITRATOR];
 
 export const api = {
   listMarkets: () =>

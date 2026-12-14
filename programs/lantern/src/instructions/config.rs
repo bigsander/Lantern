@@ -1,4 +1,5 @@
 use anchor_lang::prelude::*;
+use anchor_lang::solana_program::bpf_loader_upgradeable;
 use anchor_spl::token::{Mint, TokenAccount};
 
 use crate::errors::LanternError;
@@ -13,16 +14,31 @@ pub struct InitializeConfig<'info> {
     pub usdc_mint: Account<'info, Mint>,
     #[account(token::mint = usdc_mint)]
     pub treasury: Account<'info, TokenAccount>,
-    /// Only the program's upgrade authority may create the config, so nobody can front-run it
-    /// right after deploy.
-    #[account(constraint = program.programdata_address()? == Some(program_data.key()))]
-    pub program: Program<'info, crate::program::Lantern>,
-    #[account(constraint = program_data.upgrade_authority_address == Some(authority.key()) @ LanternError::NotAuthority)]
-    pub program_data: Account<'info, ProgramData>,
+    /// This program's ProgramData account, which records its upgrade authority. Its address derives
+    /// from the program id, so no other account can stand in for it.
+    /// CHECK: the handler checks that `authority` is the upgrade authority.
+    #[account(seeds = [crate::ID.as_ref()], bump, seeds::program = bpf_loader_upgradeable::ID)]
+    pub program_data: UncheckedAccount<'info>,
     pub system_program: Program<'info, System>,
 }
 
+/// ProgramData's first 45 bytes (bincode): u32 tag 3, u64 slot, then Option<Pubkey> (1 + 32 bytes).
+/// Read by hand: a generic deserializer would add ~45 KB to the program, all of it rent.
+fn is_upgrade_authority(program_data: &AccountInfo, authority: &Pubkey) -> Result<bool> {
+    let data = program_data.try_borrow_data()?;
+    Ok(*program_data.owner == bpf_loader_upgradeable::ID
+        && data.get(..4) == Some(&[3, 0, 0, 0][..])
+        && data.get(12) == Some(&1)
+        && data.get(13..45) == Some(authority.as_ref()))
+}
+
 pub fn handle_initialize_config(ctx: Context<InitializeConfig>, arbitrator: Pubkey, params: ProtocolParams) -> Result<()> {
+    // Only the program's upgrade authority may create the config, so nobody can front-run it right
+    // after deploy.
+    require!(is_upgrade_authority(&ctx.accounts.program_data, &ctx.accounts.authority.key())?, LanternError::NotAuthority);
+    // The mainnet build takes Circle's USDC as collateral and nothing else.
+    #[cfg(not(feature = "devnet"))]
+    require!(ctx.accounts.usdc_mint.key() == MAINNET_USDC, LanternError::InvalidParams);
     params.validate()?;
     let c = &mut ctx.accounts.config;
     c.authority = ctx.accounts.authority.key();

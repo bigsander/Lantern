@@ -1,11 +1,11 @@
 /**
  * The instructions the UI runs, one async call each, on whichever network the app is on:
  * - preview ledger: the instruction runs in the browser (atomic; any failed check throws);
- * - devnet: a real transaction signed by the connected wallet, then the chain is read again so the
+ * - mainnet or devnet: a real transaction signed by the connected wallet, then the chain is read again so the
  *   UI shows the result. The web3 code loads on first use.
- * Results have the same shape on both, taken from the program's events on devnet.
+ * Results have the same shape on both, taken from the program’s events on-chain.
  */
-import { IS_DEVNET } from '../config';
+import { ON_CHAIN } from '../config';
 import { getSigner } from '../wallet/signer';
 import { slugify } from './ledger';
 import type { Outcome, Side } from './math';
@@ -16,7 +16,7 @@ type Backend = Awaited<ReturnType<typeof backend>>;
 
 let lastSignature: string | null = null;
 
-/** The signature of the last devnet transaction, once (for the "View on explorer" link). */
+/** The signature of the last on-chain transaction, once (for the "View on explorer" link). */
 export function takeSignature(): string | null {
   const s = lastSignature;
   lastSignature = null;
@@ -30,7 +30,7 @@ function signerFor(who: string) {
   return s;
 }
 
-/** Runs one devnet instruction as `who`, then re-reads accounts and balances before returning. */
+/** Runs one on-chain instruction as `who`, then re-reads accounts and balances before returning. */
 async function onChain<T extends { signature: string }>(who: string, f: (b: Backend, s: ReturnType<typeof signerFor>) => Promise<T>): Promise<T> {
   const s = signerFor(who);
   const r = await f(await backend(), s);
@@ -59,7 +59,7 @@ export const chain = {
   /** propose_market (+ fund for the seed) in one transaction: both land or neither does. */
   async propose(who: string, a: ProposeInput): Promise<{ id: number; slug: string }> {
     const question = a.question.trim();
-    if (IS_DEVNET) {
+    if (ON_CHAIN) {
       const r = await onChain(who, (b, s) => b.ops.propose(s, { ...a, question, rules: a.rules.trim(), source: a.source.trim() }));
       return { id: r.id, slug: `${slugify(question)}-${r.id}` };
     }
@@ -75,67 +75,67 @@ export const chain = {
   },
 
   async fund(id: number, who: string, amount: bigint, minLpOut: bigint) {
-    if (IS_DEVNET) return onChain(who, (b, s) => b.ops.fund(s, id, amount, minLpOut));
+    if (ON_CHAIN) return onChain(who, (b, s) => b.ops.fund(s, id, amount, minLpOut));
     return getLedger().fund(id, who, amount, minLpOut);
   },
 
   async cancelUnfunded(id: number, who: string) {
-    if (IS_DEVNET) return void (await onChain(who, (b, s) => b.ops.cancelUnfunded(s, id)));
+    if (ON_CHAIN) return void (await onChain(who, (b, s) => b.ops.cancelUnfunded(s, id)));
     getLedger().cancelUnfunded(id, who);
   },
 
   async refund(id: number, who: string) {
-    if (IS_DEVNET) return onChain(who, (b, s) => b.ops.refund(s, id));
+    if (ON_CHAIN) return onChain(who, (b, s) => b.ops.refund(s, id));
     return getLedger().refund(id, who);
   },
 
   async buy(id: number, who: string, side: Side, amountIn: bigint, minSharesOut: bigint) {
-    if (IS_DEVNET) return onChain(who, (b, s) => b.ops.buy(s, id, side, amountIn, minSharesOut));
+    if (ON_CHAIN) return onChain(who, (b, s) => b.ops.buy(s, id, side, amountIn, minSharesOut));
     return getLedger().buy(id, who, side, amountIn, minSharesOut);
   },
 
   async sell(id: number, who: string, side: Side, sharesIn: bigint, minAmountOut: bigint) {
-    if (IS_DEVNET) return onChain(who, (b, s) => b.ops.sell(s, id, side, sharesIn, minAmountOut));
+    if (ON_CHAIN) return onChain(who, (b, s) => b.ops.sell(s, id, side, sharesIn, minAmountOut));
     return getLedger().sell(id, who, side, sharesIn, minAmountOut);
   },
 
   async mintPair(id: number, who: string, amount: bigint) {
-    if (IS_DEVNET) return void (await onChain(who, (b, s) => b.ops.mintPair(s, id, amount)));
+    if (ON_CHAIN) return void (await onChain(who, (b, s) => b.ops.mintPair(s, id, amount)));
     getLedger().mintPair(id, who, amount);
   },
 
   async mergePair(id: number, who: string, amount: bigint) {
-    if (IS_DEVNET) return void (await onChain(who, (b, s) => b.ops.mergePair(s, id, amount)));
+    if (ON_CHAIN) return void (await onChain(who, (b, s) => b.ops.mergePair(s, id, amount)));
     getLedger().mergePair(id, who, amount);
   },
 
   async proposeResolution(id: number, who: string, outcome: Outcome) {
-    if (IS_DEVNET) return void (await onChain(who, (b, s) => b.ops.proposeResolution(s, id, outcome)));
+    if (ON_CHAIN) return void (await onChain(who, (b, s) => b.ops.proposeResolution(s, id, outcome)));
     getLedger().proposeResolution(id, who, outcome);
   },
 
   async challenge(id: number, who: string) {
-    if (IS_DEVNET) return void (await onChain(who, (b, s) => b.ops.challenge(s, id)));
+    if (ON_CHAIN) return void (await onChain(who, (b, s) => b.ops.challenge(s, id)));
     getLedger().challenge(id, who);
   },
 
   async finalize(id: number, who: string): Promise<{ outcome: Outcome }> {
-    if (IS_DEVNET) return onChain(who, (b, s) => b.ops.finalize(s, id));
+    if (ON_CHAIN) return onChain(who, (b, s) => b.ops.finalize(s, id));
     return getLedger().finalize(id, who);
   },
 
   async redeem(id: number, who: string) {
-    if (IS_DEVNET) return onChain(who, (b, s) => b.ops.redeem(s, id));
+    if (ON_CHAIN) return onChain(who, (b, s) => b.ops.redeem(s, id));
     return getLedger().redeem(id, who);
   },
 
   async claimLp(id: number, who: string) {
-    if (IS_DEVNET) return onChain(who, (b, s) => b.ops.claimLp(s, id));
+    if (ON_CHAIN) return onChain(who, (b, s) => b.ops.claimLp(s, id));
     return getLedger().claimLp(id, who);
   },
 
   async claimBond(id: number, who: string) {
-    if (IS_DEVNET) return onChain(who, (b, s) => b.ops.claimBond(s, id));
+    if (ON_CHAIN) return onChain(who, (b, s) => b.ops.claimBond(s, id));
     return getLedger().claimBond(id, who);
   },
 

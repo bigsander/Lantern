@@ -11,7 +11,9 @@
   --text-2: #b6bfce;
   --muted: #8b95a8;
 
-  /* Accent: buttons, links, focus, selection. Nothing decorative. */
+  /* Accent: the only colour for things you can press (buttons, links, focus, selection).
+     Amber also appears as non-interactive atmosphere (glow, hairlines, illustration, below),
+     never as a second click target. */
   --accent: #ffb547;
   --accent-hover: #ffc56e;
   --accent-pressed: #f2a63a;
@@ -37,8 +39,19 @@
   --danger: #f87171;
   --danger-soft: rgba(248, 113, 113, 0.12);
 
+  /* ---- Atmosphere: never clickable. Glow, hairlines, grain, illustration, the warm story band ---- */
+  --ember: #16110c;
+  --ember-ink: #1b140c;
+  --paper: #f4ead8;
+  --paper-ink: #1b140c;
+  --paper-muted: #5c5146;
+  --glow: rgba(255, 181, 71, 0.22);
+  --hairline: rgba(255, 181, 71, 0.28);
+
   /* ---- Type ---- */
   --font-display: 'Space Grotesk', system-ui, sans-serif;
+  /* Italic only, used sparingly for a line of voice; never body, headings or UI. */
+  --font-serif: 'Instrument Serif', Georgia, 'Times New Roman', serif;
   --font-ui: 'Manrope', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', monospace;
 

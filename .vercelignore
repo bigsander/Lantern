@@ -1,0 +1,29 @@
+# `vercel deploy` from this folder uploads everything not listed here (.gitignore doesn't apply),
+# so this mirrors .gitignore: a CLI deploy sends the same files GitHub gets. Vercel builds dist/ itself.
+node_modules
+dist
+target
+.anchor
+test-ledger
+.vercel
+*.tsbuildinfo
+*.log
+.DS_Store
+Thumbs.db
+.env
+.env.*
+!.env.example
+!.env.preview
+!.env.devnet
+*keypair*.json
+id.json
+*deployer*.json
+*authority*.json
+buffer*.json
+burner*.json
+keys/
+*.pem
+*.key
+.claude
+keeper/out
+keeper/cache

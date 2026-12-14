@@ -17,8 +17,9 @@
  *
  * Env:
  *   TOKEN_CA            the token's mint address (required)
- *   LANTERN_DEPLOYMENT  deployment file with the program, treasury and USDC mint (default deployments/devnet.json)
- *   LANTERN_RPC         RPC URL (default: the deployment's). Use a dedicated RPC: the public ones rate-limit history reads.
+ *   LANTERN_DEPLOYMENT  deployment file with the program, treasury and USDC mint (default deployments/devnet.json;
+ *                       deployments/mainnet.json on mainnet)
+ *   LANTERN_RPC         RPC URL (or RPC_URL; default: the deployment's). Use a dedicated RPC: the public ones rate-limit history reads.
  *   KEEPER_KEYPAIR      for --pay: keypair file of the treasury token account's owner
  *
  * Flags:
@@ -59,7 +60,7 @@ const token = read('src/token.json');
 const deploymentFile = process.env.LANTERN_DEPLOYMENT ?? 'deployments/devnet.json';
 const D = read(deploymentFile);
 const IDL = read('idl/lantern.json');
-const RPC = process.env.LANTERN_RPC ?? D.rpc;
+const RPC = process.env.LANTERN_RPC || process.env.RPC_URL || D.rpc;
 const PAY = flag('pay');
 const FORCE = flag('force');
 const OPEN_WEEK = flag('allow-open-week');

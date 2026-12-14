@@ -2,10 +2,19 @@
 members = ["programs/lantern", "programs/faucet", "crates/lantern-math"]
 resolver = "2"
 
+# Every byte of the deployed program is rent, locked for as long as it's deployed (mainnet, Dec 2026:
+# 2,575 lamports per byte; check with `solana rent <bytes>`), so release builds optimise for size.
+# opt-level "z" makes lantern.so ~25% smaller than opt-level 3, and every instruction stays well
+# under the 200k compute-unit default (programs/lantern/tests).
 [profile.release]
-overflow-checks = true
+opt-level = "z"
 lto = "fat"
 codegen-units = 1
+# cargo build-sbf strips the deployed .so itself. Measured on lantern.so: strip = "debuginfo" gives
+# 329,224 bytes, strip = true 331,568 (the linker's own strip lays the file out less tightly).
+strip = "debuginfo"
+# Keep: arithmetic that overflows aborts the transaction instead of wrapping.
+overflow-checks = true
 
 [profile.release.build-override]
 opt-level = 3

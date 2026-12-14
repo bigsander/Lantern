@@ -1,0 +1,14 @@
+{
+  "note": "Public addresses only. Filled in by scripts/mainnet-init.ts once the program is deployed and its config created; a mainnet build of the app stops until then.",
+  "cluster": "mainnet-beta",
+  "rpc": "https://api.mainnet-beta.solana.com",
+  "programId": "BkyvEtoqaE78fG3hpSiMbUf6rBka7ZkTw6GHkQBjXkgY",
+  "programData": "HJYXrQp54gg8A1urZM7rbJfvd6eRPmQiaMPnJCKHrw6h",
+  "upgradeAuthority": "",
+  "config": "",
+  "usdcMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+  "treasury": "",
+  "arbitrator": "",
+  "resolverCouncil": "",
+  "updatedAt": null
+}

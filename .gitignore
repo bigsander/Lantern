@@ -12,15 +12,22 @@ test-ledger
 .DS_Store
 Thumbs.db
 
-# Env files: only the two committed ones (no secrets in either) are allowed
+# Env files: only the committed ones (no secrets in any of them) are allowed
 .env
 .env.*
 !.env.example
 !.env.preview
+!.env.devnet
 
-# Key files: never commit a keypair, wherever it ends up
+# Key files: never commit a keypair, wherever it ends up. Solana keypairs are JSON arrays of 64
+# numbers under any name, so `npm run check:secrets` also scans file contents before a push.
 *keypair*.json
 id.json
+*deployer*.json
+*authority*.json
+buffer*.json
+burner*.json
+keys/
 *.pem
 *.key
 

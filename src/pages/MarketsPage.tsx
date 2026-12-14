@@ -11,7 +11,7 @@ import { EmptyState, ErrorState, FilterTabs, PageIntro, SearchBar, StatRow } fro
 import { Select } from '../components/Select';
 import { Icon } from '../components/Icon';
 import { usePageMeta } from '../lib/pageMeta';
-import { MarketCard, MarketCardSkeleton } from '../components/market';
+import { MarketCard, MarketCardSkeleton, isDevnetFixture } from '../components/market';
 
 type SortKey = 'closing' | 'newest' | 'funded' | 'volume';
 const SORTS: { value: SortKey; label: string }[] = [
@@ -27,9 +27,20 @@ function sortMarkets(xs: Market[], key: SortKey) {
   if (key === 'newest') s.sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
   if (key === 'funded') s.sort((a, b) => b.fundingRaised / b.fundingTarget - a.fundingRaised / a.fundingTarget);
   if (key === 'volume') s.sort((a, b) => b.volume - a.volume);
-  // Closed markets always sink below open ones.
+  // Closed markets always sink below open ones, and within each, devnet test markets below real ones.
+  // The sort is stable, so the order picked above holds inside every group.
   const rank = (m: Market) => (m.stage === 'resolving' || m.stage === 'resolved' || m.stage === 'cancelled' ? 1 : 0);
-  return s.sort((a, b) => rank(a) - rank(b));
+  const fixture = (m: Market) => (isDevnetFixture(m.question) ? 1 : 0);
+  return s.sort((a, b) => rank(a) - rank(b) || fixture(a) - fixture(b));
+}
+
+/** The market shown big above the grid: the most traded real market, else the fullest one being funded, else the first one listed. */
+function pickFeatured(visible: Market[]): Market | undefined {
+  const real = visible.filter((m) => !isDevnetFixture(m.question));
+  const trading = real.filter((m) => m.stage === 'trading').sort((a, b) => b.volume - a.volume)[0];
+  if (trading) return trading;
+  const funding = real.filter((m) => m.stage === 'funding').sort((a, b) => b.fundingRaised / b.fundingTarget - a.fundingRaised / a.fundingTarget)[0];
+  return funding ?? visible[0];
 }
 
 const STRIP_KEY = 'lantern.howto.dismissed';
@@ -76,10 +87,15 @@ export default function MarketsPage() {
     ...STAGES.map((s) => ({ value: s, label: STAGE_LABEL[s], count: markets.status === 'success' ? filteredNoStage.filter((m) => m.stage === s).length : undefined })),
   ];
   const filtersActive = query !== '' || category !== 'all' || stage !== 'all';
+  // One featured card above the grid, only on the unfiltered list; it isn't repeated in the grid.
+  const featured = !filtersActive && visible.length > 0 ? pickFeatured(visible) : undefined;
+  const gridMarkets = featured ? visible.filter((m) => m.id !== featured.id) : visible;
+  const fixtureCount = all.filter((m) => isDevnetFixture(m.question)).length;
 
   return (
     <div className="container page">
       <PageIntro title="Markets" lede="Back a question you care about, or trade the ones already funded. Every price is in USDC." />
+      {fixtureCount > 0 && fixtureCount < all.length && <p className="page-note mono">Devnet test markets are dimmed.</p>}
       <HowItWorksStrip />
 
       <StatRow
@@ -137,9 +153,16 @@ export default function MarketsPage() {
         </EmptyState>
       )}
 
-      {visible.length > 0 && (
+      {featured && (
+        <section className="featured-row" aria-labelledby="featured-title">
+          <h2 id="featured-title" className="sr-only">Featured market</h2>
+          <MarketCard m={featured} featured />
+        </section>
+      )}
+
+      {gridMarkets.length > 0 && (
         <div className="market-grid">
-          {visible.map((m) => <MarketCard key={m.id} m={m} />)}
+          {gridMarkets.map((m) => <MarketCard key={m.id} m={m} />)}
         </div>
       )}
     </div>

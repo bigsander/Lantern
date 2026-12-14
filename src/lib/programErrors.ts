@@ -1,8 +1,8 @@
-import { SOL_FAUCET_URL } from '../config';
+import { IS_DEVNET, SOL_FAUCET_URL } from '../config';
 import type { LedgerErrorCode } from '../protocol/ledger';
 
 /** Plain-language versions of the program's error codes: what happened and what to do. */
-const MESSAGES: Partial<Record<LedgerErrorCode | DevnetErrorCode, [string, string]>> = {
+const MESSAGES: Partial<Record<LedgerErrorCode | ChainErrorCode, [string, string]>> = {
   SlippageExceeded: ['Price moved', 'The price changed before your order landed, so nothing happened. Check the new quote and try again.'],
   InsufficientFunds: ['Not enough balance', 'Your wallet doesn’t hold enough for this. Lower the amount and try again.'],
   InsufficientLiquidity: ['Too large for the vault', 'The vault can’t fill an order this size. Try a smaller amount.'],
@@ -26,21 +26,27 @@ const MESSAGES: Partial<Record<LedgerErrorCode | DevnetErrorCode, [string, strin
   InvalidTimes: ['Dates don’t work', 'Funding must end within 14 days, and trading must stay open at least a day after that.'],
   Insolvent: ['Blocked by a safety check', 'This would leave the vault holding less than it owes, so the program refused it. Nothing changed.'],
   NotFound: ['Market not found', 'This market doesn’t exist. Check the link.'],
-  // Devnet: errors from the network rather than the program's own checks.
-  NoSol: ['You need devnet SOL', `Network fees and new accounts are paid in SOL. Get free devnet SOL at ${SOL_FAUCET_URL.replace('https://', '')}, then try again.`],
-  TooLarge: ['Too much text for one transaction', 'On devnet the rules travel inside the transaction. Shorten “What counts as Yes” or the source link, then try again.'],
+  // Errors from the network rather than the program's own checks.
+  NoSol: IS_DEVNET
+    ? ['You need devnet SOL', `Network fees and new accounts are paid in SOL. Get free devnet SOL at ${SOL_FAUCET_URL.replace('https://', '')}, then try again.`]
+    : ['You need some SOL', 'Network fees and new accounts are paid in SOL. Add a little SOL to this wallet (0.01 SOL is plenty), then try again.'],
+  TooLarge: ['Too much text for one transaction', 'The rules travel inside the transaction. Shorten “What counts as Yes” or the source link, then try again.'],
   Expired: ['Transaction expired', 'It wasn’t confirmed in time, so nothing changed. Try again.'],
-  AccountNotInitialized: ['No test USDC yet', 'This wallet has no test USDC account. Open your wallet menu and press Get test USDC, then try again.'],
+  AccountNotInitialized: IS_DEVNET
+    ? ['No test USDC yet', 'This wallet has no test USDC account. Open your wallet menu and press Get test USDC, then try again.']
+    : ['No USDC yet', 'This wallet has no USDC account. Add USDC to it, then try again.'],
   InvalidRulesUri: ['Link too long', 'The resolution source link doesn’t fit on the market account. Use a shorter link, then try again.'],
   ConstraintSeeds: ['Someone got there first', 'Another transaction changed this market just before yours, so nothing happened. Reload and try again.'],
-  DryRunFailed: ['Solana would reject this', 'A dry run on devnet failed, so your wallet wasn’t asked to sign and nothing was sent. Reload the page and try again.'],
-  WalletNetwork: ['Set your wallet to Devnet', 'Your wallet couldn’t check this devnet transaction, which usually means it’s on another network. In Phantom: Settings → Developer Settings → turn on Testnet Mode → Solana Devnet. Then try again.'],
+  DryRunFailed: ['Solana would reject this', 'A dry run failed, so your wallet wasn’t asked to sign and nothing was sent. Reload the page and try again.'],
+  WalletNetwork: IS_DEVNET
+    ? ['Set your wallet to Devnet', 'Your wallet couldn’t check this devnet transaction, which usually means it’s on another network. In Phantom: Settings → Developer Settings → turn on Testnet Mode → Solana Devnet. Then try again.']
+    : ['Set your wallet to Mainnet', 'Your wallet couldn’t check this transaction, which usually means it’s set to a test network. Switch it to Solana Mainnet (in Phantom: Settings → Developer Settings → turn off Testnet Mode), then try again.'],
 };
 
-/** Codes the devnet client adds (see classifyError in src/protocol/devnet/lantern.ts) plus common Anchor ones. */
-export type DevnetErrorCode = 'NoSol' | 'TooLarge' | 'Expired' | 'AccountNotInitialized' | 'ConstraintSeeds' | 'InvalidRulesUri' | 'DryRunFailed' | 'WalletNetwork';
+/** Codes the chain client adds (see classifyError in src/protocol/devnet/lantern.ts) plus common Anchor ones. */
+export type ChainErrorCode = 'NoSol' | 'TooLarge' | 'Expired' | 'AccountNotInitialized' | 'ConstraintSeeds' | 'InvalidRulesUri' | 'DryRunFailed' | 'WalletNetwork';
 
 export function describeProgramError(code: string): { title: string; description: string } {
-  const [title, description] = MESSAGES[code as LedgerErrorCode | DevnetErrorCode] ?? ['Transaction failed', `The program rejected it (${code}). Nothing changed.`];
+  const [title, description] = MESSAGES[code as LedgerErrorCode | ChainErrorCode] ?? ['Transaction failed', `The program rejected it (${code}). Nothing changed.`];
   return { title, description };
 }
