@@ -6,7 +6,7 @@
  * woff2 files (satori can't read woff2), made by `node scripts/card-fonts.mjs` into server/fonts.
  */
 import fs from 'node:fs';
-import { NETWORK } from './market.mjs';
+import { network } from './market.mjs';
 
 const C = {
   bg: '#0a0d13', surface: '#141924', track: '#1b2230', line: '#344056',
@@ -108,7 +108,7 @@ function tree(m) {
   h('div', { flexGrow: 1, flexDirection: 'column', margin: '56px 72px 60px' },
   h('div', { justifyContent: 'space-between', alignItems: 'center' },
     { type: 'img', props: { src: uri, width: Math.round((44 * width) / 48), height: 44 } },
-    h('div', { border: `2px solid ${C.line}`, borderRadius: 999, padding: '8px 22px', fontSize: 24, fontWeight: 600, color: C.text2 }, NETWORK === 'devnet' ? 'USDC · Solana devnet' : 'USDC · Solana')),
+    h('div', { border: `2px solid ${C.line}`, borderRadius: 999, padding: '8px 22px', fontSize: 24, fontWeight: 600, color: C.text2 }, network() === 'devnet' ? 'USDC · Solana devnet' : 'USDC · Solana')),
   h('div', { flexGrow: 1, minHeight: 16 }),
   h('span', { fontSize: 24, fontWeight: 700, color: C.muted, letterSpacing: 3, textTransform: 'uppercase', marginBottom: 14 }, m.category),
   h('div', { display: 'block', lineClamp: lines, fontFamily: 'Space Grotesk', fontWeight: 700, fontSize: size, lineHeight: 1.12, letterSpacing: -1, color: C.text, marginBottom: size === 42 ? 28 : 40 }, q),

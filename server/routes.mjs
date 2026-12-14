@@ -9,6 +9,8 @@ import { getMarketView, parseMarketId } from './market.mjs';
 import { sharePage } from './share.mjs';
 
 const text = (status, body) => new Response(body, { status, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
+/** Error text for a response: RPC keys masked, since messages can quote the URL. The full error goes to the logs. */
+const safe = (e) => String(e?.message ?? e).replace(/(api[-_]?key=|token=)[^&\s"']+/gi, '$1***').replace(/(quiknode\.pro\/)[^/\s"']+/gi, '$1***').slice(0, 300);
 
 /** Absolute site origin for link-preview URLs (X ignores relative ones): SITE_URL, else the request's host. */
 export function originOf(request) {
@@ -27,7 +29,8 @@ export async function handleCard(request) {
   try {
     m = await getMarketView(id);
   } catch (e) {
-    return text(502, `Couldn’t read market #${id} from Solana: ${e.message}`);
+    console.error(`[lantern] reading market #${id} failed:`, e);
+    return text(502, `Couldn’t read market #${id} from Solana: ${safe(e)}`);
   }
   if (!m) return text(404, `There’s no market #${id}.`);
   try {
@@ -36,7 +39,8 @@ export async function handleCard(request) {
       headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=300, s-maxage=300, stale-while-revalidate=3600' },
     });
   } catch (e) {
-    return text(503, e.message);
+    console.error(`[lantern] rendering the card for market #${id} failed:`, e);
+    return text(503, safe(e));
   }
 }
 
@@ -45,7 +49,8 @@ export async function handleShare(request, idOrSlug) {
   try {
     const { status, html } = await sharePage(idOrSlug, origin);
     return new Response(html, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=60, s-maxage=60' } });
-  } catch {
+  } catch (e) {
+    console.error(`[lantern] share page for ${idOrSlug} failed:`, e);
     // Solana didn't answer: send people to the market anyway (the preview falls back to the site card).
     const id = parseMarketId(idOrSlug);
     const location = id == null || /^\d+$/.test(idOrSlug) ? '/markets' : `/markets/${encodeURIComponent(idOrSlug)}`;

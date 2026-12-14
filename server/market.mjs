@@ -3,35 +3,69 @@
  * (runs in Vercel Functions, the Vite dev/preview server, or any Node 18+ host). No wallet needed.
  */
 import fs from 'node:fs';
-import * as anchor from '@coral-xyz/anchor';
-import { Connection, PublicKey } from '@solana/web3.js';
 
 const read = (rel) => JSON.parse(fs.readFileSync(new URL(rel, import.meta.url), 'utf8'));
-const IDL = read('../idl/lantern.json');
+/** A setting as pasted into a host's dashboard: trimmed, without wrapping quotes. */
+const setting = (name) => (process.env[name] ?? '').trim().replace(/^(['"])(.*)\1$/, '$2');
+const isHttpUrl = (u) => {
+  try {
+    return /^https?:$/.test(new URL(u).protocol);
+  } catch {
+    return false;
+  }
+};
+
+/*
+ * Everything here is set up on first use, not at import: a bad setting or a library that won't load
+ * then becomes an error response with the reason in the function's logs, instead of a function that
+ * can't start at all (Vercel's FUNCTION_INVOCATION_FAILED).
+ */
+
 /**
  * The network the app was built for, chosen the same way as vite.config.ts: LANTERN_NETWORK or
- * VITE_NETWORK, else mainnet once deployments/mainnet.json is filled in, devnet until then. The
- * preview ledger has no chain, so it reads devnet.
+ * VITE_NETWORK, else mainnet once deployments/mainnet.json is filled in, devnet until then (the
+ * preview ledger has no chain, so it reads devnet). Its RPC, server-side first: LANTERN_MAINNET_RPC /
+ * LANTERN_DEVNET_RPC, then the app's VITE_MAINNET_RPC_URL / VITE_DEVNET_RPC_URL, then the app build's
+ * own choice (LANTERN_APP_RPC, set by vite.config.ts in dev and preview), then the generic LANTERN_RPC,
+ * RPC_URL or VITE_RPC_URL (skipped if it looks like the other network's), then the public endpoint,
+ * which rate-limits. A value that isn't an http(s) URL is skipped with a warning.
  */
-const mainnetReady = ['programId', 'config', 'usdcMint', 'treasury', 'arbitrator'].every((k) => read('../deployments/mainnet.json')[k]);
-const chosen = process.env.LANTERN_NETWORK || process.env.VITE_NETWORK;
-export const NETWORK = chosen === 'mainnet' || (!chosen && mainnetReady) ? 'mainnet' : 'devnet';
-export const DEPLOYMENT = read(`../deployments/${NETWORK}.json`);
-/**
- * RPC, server-side first: LANTERN_MAINNET_RPC / LANTERN_DEVNET_RPC for this network, then the app's
- * VITE_MAINNET_RPC_URL / VITE_DEVNET_RPC_URL, then the app build's own choice (LANTERN_APP_RPC, set by
- * vite.config.ts in dev and preview), then the generic LANTERN_RPC, RPC_URL or VITE_RPC_URL (skipped if
- * it looks like the other network's), then the public endpoint, which rate-limits.
- */
-const env = process.env;
-const otherNetwork = NETWORK === 'mainnet' ? /devnet|testnet/i : /mainnet/i;
-const RPC = (NETWORK === 'mainnet' ? env.LANTERN_MAINNET_RPC || env.VITE_MAINNET_RPC_URL : env.LANTERN_DEVNET_RPC || env.VITE_DEVNET_RPC_URL)
-  || env.LANTERN_APP_RPC
-  || [env.LANTERN_RPC, env.RPC_URL, env.VITE_RPC_URL].find((u) => u && !otherNetwork.test(u))
-  || DEPLOYMENT.rpc;
-const programId = new PublicKey(DEPLOYMENT.programId);
-const coder = new anchor.BorshAccountsCoder(IDL);
-const connection = new Connection(RPC, 'confirmed');
+let resolved = null;
+function resolve() {
+  if (resolved) return resolved;
+  const mainnet = read('../deployments/mainnet.json');
+  const mainnetReady = ['programId', 'config', 'usdcMint', 'treasury', 'arbitrator'].every((k) => mainnet[k]);
+  const chosen = setting('LANTERN_NETWORK') || setting('VITE_NETWORK');
+  const network = chosen === 'mainnet' || (!chosen && mainnetReady) ? 'mainnet' : 'devnet';
+  const deployment = network === 'mainnet' ? mainnet : read('../deployments/devnet.json');
+  const other = network === 'mainnet' ? /devnet|testnet/i : /mainnet/i;
+  const specific = network === 'mainnet' ? ['LANTERN_MAINNET_RPC', 'VITE_MAINNET_RPC_URL'] : ['LANTERN_DEVNET_RPC', 'VITE_DEVNET_RPC_URL'];
+  const generic = ['LANTERN_RPC', 'RPC_URL', 'VITE_RPC_URL'];
+  const names = [...specific, 'LANTERN_APP_RPC', ...generic].filter((n) => setting(n));
+  const invalid = names.filter((n) => !isHttpUrl(setting(n)));
+  if (invalid.length) console.warn(`[lantern] ignoring ${invalid.join(', ')}: not an http(s) URL`);
+  const pick = names.find((n) => isHttpUrl(setting(n)) && !(generic.includes(n) && other.test(setting(n))));
+  resolved = { network, deployment, rpc: pick ? setting(pick) : deployment.rpc };
+  return resolved;
+}
+
+/** 'mainnet' or 'devnet': the network share pages and cards describe. */
+export const network = () => resolve().network;
+
+/** Program id, account decoder and RPC connection; the Solana libraries load on the first market read. */
+let client = null;
+async function chain() {
+  if (client) return client;
+  const { deployment, rpc } = resolve();
+  const [anchor, web3] = await Promise.all([import('@coral-xyz/anchor'), import('@solana/web3.js')]);
+  client = {
+    PublicKey: web3.PublicKey,
+    programId: new web3.PublicKey(deployment.programId),
+    coder: new anchor.BorshAccountsCoder(read('../idl/lantern.json')),
+    connection: new web3.Connection(rpc, 'confirmed'),
+  };
+  return client;
+}
 
 /** Same as src/protocol/ledger.ts `slugify`; the app's market URLs are `${slugify(question)}-${id}`. */
 export const slugify = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 48);
@@ -42,10 +76,10 @@ export function parseMarketId(s) {
   return m ? Number(m[1]) : null;
 }
 
-function marketAddress(id) {
+function marketAddress(c, id) {
   const seed = Buffer.alloc(8);
   seed.writeBigUInt64LE(BigInt(id));
-  return PublicKey.findProgramAddressSync([Buffer.from('market'), seed], programId)[0];
+  return c.PublicKey.findProgramAddressSync([Buffer.from('market'), seed], c.programId)[0];
 }
 
 const USDC = (v) => Number(BigInt(v.toString())) / 1e6;
@@ -58,8 +92,9 @@ const cache = new Map();
 export async function getMarketView(id) {
   const hit = cache.get(id);
   if (hit && Date.now() - hit.at < 30_000) return hit.value;
-  const info = await connection.getAccountInfo(marketAddress(id), 'confirmed');
-  const value = info ? toView(coder.decode('Market', info.data)) : null;
+  const c = await chain();
+  const info = await c.connection.getAccountInfo(marketAddress(c, id), 'confirmed');
+  const value = info ? toView(c.coder.decode('Market', info.data)) : null;
   cache.set(id, { at: Date.now(), value });
   if (cache.size > 500) cache.delete(cache.keys().next().value);
   return value;
