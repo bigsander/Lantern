@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Deploys (or upgrades) the Lantern program on Solana mainnet. Run from Windows PowerShell:
 #
-#   wsl -d Ubuntu -u mare -- bash -l /mnt/d/calude/lantern/scripts/mainnet-deploy.sh 'https://mainnet.helius-rpc.com/?api-key=YOUR_KEY'
+#   wsl -d Ubuntu -u mare -- bash -l /mnt/d/calude/lantern/scripts/mainnet-deploy.sh
+#
+# It asks for your mainnet RPC URL (so the key stays out of your shell history), or takes it as the
+# first argument or LANTERN_RPC.
 #
 # 1. copies the code from this folder into the WSL build copy (~/lantern), never touching its
 #    target/ folder, where the program keypair lives;
@@ -11,7 +14,7 @@
 #    can upgrade the program or close it and get the rent back (docs/mainnet-deploy.md).
 #
 # Env (all optional):
-#   LANTERN_RPC               the RPC URL, instead of the first argument
+#   LANTERN_RPC               the RPC URL, instead of typing it in
 #   LANTERN_DEPLOYER_KEYPAIR  default ~/.config/solana/lantern-mainnet-deployer.json
 #   LANTERN_PRIORITY          microlamports per compute unit for the uploads (default 100000)
 #   LANTERN_USE_TPU=1         send the uploads straight to validators instead of through the RPC
@@ -28,7 +31,8 @@ BUILD=$HOME/lantern
 die() { echo "✗ $*" >&2; exit 1; }
 sol() { awk -v l="$1" 'BEGIN { printf "%.9f", l / 1e9 }' | sed -E 's/0+$//; s/\.$//'; }
 
-[ -n "$RPC" ] || die "Give your mainnet RPC URL: mainnet-deploy.sh 'https://…'"
+[ -n "$RPC" ] || read -r -p "Mainnet RPC URL (Helius, QuickNode…): " RPC
+[ -n "$RPC" ] || die "No RPC URL given."
 [ -f "$DEPLOYER" ] || die "No deployer keypair at $DEPLOYER. Create one with: solana-keygen new -o $DEPLOYER"
 DEPLOYER_ADDRESS=$(solana-keygen pubkey "$DEPLOYER")
 

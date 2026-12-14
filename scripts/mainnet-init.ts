@@ -4,13 +4,13 @@
  * PARAMS) and the treasury's USDC account, then writes the public addresses the app and server read
  * to deployments/mainnet.json.
  *
- *   node --use-system-ca scripts/mainnet-init.ts --rpc <url> --keypair <file> --treasury-owner <address>
- *        dry run: checks everything and simulates; sends nothing
+ *   node --use-system-ca scripts/mainnet-init.ts --keypair <file> --treasury-owner <address>
+ *        dry run: checks everything and simulates; sends nothing (asks for the RPC URL)
  *   … --send     sends the transaction (costs ~0.002 SOL)
  * (--use-system-ca lets Node trust the certificates Windows trusts, e.g. an antivirus's HTTPS scanner.)
  *
  * Options:
- *   --rpc <url>                  mainnet RPC (or LANTERN_RPC / RPC_URL). Never written to any file.
+ *   --rpc <url>                  mainnet RPC (or LANTERN_RPC / RPC_URL; otherwise it asks). Never written to any file.
  *   --keypair <file>             the program's upgrade authority, which also becomes the Config
  *                                authority (or LANTERN_DEPLOYER_KEYPAIR; default ~/.config/solana/id.json)
  * The rest default to the deployer:
@@ -26,6 +26,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createInterface } from 'node:readline/promises';
 import { fileURLToPath } from 'node:url';
 import * as anchor from '@coral-xyz/anchor';
 import {
@@ -69,7 +70,14 @@ function pubkey(name: string, v: string | undefined, fallback: PublicKey): Publi
 
 const SEND = flag('--send');
 const ALLOW_NON_MAINNET = flag('--allow-non-mainnet');
-const RPC = option('--rpc') || process.env.LANTERN_RPC || process.env.RPC_URL || die('Give your mainnet RPC URL: --rpc <url> (Helius, QuickNode…).');
+async function askRpc(): Promise<string> {
+  if (!process.stdin.isTTY) return '';
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const answer = await rl.question('Mainnet RPC URL (Helius, QuickNode…): ');
+  rl.close();
+  return answer.trim();
+}
+const RPC = option('--rpc') || process.env.LANTERN_RPC || process.env.RPC_URL || (await askRpc()) || die('Give your mainnet RPC URL: --rpc <url> (Helius, QuickNode…).');
 const DEPLOYER = option('--keypair') ?? process.env.LANTERN_DEPLOYER_KEYPAIR ?? path.join(os.homedir(), '.config', 'solana', 'id.json');
 const OUT = path.resolve(option('--out') ?? fileURLToPath(new URL('../deployments/mainnet.json', import.meta.url)));
 const prev = fs.existsSync(OUT) ? JSON.parse(fs.readFileSync(OUT, 'utf8')) : {};

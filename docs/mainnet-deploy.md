@@ -75,19 +75,19 @@ The devnet build (`--features devnet`) keeps all of the above off.
 
 ## Launch: three commands (Windows PowerShell)
 
-Replace `YOUR_KEY` with your RPC key and `YOUR_FEE_WALLET` with the address that should receive the
-protocol's fees.
+Commands 1 and 2 each ask for your mainnet RPC URL, so the key stays out of your shell history.
+Replace `YOUR_FEE_WALLET` with the address that should receive the protocol's fees.
 
 **1. Deploy the program** (builds it in WSL, shows the exact cost, asks you to type `DEPLOY`):
 
 ```powershell
-wsl -d Ubuntu -u mare -- bash -l /mnt/d/calude/lantern/scripts/mainnet-deploy.sh 'https://mainnet.helius-rpc.com/?api-key=YOUR_KEY'
+wsl -d Ubuntu -u mare -- bash -l /mnt/d/calude/lantern/scripts/mainnet-deploy.sh
 ```
 
 **2. Create the Config** (sends one ~0.002 SOL transaction and writes `deployments/mainnet.json`):
 
 ```powershell
-node --use-system-ca D:\calude\lantern\scripts\mainnet-init.ts --rpc 'https://mainnet.helius-rpc.com/?api-key=YOUR_KEY' --keypair '\\wsl.localhost\Ubuntu\home\mare\.config\solana\lantern-mainnet-deployer.json' --treasury-owner YOUR_FEE_WALLET --send
+node --use-system-ca D:\calude\lantern\scripts\mainnet-init.ts --keypair '\\wsl.localhost\Ubuntu\home\mare\.config\solana\lantern-mainnet-deployer.json' --treasury-owner YOUR_FEE_WALLET --send
 ```
 
 **3. Switch the site to mainnet** (Vercel rebuilds for mainnet from the new addresses):
