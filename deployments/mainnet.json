@@ -1,14 +1,14 @@
 {
-  "note": "Public addresses only. Filled in by scripts/mainnet-init.ts once the program is deployed and its config created; a mainnet build of the app stops until then.",
+  "note": "Public addresses only. Written by scripts/mainnet-init.ts.",
   "cluster": "mainnet-beta",
   "rpc": "https://api.mainnet-beta.solana.com",
   "programId": "BkyvEtoqaE78fG3hpSiMbUf6rBka7ZkTw6GHkQBjXkgY",
   "programData": "HJYXrQp54gg8A1urZM7rbJfvd6eRPmQiaMPnJCKHrw6h",
-  "upgradeAuthority": "",
-  "config": "",
+  "upgradeAuthority": "CS63BkfZLqbn9VYiVdQJsLGcEgj1fMxrdc4QJ6qdxWMv",
+  "config": "21MQQTrtw389GmXA3Q1hsbmjGYiYGYFysfraPeivycfY",
   "usdcMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
-  "treasury": "",
-  "arbitrator": "",
-  "resolverCouncil": "",
-  "updatedAt": null
+  "treasury": "AfA4eBqkA2D7DxkdraNWZM9yCxnUNBxkLqKJ7Rt7NFVR",
+  "arbitrator": "CS63BkfZLqbn9VYiVdQJsLGcEgj1fMxrdc4QJ6qdxWMv",
+  "resolverCouncil": "CS63BkfZLqbn9VYiVdQJsLGcEgj1fMxrdc4QJ6qdxWMv",
+  "updatedAt": "2026-12-15T10:26:29.240Z"
 }

@@ -23,7 +23,7 @@ The mainnet build of `programs/lantern` is **329,224 bytes**, down from 539,352.
 |---|---|---|
 | ProgramData account (45-byte header + `lantern.so`) | 329,269 | **0.848197275** (locked; recoverable) |
 | Program account | 36 | 0.0004223 (locked) |
-| Network fees for the deploy (~330 uploads, 100,000 µlamports/CU priority) | | ~0.0018 |
+| Network fees for the deploy (~330 uploads, 50,000 µlamports/CU priority) | | ~0.0017 |
 | Config + treasury USDC account (step 2) | 223 + 165 | ~0.0017 |
 | **Total** | | **~0.852** |
 
@@ -102,9 +102,21 @@ Notes on each:
   close it and get the 0.848 SOL back.
   - It sizes the program account to the binary exactly. Upgrades to a larger binary grow it
     automatically, charging rent only for the added bytes.
-  - It sends the uploads through your RPC (`--use-rpc`). If your plan rate-limits `sendTransaction`,
-    run it as `wsl -d Ubuntu -u mare -- env LANTERN_USE_TPU=1 bash -l …` (the rest unchanged) to send
-    straight to validators.
+  - It sends the uploads through your RPC (`--use-rpc`) with a priority fee of 50,000 µlamports per
+    compute unit (`--with-compute-unit-price 50000`). If uploads stall, raise the fee with
+    `wsl -d Ubuntu -u mare -- env LANTERN_PRIORITY=200000 bash -l …` (the rest unchanged). If your
+    plan rate-limits `sendTransaction`, use `env LANTERN_USE_TPU=1` the same way to send straight to
+    validators.
+  - It uploads into a buffer whose key it keeps (`target/deploy/` in WSL, never committed) and tries up
+    to 4 times, 20 s apart, resuming that same buffer: only missing parts are uploaded again and no SOL
+    is left behind. Load-balanced RPCs need this. Right after creating the buffer, and again after the
+    last upload, the CLI dry-runs the next step. A node a slot or two behind then answers "Error
+    processing Instruction 0: invalid account data for instruction" (or "Instruction 1: incorrect
+    program id") because it hasn't seen the buffer yet. Both were reproduced on a local validator with
+    mainnet's feature set.
+  - Before deploying it lists upload buffers left by earlier attempts and, if you answer `y`, closes
+    them and refunds their SOL to the deployer.
+  - If the program is already on chain with this exact binary, it says so and spends nothing.
   - It never changes your Solana CLI config, which is still devnet.
 - **Step 2** without `--send` is a dry run.
   - **The treasury owner can never be changed.** A multisig vault (Squads) is a good choice.
@@ -120,27 +132,22 @@ Notes on each:
 
 ## If the deploy is interrupted
 
-Nothing is lost: the SOL sits in an upload buffer you control. In an Ubuntu shell:
+Nothing is lost: the SOL sits in an upload buffer you control. **Run command 1 again.** It resumes
+its own buffer where it stopped, and offers to refund any other buffer your deployer owns (for
+example one from a deploy run by hand).
+
+To see or refund buffers by hand, in an Ubuntu shell:
 
 ```bash
-solana program show --buffers -u 'https://…' --keypair ~/.config/solana/lantern-mainnet-deployer.json
-solana program close --buffers -u 'https://…' --keypair ~/.config/solana/lantern-mainnet-deployer.json
+solana program show --buffers --buffer-authority "$(solana-keygen pubkey ~/.config/solana/lantern-mainnet-deployer.json)" -u 'https://…'
 ```
-
-The first lists stranded buffers (~0.848 SOL each); the second closes them all, with the SOL back to
-the deployer.
-
-Or resume instead of starting over: recover the buffer keypair from the 12 words the CLI printed,
-outside the repository, then rerun the upload with that buffer. The CLI only writes what's missing.
-Delete the recovered file afterwards.
 
 ```bash
-solana-keygen recover -o /tmp/lantern-buffer.json
-cd ~/lantern && solana program deploy target/deploy/lantern.so --program-id target/deploy/lantern-keypair.json \
-  --keypair ~/.config/solana/lantern-mainnet-deployer.json --upgrade-authority ~/.config/solana/lantern-mainnet-deployer.json \
-  -u 'https://…' --use-rpc --with-compute-unit-price 100000 --max-sign-attempts 100 --buffer /tmp/lantern-buffer.json
-rm /tmp/lantern-buffer.json
+solana program close --buffers --keypair ~/.config/solana/lantern-mainnet-deployer.json --recipient "$(solana-keygen pubkey ~/.config/solana/lantern-mainnet-deployer.json)" -u 'https://…'
 ```
+
+The first lists them (~0.848 SOL each). The second closes them all, with the SOL back to the
+deployer: `--recipient` makes sure the refund doesn't go to the CLI's default (devnet) key.
 
 ## Afterwards
 
