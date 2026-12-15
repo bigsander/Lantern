@@ -10,14 +10,29 @@ import { fmtUsdc } from '../lib/format';
 import { useTx } from '../lib/tx';
 import { useLanternWallet, type ModalView } from './WalletContext';
 
+type KnownWallet = {
+  name: string;
+  url: string;
+  mobileBrowseUrl?: (url: string, origin: string) => string;
+};
+
 /**
- * Install links for wallets that aren't detected. SVGL has no logos for these wallets,
- * so they're listed by name rather than with redrawn marks. Detected wallets show the
- * icon the wallet itself provides.
+ * Install links for wallets that aren't detected (with mobile universal deep links
+ * so Safari/Chrome users on iOS/Android can jump straight into the wallet's browser).
  */
-const KNOWN_WALLETS = [
-  { name: 'Phantom', url: 'https://phantom.com/download' },
-  { name: 'Solflare', url: 'https://solflare.com/download' },
+const KNOWN_WALLETS: KnownWallet[] = [
+  {
+    name: 'Phantom',
+    url: 'https://phantom.com/download',
+    mobileBrowseUrl: (url, origin) =>
+      `https://phantom.app/ul/browse/${encodeURIComponent(url)}?ref=${encodeURIComponent(origin)}`,
+  },
+  {
+    name: 'Solflare',
+    url: 'https://solflare.com/download',
+    mobileBrowseUrl: (url, origin) =>
+      `https://solflare.com/ul/v1/browse/${encodeURIComponent(url)}?ref=${encodeURIComponent(origin)}`,
+  },
   { name: 'Backpack', url: 'https://backpack.app/download' },
 ];
 
@@ -30,6 +45,10 @@ function ConnectView({ onClose }: { onClose: () => void }) {
   const lw = useLanternWallet();
   const detected = wallets.filter((w) => w.readyState === WalletReadyState.Installed || w.readyState === WalletReadyState.Loadable);
   const missing = KNOWN_WALLETS.filter((k) => !detected.some((d) => d.adapter.name === k.name));
+
+  const isMobile = typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+  const currentUrl = typeof window !== 'undefined' ? window.location.href : '';
+  const currentOrigin = typeof window !== 'undefined' ? window.location.origin : '';
 
   return (
     <Modal title="Connect a Solana wallet" onClose={onClose}>
@@ -46,21 +65,37 @@ function ConnectView({ onClose }: { onClose: () => void }) {
           ))}
         </ul>
       ) : (
-        <p className="modal-text">No Solana wallet was found in this browser. Install one below, refresh this page, then press Connect wallet again.</p>
+        <p className="modal-text">
+          {isMobile
+            ? 'No wallet detected in this mobile browser. Tap Phantom or Solflare below to open Lantern inside your wallet app.'
+            : 'No Solana wallet was found in this browser. Install one below, refresh this page, then press Connect wallet again.'}
+        </p>
       )}
 
       {missing.length > 0 && (
         <>
-          <h3 className="modal-subhead">{detected.length ? 'Other wallets' : 'Get a wallet'}</h3>
+          <h3 className="modal-subhead">
+            {detected.length ? 'Other wallets' : isMobile ? 'Open in wallet app' : 'Get a wallet'}
+          </h3>
           <ul className="wallet-list">
-            {missing.map((k) => (
-              <li key={k.name}>
-                <a className="wallet-option" href={k.url} target="_blank" rel="noopener noreferrer">
-                  <span className="wallet-option-name">{k.name}</span>
-                  <span className="wallet-option-hint">Install <Icon as={ExternalLink} /></span>
-                </a>
-              </li>
-            ))}
+            {missing.map((k) => {
+              const useDeepLink = isMobile && Boolean(k.mobileBrowseUrl) && Boolean(currentUrl);
+              const href = useDeepLink && k.mobileBrowseUrl ? k.mobileBrowseUrl(currentUrl, currentOrigin) : k.url;
+              return (
+                <li key={k.name}>
+                  <a
+                    className="wallet-option"
+                    href={href}
+                    {...(useDeepLink ? {} : { target: '_blank', rel: 'noopener noreferrer' })}
+                  >
+                    <span className="wallet-option-name">{k.name}</span>
+                    <span className="wallet-option-hint">
+                      {useDeepLink ? 'Open app' : 'Install'} <Icon as={ExternalLink} />
+                    </span>
+                  </a>
+                </li>
+              );
+            })}
           </ul>
         </>
       )}
