@@ -9,7 +9,7 @@
  * tab is visible and right after each transaction. The web3 code loads on demand.
  */
 import { useSyncExternalStore } from 'react';
-import { DEMO_ADDRESS, DEMO_USDC, ON_CHAIN } from '../config';
+import { DEMO_ADDRESS, DEMO_USDC, ON_CHAIN, SHOW_SAMPLE_MARKETS } from '../config';
 import { setClockOffset } from '../lib/format';
 import { UNIT } from './math.ts';
 import { DAY, Ledger, deserialize, serialize, type MarketAcct } from './ledger.ts';
@@ -114,6 +114,27 @@ export function resetLedger() {
   ledger = null;
   getLedger();
   commit();
+}
+
+/* ── Sample markets shown next to the on-chain ones (config: INCLUDE_SEED_MARKETS_ON_MAINNET) ── */
+
+/** Holds the sample world's own example positions: a random key owned by no one, like every sample address. */
+const SAMPLE_HOLDER = 'JjPHNJTBKXPoQEpUacQSXiYPxp5PjECJAyVx5N5LqBuQ';
+let samples: Ledger | null = null;
+
+/**
+ * On-chain builds with SHOW_SAMPLE_MARKETS: the preview's sample world, built in memory once per visit
+ * and dated from then, so deadlines and countdowns are always current. Read-only: nothing runs on it,
+ * nothing is saved, and nothing about it is ever sent to the chain.
+ */
+export function sampleLedger(): Ledger | null {
+  if (!SHOW_SAMPLE_MARKETS) return null;
+  return (samples ??= seedLedger(new Ledger(), { now: Math.floor(Date.now() / 1000), demo: SAMPLE_HOLDER, demoUsdc: 0 }));
+}
+
+/** The ledger a market's data lives in: the sample world for sample markets, the app's ledger otherwise. */
+export function ledgerOf(m: { sample?: boolean }): Ledger {
+  return (m.sample && sampleLedger()) || getLedger();
 }
 
 /* ── On-chain: snapshot of the chain ── */

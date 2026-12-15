@@ -79,6 +79,7 @@ export function MarketCard({ m, preview = false, featured = false }: { m: Market
         <span className="card-tags">
           <span className="card-cat">{m.category}</span>
           {test && <span className="test-chip">Test</span>}
+          {m.sample && <span className="test-chip" title="Shown to illustrate how Lantern works: not on-chain">Sample</span>}
         </span>
         <StageBadge stage={m.stage} />
       </div>

@@ -28,20 +28,28 @@ function sortMarkets(xs: Market[], key: SortKey) {
   if (key === 'newest') s.sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
   if (key === 'funded') s.sort((a, b) => b.fundingRaised / b.fundingTarget - a.fundingRaised / a.fundingTarget);
   if (key === 'volume') s.sort((a, b) => b.volume - a.volume);
-  // Closed markets always sink below open ones, and within each, devnet test markets below real ones.
-  // The sort is stable, so the order picked above holds inside every group.
+  // On-chain markets always come before sample ones; within each, closed markets sink below open
+  // ones, then devnet test markets below real ones. The sort is stable, so the order picked above
+  // holds inside every group.
+  const sample = (m: Market) => (m.sample ? 1 : 0);
   const rank = (m: Market) => (m.stage === 'resolving' || m.stage === 'resolved' || m.stage === 'cancelled' ? 1 : 0);
   const fixture = (m: Market) => (isDevnetFixture(m.question) ? 1 : 0);
-  return s.sort((a, b) => rank(a) - rank(b) || fixture(a) - fixture(b));
+  return s.sort((a, b) => sample(a) - sample(b) || rank(a) - rank(b) || fixture(a) - fixture(b));
 }
 
-/** The market shown big above the grid: the most traded real market, else the fullest one being funded, else the first one listed. */
+/**
+ * The market shown big above the grid: the most traded real market, else the fullest one being funded,
+ * else the first one listed. On-chain markets come first: a sample is featured only when none qualifies.
+ */
 function pickFeatured(visible: Market[]): Market | undefined {
-  const real = visible.filter((m) => !isDevnetFixture(m.question));
+  const onChain = visible.filter((m) => !m.sample && !isDevnetFixture(m.question));
+  return pickFrom(onChain) ?? pickFrom(visible.filter((m) => m.sample)) ?? visible[0];
+}
+
+function pickFrom(real: Market[]): Market | undefined {
   const trading = real.filter((m) => m.stage === 'trading').sort((a, b) => b.volume - a.volume)[0];
   if (trading) return trading;
-  const funding = real.filter((m) => m.stage === 'funding').sort((a, b) => b.fundingRaised / b.fundingTarget - a.fundingRaised / a.fundingTarget)[0];
-  return funding ?? visible[0];
+  return real.filter((m) => m.stage === 'funding').sort((a, b) => b.fundingRaised / b.fundingTarget - a.fundingRaised / a.fundingTarget)[0];
 }
 
 const STRIP_KEY = 'lantern.howto.dismissed';
@@ -92,11 +100,13 @@ export default function MarketsPage() {
   const featured = !filtersActive && visible.length > 0 ? pickFeatured(visible) : undefined;
   const gridMarkets = featured ? visible.filter((m) => m.id !== featured.id) : visible;
   const fixtureCount = all.filter((m) => isDevnetFixture(m.question)).length;
+  const sampleCount = all.filter((m) => m.sample).length;
 
   return (
     <div className="container page">
       <PageIntro title="Markets" lede="Back a question you care about, or trade the ones already funded. Every price is in USDC." />
       {fixtureCount > 0 && fixtureCount < all.length && <p className="page-note mono">Devnet test markets are dimmed.</p>}
+      {sampleCount > 0 && <p className="page-note mono">Markets marked Sample show how Lantern works. They aren’t on-chain and aren’t counted in the totals.</p>}
       <LanternMilestones markets={all} loading={markets.status === 'loading'} />
       <HowItWorksStrip />
 

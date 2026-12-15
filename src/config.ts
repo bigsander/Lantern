@@ -20,6 +20,19 @@ export const IS_DEVNET = NETWORK === 'devnet';
 /** Real transactions on a Solana cluster (mainnet or devnet), as opposed to the preview ledger. */
 export const ON_CHAIN = NETWORK !== 'preview';
 
+/**
+ * Show the preview's sample markets (src/protocol/seed.ts) next to the real on-chain ones, so the
+ * home page, /markets and /vault aren't nearly empty while few markets exist. Set to false to hide
+ * them all once enough real markets are live.
+ *
+ * Sample markets are labelled "Sample", listed after the on-chain ones, left out of the totals,
+ * the leaderboard and portfolios, and every action on them is disabled (nothing can be sent for a
+ * market that isn't on-chain). A sample is hidden as soon as an on-chain market asks the same question.
+ * Applies to mainnet and devnet builds; the preview ledger is made of sample markets anyway.
+ */
+export const INCLUDE_SEED_MARKETS_ON_MAINNET = true;
+export const SHOW_SAMPLE_MARKETS = ON_CHAIN && INCLUDE_SEED_MARKETS_ON_MAINNET;
+
 /** Public addresses of one deployment (deployments/<cluster>.json). */
 export interface Deployment {
   cluster: string;

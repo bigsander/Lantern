@@ -10,7 +10,7 @@ import { RelTime } from '../components/RelTime';
 import { CurveChart, PriceChart } from '../components/charts';
 import { DeltaText, FundingProgress, OddsBar } from '../components/market';
 import { FundPanel, ResolutionPanel, TradePanel } from '../components/panels';
-import { EmptyState, ErrorState, SegmentedControl, Skeleton, StageBadge } from '../components/ui';
+import { EmptyState, ErrorState, SampleMarketActions, SegmentedControl, Skeleton, StageBadge } from '../components/ui';
 import { BrandLogo, Icon } from '../components/Icon';
 import { Address } from '../components/Address';
 import { PreviewClock } from '../components/PreviewClock';
@@ -234,7 +234,8 @@ export default function MarketDetailPage() {
   const res = useAsync(() => api.getMarket(id), [id, [...dev].join(',')], live);
   const loaded = res.status === 'success' ? res.data : null;
   // Switch stage right at the market's next deadline (close, challenge window…), not at the next poll.
-  const acct = loaded?.acct;
+  // Sample markets never change, so they need no wake-up.
+  const acct = loaded && !loaded.sample ? loaded.acct : undefined;
   useEffect(() => {
     if (!acct) return;
     const now = getLedger().now();
@@ -284,7 +285,7 @@ export default function MarketDetailPage() {
       <div className="detail-layout">
         <div className="detail-head">
           <Breadcrumb current={m.category} />
-          <div className="detail-badges"><StageBadge stage={m.stage} /><span className="card-cat">{m.category}</span></div>
+          <div className="detail-badges"><StageBadge stage={m.stage} /><span className="card-cat">{m.category}</span>{m.sample && <span className="test-chip" title="Shown to illustrate how Lantern works: not on-chain">Sample</span>}</div>
           <h1 className="detail-title">{noWidow(m.question)}</h1>
           <p className="detail-meta">
             Proposed by <Address address={m.proposer} kind="Proposer address" /> · {m.stage === 'trading' ? <>Closes <RelTime iso={m.closesAt} /></> : m.stage === 'funding' ? <>Funding ends <RelTime iso={m.fundingEndsAt} /></> : m.stage === 'cancelled' ? <>Funding ended <RelTime iso={m.fundingEndsAt} /></> : <>Closed <RelTime iso={m.closesAt} /></>}
@@ -310,7 +311,9 @@ export default function MarketDetailPage() {
         </div>
 
         <aside className="detail-panel" aria-label="Actions">
-          {m.stage === 'funding' ? <FundPanel m={m} /> : m.stage === 'trading' ? <TradePanel m={m} /> : <ResolutionPanel m={m} />}
+          <SampleMarketActions m={m}>
+            {m.stage === 'funding' ? <FundPanel m={m} /> : m.stage === 'trading' ? <TradePanel m={m} /> : <ResolutionPanel m={m} />}
+          </SampleMarketActions>
           {LEDGER_TOOLS && <PreviewClock m={m} />}
         </aside>
 
@@ -334,7 +337,8 @@ export default function MarketDetailPage() {
             </p>
             <p className="rules-source">Resolver: <Address address={m.resolver} kind="Resolver address" /></p>
           </section>
-          <ShareButtons m={m} />
+          {/* Share links go through /m/<number>, which reads the market from the chain: on-chain markets only. */}
+          {!m.sample && <ShareButtons m={m} />}
         </div>
       </div>
     </div>

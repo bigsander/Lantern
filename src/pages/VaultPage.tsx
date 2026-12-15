@@ -60,9 +60,11 @@ export default function VaultPage() {
   const w = useLanternWallet();
   const res = useAsync(api.listVaults, [[...dev].join(',')], live);
   const rows = res.data ?? [];
-  const open = rows.filter((r) => r.stage === 'trading' || r.stage === 'resolving' || r.stage === 'funding');
+  // Totals are on-chain only: sample vaults (config: INCLUDE_SEED_MARKETS_ON_MAINNET) are listed, never counted.
+  const real = rows.filter((r) => !r.sample);
+  const open = real.filter((r) => r.stage === 'trading' || r.stage === 'resolving' || r.stage === 'funding');
   const total = open.reduce((a, r) => a + r.size, 0);
-  const fees = rows.reduce((a, r) => a + r.lpFees, 0);
+  const fees = real.reduce((a, r) => a + r.lpFees, 0);
 
   return (
     <div className="container page">
@@ -74,14 +76,15 @@ export default function VaultPage() {
       <StatRow label="Vault totals" mobileCols={2} loading={res.status === 'loading'} items={[
         { label: 'In open vaults', value: fmtCompact(total), unit: 'USDC' },
         { label: 'Fees earned by LPs', value: fmtUsdc(fees, 2), unit: 'USDC' },
-        { label: 'Trading or resolving', value: String(rows.filter((r) => r.stage === 'trading' || r.stage === 'resolving').length) },
-        { label: 'Funding now', value: String(rows.filter((r) => r.stage === 'funding').length) },
+        { label: 'Trading or resolving', value: String(real.filter((r) => r.stage === 'trading' || r.stage === 'resolving').length) },
+        { label: 'Funding now', value: String(real.filter((r) => r.stage === 'funding').length) },
       ]} />
 
       {w.status === 'connected' && w.address && <YourStakes address={w.address} />}
 
       <section aria-labelledby="all-title" className="vault-section">
         <h2 id="all-title" className="section-title">All vaults</h2>
+        {rows.length > real.length && <p className="page-note mono">Vaults marked Sample show how Lantern works. They aren’t on-chain and aren’t counted in the totals.</p>}
         {res.status === 'error' ? <ErrorState title="Couldn't load vaults" error={res.error} onRetry={res.reload} />
           : res.status === 'loading' ? <div className="table-wrap" aria-busy="true"><Skeleton w="100%" h={180} /></div>
           : !rows.length ? <EmptyState title="No vaults yet" action={<Link to="/propose" className="btn btn-primary">Propose a market</Link>}>Each proposed market opens a vault. Propose one to start.</EmptyState>
@@ -92,7 +95,7 @@ export default function VaultPage() {
                 <tbody>
                   {rows.map((r) => (
                     <tr key={r.marketId}>
-                      <td data-label="Market"><Link to={`/markets/${r.marketId}`} className="row-link">{r.question}</Link> <StageBadge stage={r.stage} /></td>
+                      <td data-label="Market"><Link to={`/markets/${r.marketId}`} className="row-link">{r.question}</Link> <StageBadge stage={r.stage} />{r.sample && <> <span className="test-chip">Sample</span></>}</td>
                       <td data-label="Vault" className="num mono">{fmtUsdc(r.size)}</td>
                       <td data-label="LP fees" className="num mono">{fmtUsdc(r.lpFees, 2)}</td>
                       <td data-label="LP value now" className="num mono">{r.stage === 'funding' ? '–' : fmtUsdc(r.value)}</td>

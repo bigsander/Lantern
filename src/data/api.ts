@@ -1,8 +1,8 @@
 import { CLUSTER_LABEL, DEPLOYMENT, DEPLOYMENT_READY, ON_CHAIN, RESOLVER_COUNCIL_ADDRESS } from '../config';
 import { currentDevStates } from '../lib/devState';
-import { ARBITRATOR, RESOLVER_COUNCIL, type MarketAcct } from '../protocol/ledger';
+import { ARBITRATOR, RESOLVER_COUNCIL, type Ledger, type MarketAcct } from '../protocol/ledger';
 import { fundingPrice, leaderboard, lpPositions, positions, priceHistory, toUsdc, traderCount, volumeSince, yesPrice } from '../protocol/indexer';
-import { getLedger, ready } from '../protocol/store';
+import { getLedger, ready, sampleLedger } from '../protocol/store';
 import type { Category, Collateral, LeaderRow, Market, Portfolio, ResolutionStep, Stage, Stats, VaultRow } from './types';
 
 /**
@@ -55,8 +55,8 @@ function resolutionOf(m: MarketAcct, now: number): ResolutionStep | null {
   return null;
 }
 
-export function toMarket(m: MarketAcct): Market {
-  const l = getLedger();
+/** `l` is the ledger the account comes from: the app's, or the sample world for sample markets. */
+export function toMarket(m: MarketAcct, l: Ledger = getLedger(), sample = false): Market {
   const now = l.now();
   const held = l.held(m);
   const graduated = m.yesReserve + m.noReserve > 0n;
@@ -75,8 +75,9 @@ export function toMarket(m: MarketAcct): Market {
   const end = m.state === 'trading' && now < m.closeTs ? now : Math.min(now, m.closeTs);
   return {
     id: m.slug,
-    num: m.id,
-    address: m.address,
+    num: sample ? -1 - m.id : m.id,
+    address: sample ? undefined : m.address,
+    sample: sample || undefined,
     question: m.question,
     category: m.category as Category,
     stage: stageOf(m, now),
@@ -115,22 +116,47 @@ export function toMarket(m: MarketAcct): Market {
 
 /** Feed order: live trading first, then funding, then closed ones. */
 const ORDER: Record<Stage, number> = { trading: 0, funding: 1, resolving: 2, resolved: 3, cancelled: 4 };
+const feedOrder = (a: Market, b: Market) =>
+  ORDER[a.stage] - ORDER[b.stage] || b.volume24h - a.volume24h || b.fundingRaised / b.fundingTarget - a.fundingRaised / a.fundingTarget;
+
+const sameQuestion = (q: string) => q.trim().replace(/\s+/g, ' ').toLowerCase();
+
+/**
+ * Sample market accounts to show next to the chain's (config: INCLUDE_SEED_MARKETS_ON_MAINNET), with
+ * their ledger. A sample is left out when an on-chain market has its link (slug) or asks the same question,
+ * so real markets always win and no two markets share a link.
+ */
+function sampleAccounts(): { l: Ledger; markets: MarketAcct[] } | null {
+  const l = sampleLedger();
+  if (!l) return null;
+  const real = getLedger().data.markets;
+  const slugs = new Set(real.map((m) => m.slug));
+  const questions = new Set(real.map((m) => sameQuestion(m.question)));
+  return { l, markets: l.data.markets.filter((m) => !slugs.has(m.slug) && !questions.has(sameQuestion(m.question))) };
+}
 
 export type LeaderSort = 'volume' | 'pnl' | 'funded';
 /** Protocol accounts left off the leaderboard: the arbitrator and the resolver council. */
 const SYSTEM = ON_CHAIN ? [DEPLOYMENT.arbitrator, RESOLVER_COUNCIL_ADDRESS] : [RESOLVER_COUNCIL, ARBITRATOR];
 
 export const api = {
+  /** On-chain markets first, then any sample markets, each in feed order. */
   listMarkets: () =>
-    simulate<Market[]>((empty) =>
-      empty ? [] : getLedger().data.markets.map(toMarket).sort((a, b) => ORDER[a.stage] - ORDER[b.stage] || b.volume24h - a.volume24h || b.fundingRaised / b.fundingTarget - a.fundingRaised / a.fundingTarget),
-    ),
+    simulate<Market[]>((empty) => {
+      if (empty) return [];
+      const real = getLedger().data.markets.map((m) => toMarket(m)).sort(feedOrder);
+      const s = sampleAccounts();
+      return s ? [...real, ...s.markets.map((m) => toMarket(m, s.l, true)).sort(feedOrder)] : real;
+    }),
 
   getMarket: (id: string) =>
     simulate<Market | null>((empty) => {
       if (empty) return null;
       const m = getLedger().bySlug(id);
-      return m ? toMarket(m) : null;
+      if (m) return toMarket(m);
+      const s = sampleAccounts();
+      const sample = s?.markets.find((x) => x.slug === id);
+      return s && sample ? toMarket(sample, s.l, true) : null;
     }),
 
   getStats: () =>
@@ -182,17 +208,21 @@ export const api = {
       };
     }),
 
+  /** On-chain vaults first, then any sample markets' vaults. */
   listVaults: () =>
     simulate<VaultRow[]>((empty) => {
       if (empty) return [];
-      const l = getLedger();
-      const now = l.now();
-      return l.data.markets
-        .filter((m) => m.state !== 'cancelled')
-        .map((m) => ({
-          marketId: m.slug, question: m.question, stage: stageOf(m, now), size: toUsdc(m.raised), lpFees: toUsdc(m.lpFees),
-          value: toUsdc(l.lpMarkValue(m)), backers: m.backers, volume: toUsdc(m.volume),
-        }))
-        .sort((a, b) => ORDER[a.stage] - ORDER[b.stage] || b.size - a.size);
+      const rows = (l: Ledger, markets: MarketAcct[], sample: boolean): VaultRow[] => {
+        const now = l.now();
+        return markets
+          .filter((m) => m.state !== 'cancelled')
+          .map((m) => ({
+            marketId: m.slug, sample: sample || undefined, question: m.question, stage: stageOf(m, now), size: toUsdc(m.raised), lpFees: toUsdc(m.lpFees),
+            value: toUsdc(l.lpMarkValue(m)), backers: m.backers, volume: toUsdc(m.volume),
+          }))
+          .sort((a, b) => ORDER[a.stage] - ORDER[b.stage] || b.size - a.size);
+      };
+      const s = sampleAccounts();
+      return [...rows(getLedger(), getLedger().data.markets, false), ...(s ? rows(s.l, s.markets, true) : [])];
     }),
 };

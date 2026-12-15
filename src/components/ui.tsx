@@ -1,5 +1,6 @@
-import { useId, useRef, type ReactNode } from 'react';
-import { AlertCircle, RefreshCw, Search, Wallet, X } from 'lucide-react';
+import { createContext, useContext, useId, useRef, type ReactNode } from 'react';
+import { Link } from 'react-router';
+import { AlertCircle, Info, RefreshCw, Search, Wallet, X } from 'lucide-react';
 import { useLanternWallet } from '../wallet/WalletContext';
 import { STAGE_LABEL, type Stage } from '../data/types';
 import { CLUSTER_LABEL, IS_DEVNET, NO_SOL, ON_CHAIN, SOL_FAUCET_URL } from '../config';
@@ -138,10 +139,41 @@ export function StageBadge({ stage }: { stage: Stage }) {
  * wallet's state: Connect, Connecting, Wrong network, or the action itself. When the
  * action is blocked, the button says why and `hint` says what to do about it.
  */
+/** The sample market whose panels are showing, if any: see SampleMarketActions. */
+const SampleMarket = createContext<{ slug: string; open: boolean } | null>(null);
+
+/**
+ * Wraps a market's action panels. For a sample market (config: INCLUDE_SEED_MARKETS_ON_MAINNET) every
+ * WalletAction inside shows a disabled button and says why, whatever the wallet's state, so nothing
+ * can be signed or sent for a market that isn't on-chain. Quotes and inputs still work.
+ */
+export function SampleMarketActions({ m, children }: { m: { id: string; stage: Stage; sample?: boolean }; children: ReactNode }) {
+  const value = m.sample ? { slug: m.id, open: m.stage === 'funding' || m.stage === 'trading' } : null;
+  return <SampleMarket.Provider value={value}>{children}</SampleMarket.Provider>;
+}
+
 export function WalletAction({ label, onClick, disabledReason, hint, busy = false, tone = 'primary' }: {
   label: string; onClick: () => void; disabledReason?: string | null; hint?: string | null; busy?: boolean; tone?: 'primary' | 'yes' | 'no';
 }) {
   const w = useLanternWallet();
+  const sample = useContext(SampleMarket);
+  const noteId = useId();
+  if (sample)
+    return (
+      <>
+        <button type="button" className="btn btn-secondary btn-block btn-lg" disabled aria-describedby={noteId}>
+          {label}: sample market
+        </button>
+        <p className="panel-hint" id={noteId} role="note">
+          <Icon as={Info} />
+          <span>
+            This is a sample market, shown so you can see how Lantern works. It isn’t on-chain, so it can’t be funded, traded or settled.
+            {/* An open question can be proposed for real; a closed one is about a date that has passed. */}
+            {sample.open && <> <Link to={`/propose?sample=${encodeURIComponent(sample.slug)}`}>Propose it on-chain</Link></>}
+          </span>
+        </p>
+      </>
+    );
   if (w.status === 'disconnected')
     return (
       <button type="button" className="btn btn-primary btn-block btn-lg" onClick={() => w.openModal('connect')} onPointerEnter={w.prefetch} onFocus={w.prefetch}>

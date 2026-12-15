@@ -7,12 +7,12 @@ import { useDevStates } from '../lib/devState';
 import { fmtPct, fmtShares, fmtUsdc, noWidow } from '../lib/format';
 import { CurveChart, curvePriceAt } from '../components/charts';
 import { FundPanel } from '../components/panels';
-import { EmptyState, ErrorState, Skeleton, StageBadge } from '../components/ui';
+import { EmptyState, ErrorState, SampleMarketActions, Skeleton, StageBadge } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { Address } from '../components/Address';
 import { RelTime } from '../components/RelTime';
 import { usePageMeta } from '../lib/pageMeta';
-import { getLedger, useLedgerVersion } from '../protocol/store';
+import { ledgerOf, useLedgerVersion } from '../protocol/store';
 import { toUsdc } from '../protocol/indexer';
 import { useLanternWallet } from '../wallet/WalletContext';
 import meta from '../meta.json';
@@ -20,8 +20,8 @@ import meta from '../meta.json';
 /** Every deposit on this market's curve, oldest first, with where it landed. */
 function deposits(m: Market) {
   let raised = 0;
-  return getLedger().data.events
-    .filter((e) => e.market === m.num && e.kind === 'fund')
+  return ledgerOf(m).data.events
+    .filter((e) => e.market === m.acct.id && e.kind === 'fund')
     .map((e) => {
       const usdc = toUsdc(e.usdc ?? 0n);
       const shares = toUsdc(e.shares ?? 0n);
@@ -91,12 +91,12 @@ export default function FundingCurvePage() {
       </nav>
       <div className="detail-layout">
         <div className="detail-head">
-          <div className="detail-badges"><StageBadge stage={m.stage} /><span className="card-cat">Funding curve</span></div>
+          <div className="detail-badges"><StageBadge stage={m.stage} /><span className="card-cat">Funding curve</span>{m.sample && <span className="test-chip">Sample</span>}</div>
           <h1 className="detail-title">{noWidow(m.question)}</h1>
           <p className="detail-meta">{m.stage === 'funding' ? <>Funding ends <RelTime iso={m.fundingEndsAt} /></> : m.stage === 'cancelled' ? 'Funding ended without reaching the target' : 'Fully funded: trading opened when the last share was sold'}</p>
         </div>
         <aside className="detail-panel" aria-label="Fund">
-          {m.stage === 'funding' ? <FundPanel m={m} showCurveLink={false} /> : (
+          {m.stage === 'funding' ? <SampleMarketActions m={m}><FundPanel m={m} showCurveLink={false} /></SampleMarketActions> : (
             <section className="panel">
               <h2 className="panel-title">{m.stage === 'cancelled' ? 'Funding closed' : 'Fully funded'}</h2>
               <p className="panel-lede">{m.stage === 'cancelled' ? 'This vault didn’t reach its target, so backers withdraw exactly what they paid.' : 'This vault reached its target. Its shares now earn trading fees and settle with the market.'}</p>

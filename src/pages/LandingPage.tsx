@@ -37,7 +37,9 @@ export default function LandingPage() {
   const res = useAsync(api.listMarkets, [[...dev].join(',')], live);
   const w = useLanternWallet();
   const funding = (res.data ?? []).filter((m) => m.stage === 'funding').sort((a, b) => b.fundingRaised / b.fundingTarget - a.fundingRaised / a.fundingTarget);
+  // The hero shows the fullest vault being funded, sample or not; the list below puts on-chain ones first.
   const hero = funding[0];
+  const fundingList = [...funding.filter((m) => !m.sample), ...funding.filter((m) => m.sample)];
   usePageMeta('/');
 
   // The fixed mobile bar only appears once the hero buttons have scrolled away,
@@ -111,7 +113,7 @@ export default function LandingPage() {
         {res.status === 'error' && <ErrorState title="Couldn't load markets" error={res.error} onRetry={res.reload} />}
         <div className="market-grid">
           {res.status === 'loading' && Array.from({ length: 3 }, (_, i) => <MarketCardSkeleton key={i} />)}
-          {funding.slice(0, 3).map((m) => <MarketCard key={m.id} m={m} />)}
+          {fundingList.slice(0, 3).map((m) => <MarketCard key={m.id} m={m} />)}
         </div>
         {res.status === 'success' && funding.length === 0 && (
           <p className="muted">Nothing is being funded right now. <Link to="/propose">Propose a market</Link> to start one.</p>
