@@ -8,6 +8,7 @@ import { Icon } from './Icon';
 import { Address } from './Address';
 import { LOGO_PATH, LOGO_WIDTH } from '../brand/logo';
 import { TokenBanner } from './TokenRebate';
+import { LanternUtilityButton } from './LanternUtility';
 
 /** Lantern logo (mark + outlined wordmark), drawn in currentColor. Pass `label` where no text names it. */
 export function LanternLogo({ height = 22, label }: { height?: number; label?: string }) {
@@ -47,8 +48,8 @@ export function WalletButton({ block = false }: { block?: boolean }) {
   const cls = `btn ${block ? 'btn-block ' : ''}`;
   if (w.status === 'disconnected')
     return (
-      <button type="button" className={cls + 'btn-primary'} onClick={() => w.openModal('connect')} onPointerEnter={w.prefetch} onFocus={w.prefetch}>
-        <Icon as={Wallet} size="md" /> Connect wallet
+      <button type="button" className={cls + 'btn-primary'} aria-label="Connect wallet" onClick={() => w.openModal('connect')} onPointerEnter={w.prefetch} onFocus={w.prefetch}>
+        <Icon as={Wallet} size="md" /> Connect<span className="wallet-label-more"> wallet</span>
       </button>
     );
   if (w.status === 'connecting')
@@ -97,6 +98,7 @@ export function AppHeader() {
         </div>
         <MainNav />
         <div className="header-actions">
+          <LanternUtilityButton />
           <BalanceChip />
           <WalletButton />
         </div>

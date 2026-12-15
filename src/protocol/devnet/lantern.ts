@@ -526,7 +526,7 @@ export class LanternClient {
       if (id != null) lp[`${id}:${p.owner.toBase58()}`] = { deposited: big(p.deposited), shares: big(p.shares) };
     }
 
-    const markets: MarketAcct[] = raw.map((m, i) => this.toMarketAcct(m.account, tokenAmount(vaultInfos[i]?.data), cache.rules[num(m.account.id)]));
+    const markets: MarketAcct[] = raw.map((m, i) => this.toMarketAcct(m.account, tokenAmount(vaultInfos[i]?.data), cache.rules[num(m.account.id)], m.publicKey));
 
     const usdc: LedgerData['usdc'] = {};
     let lamports: number | null = null;
@@ -665,12 +665,12 @@ export class LanternClient {
     }
   }
 
-  private toMarketAcct(a: any, vault: bigint, rules: string | undefined): MarketAcct {
+  private toMarketAcct(a: any, vault: bigint, rules: string | undefined, address: PublicKey): MarketAcct {
     const id = num(a.id);
     const { category, source } = decodeRulesUri(a.rulesUri);
     const challenger: PublicKey = a.challenger;
     return {
-      id, slug: `${slugify(a.question)}-${id}`, proposer: a.proposer.toBase58(), resolver: a.resolver.toBase58(), question: a.question,
+      id, slug: `${slugify(a.question)}-${id}`, address: address.toBase58(), proposer: a.proposer.toBase58(), resolver: a.resolver.toBase58(), question: a.question,
       rules: rules ?? '', source, category, state: variant(a.state) as MarketState,
       createdTs: num(a.createdTs), fundingDeadline: num(a.fundingDeadline), closeTs: num(a.closeTs), resolveBy: num(a.resolveBy),
       feeBps: BigInt(a.feeBps), lpFeeShareBps: BigInt(a.lpFeeShareBps), yesPriceBps: BigInt(a.yesPriceBps),

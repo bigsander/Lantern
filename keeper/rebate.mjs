@@ -3,10 +3,10 @@
  * Weekly $LANTERN fee rebate keeper.
  *
  * Reads every Lantern trade of one week from the chain (the program's Traded events), works out the
- * protocol's part of the fee each wallet paid, and rebates it in USDC to wallets that hold at least
- * `rebateMinTokens` of the token (TOKEN_CA). The numbers come from src/token.json, the same file the
- * app's rebate banner reads. Each trade's protocol fee is cross-checked against what the treasury
- * actually received in that transaction.
+ * protocol's part of the fee each wallet paid, and rebates it in USDC by the wallet's $LANTERN tier.
+ * The tiers come from src/config/lanternToken.ts, the same file the app's $LANTERN panel reads, so
+ * what people see is what gets paid. Each trade's protocol fee is cross-checked against what the
+ * treasury actually received in that transaction.
  *
  * Dry run by default: prints the table and writes a report. --pay sends the USDC from the treasury.
  *
@@ -16,14 +16,15 @@
  *   node keeper/rebate.mjs --pay              send the rebates
  *
  * Env:
- *   TOKEN_CA            the token's mint address (required)
+ *   VITE_LANTERN_MINT   the token's mint address (required; TOKEN_CA works too)
  *   LANTERN_DEPLOYMENT  deployment file with the program, treasury and USDC mint (default deployments/devnet.json;
  *                       deployments/mainnet.json on mainnet)
  *   LANTERN_RPC         RPC URL (or RPC_URL; default: the deployment's). Use a dedicated RPC: the public ones rate-limit history reads.
  *   KEEPER_KEYPAIR      for --pay: keypair file of the treasury token account's owner
  *
  * Flags:
- *   --min-tokens N      override rebateMinTokens       --share-bps N   override rebateShareBps (10000 = the whole protocol fee)
+ *   --min-tokens N      replace the configured tiers with one (tests): hold N+ (default: the first tier's minimum)
+ *   --share-bps N       ...and get N/10000 of the protocol fee back (default 10000, the whole fee)
  *   --min-payout USDC   skip smaller rebates (0.01)    --only a,b      limit to these wallets
  *   --out DIR           report folder (keeper/out)     --allow-open-week  pay a week that isn't over (tests)
  *   --force             pay despite rebate payments for the week on-chain that keeper/paid doesn't record
@@ -37,6 +38,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as anchor from '@coral-xyz/anchor';
+import { LANTERN_MINT, LANTERN_TIERS } from '../src/config/lanternToken.ts';
 import { Connection, Keypair, PublicKey, Transaction, TransactionInstruction, SystemProgram, sendAndConfirmTransaction } from '@solana/web3.js';
 
 const ROOT = new URL('..', import.meta.url);
@@ -56,7 +58,6 @@ const opt = (name) => {
   const i = argv.indexOf(`--${name}`);
   return i >= 0 ? argv[i + 1] : undefined;
 };
-const token = read('src/token.json');
 const deploymentFile = process.env.LANTERN_DEPLOYMENT ?? 'deployments/devnet.json';
 const D = read(deploymentFile);
 const IDL = read('idl/lantern.json');
@@ -64,12 +65,14 @@ const RPC = process.env.LANTERN_RPC || process.env.RPC_URL || D.rpc;
 const PAY = flag('pay');
 const FORCE = flag('force');
 const OPEN_WEEK = flag('allow-open-week');
-const MIN_TOKENS = BigInt(opt('min-tokens') ?? token.rebateMinTokens);
-const SHARE_BPS = BigInt(opt('share-bps') ?? token.rebateShareBps);
+// The configured tiers, lowest first; --min-tokens/--share-bps replace them with one tier (devnet tests).
+const TIERS = opt('min-tokens') != null || opt('share-bps') != null
+  ? [{ name: 'Override', minBalance: Number(opt('min-tokens') ?? LANTERN_TIERS[0]?.minBalance ?? 0), rebateShareBps: Number(opt('share-bps') ?? 10_000) }]
+  : [...LANTERN_TIERS];
 const MIN_PAYOUT = BigInt(Math.round(Number(opt('min-payout') ?? '0.01') * 1e6));
 const ONLY = opt('only') ? new Set(opt('only').split(',').map((s) => s.trim())) : null;
 const OUT = path.resolve(opt('out') ?? fileOf('keeper/out'));
-const TOKEN_CA = (process.env.TOKEN_CA ?? '').trim();
+const TOKEN_CA = LANTERN_MINT; // VITE_LANTERN_MINT, or TOKEN_CA (src/config/lanternToken.ts reads both)
 
 function fileOf(rel) {
   return fileURLToPath(new URL(rel, ROOT));
@@ -78,8 +81,11 @@ function die(msg) {
   console.error(`\n✗ ${msg}`);
   process.exit(1);
 }
-if (!TOKEN_CA) die('Set TOKEN_CA to the token’s mint address (for a devnet test, any mint works, e.g. the test USDC mint with --min-tokens 1000).');
-if (SHARE_BPS < 0n || SHARE_BPS > 10_000n) die('--share-bps must be between 0 and 10000.');
+if (!TOKEN_CA) die('Set VITE_LANTERN_MINT to the token’s mint address (for a devnet test, any mint works, e.g. the test USDC mint with --min-tokens 1000 --share-bps 10000).');
+if (!TIERS.length) die('No tiers: add some to LANTERN_TIERS in src/config/lanternToken.ts.');
+for (const t of TIERS) {
+  if (!(t.minBalance >= 0) || !Number.isInteger(t.rebateShareBps) || t.rebateShareBps < 0 || t.rebateShareBps > 10_000) die(`Tier ${t.name}: minBalance must be ≥ 0 and rebateShareBps 0 to 10000.`);
+}
 
 /* ── the week ── */
 
@@ -147,7 +153,8 @@ async function retry(what, f) {
 console.log(`Lantern fee rebate keeper  ${PAY ? '(PAY)' : '(dry run)'}
   week      ${LABEL}  ${new Date(startMs).toISOString()} → ${new Date(endMs).toISOString()}${weekOver ? '' : '  (not over: counted up to now)'}
   program   ${programId.toBase58()}  (${deploymentFile})
-  token     ${TOKEN_CA}  hold ≥ ${MIN_TOKENS.toLocaleString('en-US')} → rebate ${Number(SHARE_BPS) / 100}% of the protocol fee paid
+  token     ${TOKEN_CA}
+  tiers     ${TIERS.map((t) => `${t.name}: ${t.minBalance.toLocaleString('en-US')}+ → ${t.rebateShareBps / 100}%`).join(' · ')} of the protocol fee paid
   RPC       ${RPC}`);
 
 const sigs = [];
@@ -262,18 +269,21 @@ console.log(`  ✓ ${[...wallets.values()].reduce((a, w) => a + w.trades, 0)} tr
 const mintInfo = await retry('token mint', () => conn.getParsedAccountInfo(tokenMint, 'confirmed'));
 const decimals = mintInfo.value?.data?.parsed?.info?.decimals;
 if (decimals == null) die(`TOKEN_CA ${TOKEN_CA} isn’t a token mint on this cluster.`);
-const threshold = MIN_TOKENS * 10n ** BigInt(decimals);
+// Tier thresholds in raw units (whole tokens × 10^decimals; fractional minimums rounded up), highest first.
+const rawOf = (whole) => (Number.isInteger(whole) ? BigInt(whole) * 10n ** BigInt(decimals) : BigInt(Math.ceil(whole * 10 ** decimals)));
+const thresholds = TIERS.map((t) => ({ ...t, raw: rawOf(t.minBalance) })).sort((a, b) => (b.raw > a.raw ? 1 : b.raw < a.raw ? -1 : 0));
 const rows = [];
 for (const [owner, w] of wallets) {
   if (ONLY && !ONLY.has(owner)) continue;
   const accounts = await retry('token balance', () => conn.getParsedTokenAccountsByOwner(new PublicKey(owner), { mint: tokenMint }, 'confirmed'));
   const held = accounts.value.reduce((a, acc) => a + BigInt(acc.account.data.parsed.info.tokenAmount.amount), 0n);
-  const rebate = (w.protocol * SHARE_BPS) / 10_000n;
+  const tier = thresholds.find((t) => held >= t.raw) ?? null;
+  const rebate = tier ? (w.protocol * BigInt(tier.rebateShareBps)) / 10_000n : 0n;
   let status = 'eligible';
   if (owner === treasuryOwner) status = 'treasury owner';
-  else if (held < threshold) status = 'holds too few';
+  else if (!tier) status = 'holds too few';
   else if (rebate < MIN_PAYOUT) status = 'below minimum payout';
-  rows.push({ owner, ...w, held, rebate: status === 'eligible' ? rebate : 0n, status });
+  rows.push({ owner, ...w, held, tier: tier?.name ?? '', rebate: status === 'eligible' ? rebate : 0n, status });
 }
 rows.sort((a, b) => (b.rebate > a.rebate ? 1 : b.rebate < a.rebate ? -1 : 0) || (b.protocol > a.protocol ? 1 : -1));
 const payable = rows.filter((r) => r.status === 'eligible');
@@ -285,24 +295,24 @@ for (const r of payable) if (ledger.paid[r.owner]) r.status = `paid ${ledger.pai
 const unpaid = payable.filter((r) => !ledger.paid[r.owner]);
 
 const tokens = (raw) => (Number(raw) / 10 ** decimals).toLocaleString('en-US', { maximumFractionDigits: 0 });
-console.log(`\n${'Wallet'.padEnd(12)} ${'Trades'.padStart(6)} ${'Volume'.padStart(12)} ${'Protocol fee'.padStart(13)} ${'Holds'.padStart(14)} ${'Rebate'.padStart(10)}  Status`);
+console.log(`\n${'Wallet'.padEnd(12)} ${'Trades'.padStart(6)} ${'Volume'.padStart(12)} ${'Protocol fee'.padStart(13)} ${'Holds'.padStart(14)} ${'Tier'.padEnd(8)} ${'Rebate'.padStart(10)}  Status`);
 for (const r of rows) {
-  console.log(`${short(r.owner).padEnd(12)} ${String(r.trades).padStart(6)} ${fmt(r.volume).padStart(12)} ${fmt(r.protocol, 4).padStart(13)} ${tokens(r.held).padStart(14)} ${fmt(r.rebate, 4).padStart(10)}  ${r.status}`);
+  console.log(`${short(r.owner).padEnd(12)} ${String(r.trades).padStart(6)} ${fmt(r.volume).padStart(12)} ${fmt(r.protocol, 4).padStart(13)} ${tokens(r.held).padStart(14)} ${(r.tier || '–').padEnd(8)} ${fmt(r.rebate, 4).padStart(10)}  ${r.status}`);
 }
 console.log(`\nRebates: ${payable.length} wallet(s), ${fmt(total, 6)} USDC${unpaid.length < payable.length ? ` (${payable.length - unpaid.length} already paid; ${unpaid.length} to pay, ${fmt(unpaid.reduce((a, r) => a + r.rebate, 0n), 6)} USDC)` : ''}. Treasury holds ${fmt(treasuryBalance, 6)} USDC.`);
 
 fs.mkdirSync(OUT, { recursive: true });
 const report = {
   week: LABEL, from: new Date(startMs).toISOString(), to: new Date(endMs).toISOString(), complete: weekOver, generatedAt: new Date().toISOString(),
-  deployment: deploymentFile, programId: D.programId, token: TOKEN_CA, minTokens: MIN_TOKENS.toString(), shareBps: SHARE_BPS.toString(),
+  deployment: deploymentFile, programId: D.programId, token: TOKEN_CA, tiers: TIERS,
   transactions: sigs.length, protocolFees: totalProtocol.toString(), totalRebate: total.toString(),
-  rows: rows.map((r) => ({ wallet: r.owner, trades: r.trades, volume: r.volume.toString(), fees: r.fees.toString(), protocolFee: r.protocol.toString(), held: r.held.toString(), rebate: r.rebate.toString(), status: r.status })),
+  rows: rows.map((r) => ({ wallet: r.owner, trades: r.trades, volume: r.volume.toString(), fees: r.fees.toString(), protocolFee: r.protocol.toString(), held: r.held.toString(), tier: r.tier, rebate: r.rebate.toString(), status: r.status })),
 };
 const base = path.join(OUT, `rebates-${LABEL}${weekOver ? '' : '-partial'}`);
 fs.writeFileSync(`${base}.json`, JSON.stringify(report, null, 2));
 const plain = (micro) => (Number(micro) / 1e6).toFixed(6);
-fs.writeFileSync(`${base}.csv`, ['wallet,trades,volume_usdc,protocol_fee_usdc,token_balance_raw,rebate_usdc,status',
-  ...rows.map((r) => [r.owner, r.trades, plain(r.volume), plain(r.protocol), r.held.toString(), plain(r.rebate), r.status].join(','))].join('\n') + '\n');
+fs.writeFileSync(`${base}.csv`, ['wallet,trades,volume_usdc,protocol_fee_usdc,token_balance_raw,tier,rebate_usdc,status',
+  ...rows.map((r) => [r.owner, r.trades, plain(r.volume), plain(r.protocol), r.held.toString(), r.tier, plain(r.rebate), r.status].join(','))].join('\n') + '\n');
 console.log(`Report: ${base}.json (+ .csv)`);
 
 if (!PAY) {

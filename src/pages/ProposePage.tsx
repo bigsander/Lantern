@@ -1,5 +1,5 @@
-import { useMemo, useState, type ReactNode } from 'react';
-import { Link } from 'react-router';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { Link, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
 import { CheckCircle2, Info, LayoutTemplate } from 'lucide-react';
 import { CATEGORIES, type Category, type Market } from '../data/types';
@@ -18,8 +18,13 @@ import { usePageMeta } from '../lib/pageMeta';
 import { DAY, PARAMS, RESOLVER_COUNCIL } from '../protocol/ledger';
 import { curveBuy, makeCurve } from '../protocol/math';
 import { toUsdc } from '../protocol/indexer';
-import { getLedger } from '../protocol/store';
+import { getLedger, useLedgerVersion } from '../protocol/store';
+import { api } from '../data/api';
+import { useAsync } from '../lib/useAsync';
+import { milestoneMarket } from '../components/LanternMilestones';
 import { chain } from '../protocol/chain';
+import { LANTERN_MILESTONES, milestoneById, shortUsd } from '../config/lanternMilestones';
+import { LANTERN_CHART_URL, LANTERN_MINT, LANTERN_SYMBOL } from '../config/lanternToken';
 
 type Resolver = 'me' | 'council';
 
@@ -114,6 +119,28 @@ export default function ProposePage() {
     question: '', category: 'Crypto', closes: defaultClose(), source: '', rules: '', target: '5000', startOdds: '50', fundingDays: '7', resolver: 'me', seed: '',
   });
   const [touched, setTouched] = useState<Partial<Record<keyof Form, boolean>>>({});
+  const [params] = useSearchParams();
+  const [template, setTemplate] = useState('none');
+  /** Fills the form from a $LANTERN milestone template (only active milestones can be picked). */
+  const applyTemplate = (id: string) => {
+    const t = milestoneById(id);
+    if (!t || t.status !== 'active') return;
+    setTemplate(id);
+    setF((x) => ({
+      ...x, question: t.label, rules: t.defaultResolutionRule, category: 'Lantern',
+      source: LANTERN_MINT ? LANTERN_CHART_URL(LANTERN_MINT) : x.source || 'https://dexscreener.com/solana',
+    }));
+  };
+  // /propose?milestone=lantern-mc-50k (from the Markets strip) opens with that template filled in.
+  const milestoneParam = params.get('milestone');
+  useEffect(() => {
+    if (milestoneParam) applyTemplate(milestoneParam);
+  }, [milestoneParam]);
+  const chosen = milestoneById(template);
+  // The market this milestone already has, matched the same way as the Markets page strip.
+  const live = useLedgerVersion();
+  const markets = useAsync(api.listMarkets, [], live);
+  const existing = chosen && markets.data ? milestoneMarket(chosen, markets.data) : undefined;
   const [submitted, setSubmitted] = useState(false);
   const [created, setCreated] = useState<{ slug: string; text: string } | null>(null);
 
@@ -204,6 +231,25 @@ export default function ProposePage() {
       {IS_DEVNET && <TestMarketPanel />}
       <div className="detail-layout propose-layout">
         <form className="detail-body propose-form card" noValidate onSubmit={(e) => { e.preventDefault(); submit(); }}>
+          {LANTERN_MILESTONES.length > 0 && (
+            <Field id="p-template" label={`Use a ${LANTERN_SYMBOL} milestone template`} hint="Fills in the question, rules, category and source. Edit anything before you propose.">
+              <Select
+                id="p-template" value={template} onChange={(v) => (v === 'none' ? setTemplate('none') : applyTemplate(v))}
+                options={[
+                  { value: 'none', label: 'No template' },
+                  ...LANTERN_MILESTONES.map((t) => ({
+                    value: t.id, disabled: t.status !== 'active',
+                    label: `${shortUsd(t.targetMcUsd)} MC${t.status === 'active' ? '' : t.status === 'upcoming' ? ' (upcoming)' : ' (done)'}: ${t.label}`,
+                  })),
+                ]}
+              />
+              {existing && (
+                <p className="field-hint">
+                  This milestone already has a market: <Link to={`/markets/${existing.id}`}>{existing.question}</Link>
+                </p>
+              )}
+            </Field>
+          )}
           <Field id="p-question" label="Question" hint="One yes/no question, ending with a question mark." error={show('question')}>
             <textarea id="p-question" rows={2} maxLength={160} value={f.question} onChange={set('question')} onBlur={blur('question')} placeholder="Will … happen by …?" {...aria('question')} />
           </Field>

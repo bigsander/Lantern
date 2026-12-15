@@ -56,6 +56,8 @@ export type OutcomeName = 'unresolved' | Outcome;
 export interface MarketAcct {
   id: number;
   slug: string;
+  /** On-chain Market account address (chain snapshots only; the preview ledger has none). */
+  address?: string;
   proposer: string;
   resolver: string;
   question: string;

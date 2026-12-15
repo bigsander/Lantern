@@ -41,6 +41,8 @@ export interface Market {
   id: string;
   /** On-chain market id. */
   num: number;
+  /** On-chain Market account address (not on the preview ledger). */
+  address?: string;
   question: string;
   category: Category;
   stage: Stage;

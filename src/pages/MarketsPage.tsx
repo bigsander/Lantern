@@ -12,6 +12,7 @@ import { Select } from '../components/Select';
 import { Icon } from '../components/Icon';
 import { usePageMeta } from '../lib/pageMeta';
 import { MarketCard, MarketCardSkeleton, isDevnetFixture } from '../components/market';
+import { LanternMilestones } from '../components/LanternMilestones';
 
 type SortKey = 'closing' | 'newest' | 'funded' | 'volume';
 const SORTS: { value: SortKey; label: string }[] = [
@@ -96,6 +97,7 @@ export default function MarketsPage() {
     <div className="container page">
       <PageIntro title="Markets" lede="Back a question you care about, or trade the ones already funded. Every price is in USDC." />
       {fixtureCount > 0 && fixtureCount < all.length && <p className="page-note mono">Devnet test markets are dimmed.</p>}
+      <LanternMilestones markets={all} loading={markets.status === 'loading'} />
       <HowItWorksStrip />
 
       <StatRow

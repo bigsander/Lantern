@@ -15,6 +15,7 @@ import { Icon } from './Icon';
 import { RelTime } from './RelTime';
 import { SegmentedControl, WalletAction } from './ui';
 import { WalletButton } from './shell';
+import { EarlyLpStatus } from './LanternUtility';
 
 const PREVIEW_NOTE = SIMULATED_TX ? ' Preview only: nothing was sent on-chain.' : '';
 /** Slippage tolerance on every quote: the transaction fails instead of filling more than 1 % worse. */
@@ -357,6 +358,7 @@ export function FundPanel({ m, showCurveLink = true }: { m: Market; showCurveLin
       <h2 id="fund-title" className="panel-title">Fund the vault</h2>
       {done ? <Done text={done} onReset={() => setDone(null)} /> : (
         <>
+          <EarlyLpStatus />
           <p className="panel-lede">Trading opens the moment this vault reaches {fmtUsdc(m.fundingTarget)} USDC. {fmtUsdc(left)} USDC to go; funding ends {relTime(m.fundingEndsAt)}.</p>
           <AmountInput
             label="Amount"

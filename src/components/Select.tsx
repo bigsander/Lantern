@@ -10,7 +10,7 @@ export function Select<T extends string>({ label, id, value, options, onChange, 
   label?: string;
   id?: string;
   value: T;
-  options: { value: T; label: string }[];
+  options: { value: T; label: string; disabled?: boolean }[];
   onChange: (v: T) => void;
   invalid?: boolean;
   describedBy?: string;
@@ -27,7 +27,7 @@ export function Select<T extends string>({ label, id, value, options, onChange, 
         <RS.Content className="select-content" position="popper" sideOffset={6} collisionPadding={12}>
           <RS.Viewport className="select-viewport">
             {options.map((o) => (
-              <RS.Item key={o.value} value={o.value} className="select-item">
+              <RS.Item key={o.value} value={o.value} className="select-item" disabled={o.disabled}>
                 <RS.ItemText>{o.label}</RS.ItemText>
                 <RS.ItemIndicator className="select-check">
                   <Icon as={Check} />

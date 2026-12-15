@@ -76,6 +76,7 @@ export function toMarket(m: MarketAcct): Market {
   return {
     id: m.slug,
     num: m.id,
+    address: m.address,
     question: m.question,
     category: m.category as Category,
     stage: stageOf(m, now),

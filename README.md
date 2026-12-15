@@ -63,7 +63,7 @@ Import the repository in Vercel (the framework preset is detected as Vite). [ver
 | `VITE_DEVNET_RPC_URL`, `LANTERN_DEVNET_RPC` | as above | Optional: dedicated devnet RPCs while the site is on devnet. The generic `VITE_RPC_URL` and `LANTERN_RPC` (or `RPC_URL`) apply to whichever network is live. |
 | `VITE_NETWORK` | build and functions | Leave unset: it follows deployments/mainnet.json. `devnet` or `mainnet` forces one. |
 | `SITE_URL` | build and functions | Optional: your public origin (`https://…`, no trailing slash) for absolute share-image and canonical URLs. Without it, builds use Vercel's production domain (`VERCEL_PROJECT_PRODUCTION_URL`) and share pages use the request's host. |
-| `TOKEN_CA` | browsers, set at build | Leave unset until $LANTERN launches; the banner says "coming" until then. |
+| `VITE_LANTERN_MINT` | browsers, set at build | Leave unset until $LANTERN launches: the app shows "Token launching soon" until then. Then the mint address (the older name `TOKEN_CA` also works). Balances are read through the mainnet RPC above. |
 
 Variables read at build time need a redeploy after a change. Never put `KEEPER_KEYPAIR` or any key on Vercel: the rebate keeper runs on your own machine. After each deploy, run `npm run check:deploy -- https://<your-domain>`.
 
@@ -98,19 +98,25 @@ Link previews don't run JavaScript, so market links get their card from the serv
 
 ## $LANTERN and the weekly fee rebate
 
-- **In the app:** a dismissible banner under the header, and a modal (also linked from the Vaults page). They say Lantern runs 100% in USDC, and that wallets holding 1,000,000+ $LANTERN get the protocol's part of the fee on their own trades back in USDC every week. Before launch they say the token isn't live and that any token using the name isn't Lantern's. `TOKEN_CA` (the mint address) shows it with a copy button and a Solscan link, and brings the banner back for people who dismissed it.
-- **Settings:** [src/token.json](src/token.json): `symbol`, `rebateMinTokens` (1,000,000) and `rebateShareBps` (10,000 = the protocol's whole 0.3%). The app and the keeper both read this file, so the banner and the payouts can't disagree.
+- **In the app:**
+  - A **$LANTERN** button in the header opens the utility panel: the connected wallet's balance and tier, the tier table, how the weekly rebate works, Early LP access and the contract address. The header button shows the tier once the wallet has one.
+  - A dismissible banner under the header (it opens the same panel), and a $LANTERN section on the Vaults page.
+  - **Early LP:** where vaults are funded (the Vaults page and each market's funding panel), wallets holding `EARLY_LP_MIN_BALANCE` (100,000) see an "Early LP unlocked" badge; others see how much more they'd need. It's a badge in the app, not a rule in the program: funding stays open to everyone.
+  - Before launch (no `VITE_LANTERN_MINT`) all of these say "Token launching soon" and nothing reads balances. Setting the mint shows it with a copy button, Solscan and DexScreener links, and brings the banner back for people who dismissed it.
+  - Balances are read from mainnet with one `getTokenAccountsByOwner` call per wallet (cached for a minute), through the app's mainnet RPC and the same rate-limit handling as the rest of the app. Devnet and preview builds don't read balances: the public mainnet RPC refuses requests from web pages (HTTP 403) and mainnet keys stay out of those bundles, so they say balances show on the mainnet app. With preview tools on, `?lantern=250000` pretends the wallet holds that much, to check each tier.
+- **Settings:** [src/config/lanternToken.ts](src/config/lanternToken.ts): `LANTERN_TIERS` (Tier 1: 100,000+ for 25% of the protocol's 0.3% fee, Tier 2: 500,000+ for 50%, Tier 3: 1,000,000+ for all of it) and `EARLY_LP_MIN_BALANCE`. The app and the keeper both read this file, so the panel and the payouts can't disagree.
 - **Keeper:** [keeper/rebate.mjs](keeper/rebate.mjs).
   - **What it computes:** for one ISO week (Monday 00:00 → Monday 00:00 UTC; default: the last full week), it reads every `Traded` event from the chain and sums each wallet's protocol fee with the program's own split.
   - **Fee check:** in every trade transaction it checks the fee against what the treasury actually received.
-  - **Who qualifies:** wallets holding at least the threshold of `TOKEN_CA` when it runs.
+  - **Who qualifies:** each wallet's tier is set by its balance of `VITE_LANTERN_MINT` when the keeper runs; below Tier 1 gets nothing. The report and CSV include each wallet's tier.
   - **Dry run (default):** prints a table and writes `keeper/out/rebates-<week>.json` and `.csv`.
   - **`--pay`:** sends the USDC from the treasury and needs `KEEPER_KEYPAIR`, the treasury token account's owner. If the treasury is a multisig, pay from the CSV instead. Every payment carries the memo `lantern-rebate:<week>`, and `keeper/paid/<week>.json` records each wallet as its transaction confirms. Reruns skip paid wallets and stop if the chain shows rebate payments for that week that aren't in the record.
   - **Refuses** to pay a week that isn't over (unless `--allow-open-week`, for tests) and won't pay the treasury's own owner. `--force` overrides the on-chain payment check.
-  - Other flags: `--week 2026-W50|current`, `--min-tokens`, `--share-bps`, `--min-payout`, `--only`, `--no-cache`.
+  - Other flags: `--week 2026-W50|current`, `--min-payout`, `--only`, `--no-cache`. For tests, `--min-tokens N` and `--share-bps N` replace the tiers with a single one.
   - **Cache:** transactions it has read are kept in `keeper/cache` (git-ignored), so the `--pay` run after a dry run doesn't read them all again.
 - **Run it weekly** (cron or a scheduled job) with a dedicated RPC in `LANTERN_RPC`: it makes one `getTransaction` per program transaction, which the public RPC rate-limits.
 - **Eligibility** is the balance when the keeper runs, so a wallet could buy the token just before it runs and sell after. A time-weighted or snapshot-at-a-random-time balance closes that; not built.
+- **Market-cap milestones:** [src/config/lanternMilestones.ts](src/config/lanternMilestones.ts) lists "Will $LANTERN hit $X MC?" templates: $50k and $100k `active`, $250k, $500k and $1M `upcoming`. The Markets page shows them as a strip; an active one opens its market (`activeMarketPubkey` if set, else the newest market with exactly that question) or, if there isn't one yet, Propose with the template filled in. On Propose, "Use a $LANTERN milestone template" fills in the question, resolution rule, category and source. Markets made from a template are ordinary Lantern markets: proposed, funded and resolved like any other. To move a target along, change its `status` (and set `activeMarketPubkey` once its market exists).
 - **Legal:** a token that pays holders out of protocol fees may be treated as a security in some places. docs/PROTOCOL.md already flags fee-sharing tokens for legal review before launch.
 
 ## Program (Rust / Anchor)
@@ -201,29 +207,32 @@ With preview tools on the preview ledger, the connect dialog also offers a **dem
 ```
 src/
   config.ts              network switch (mainnet / devnet / preview), RPC, USDC mint, fees, bond, program address, preview tools
+  config/                lanternToken.ts ($LANTERN mint, holder tiers, Early LP threshold; the keeper reads it too),
+                         lanternMilestones.ts (the market-cap milestone templates)
   protocol/              math.ts (mirror of crates/lantern-math), ledger.ts (the program's instructions),
                          indexer.ts (prices, volume, PnL from events), seed.ts (sample world),
                          store.ts (the ledger the app reads: preview ledger, or chain snapshots),
                          chain.ts (every instruction the UI runs, on either network)
   protocol/devnet/       the chain client for mainnet and devnet: lantern.ts (PDAs, instruction builders, sending,
                          snapshot reader; also used by the scripts), backend.ts (loaded on demand: client, event
-                         cache, burner), rpc.ts (the rate-limit-aware fetch every connection uses)
+                         cache, burner), rpc.ts (web3 connections over lib/rpcFetch.ts)
   data/                  types and the data layer (api.ts): reads the ledger through the indexer
-  lib/                   formatting, clipboard, wallet + program error messages, transaction runner (tx.ts)
+  lib/                   formatting, clipboard, wallet + program error messages, transaction runner (tx.ts),
+                         rpcFetch.ts (the rate-limit-aware fetch every RPC call uses), useLanternBalance.ts
   wallet/                Solana Wallet Adapter wrapper (status, balance, modal, faucet button), signer.ts
+  components/            shell (header, nav, wallet button, banner, footer), ui primitives,
+                         Icon (the only way icons render), Select, DateTimePicker, Address,
+                         Toaster (sonner), market card / odds / funding bars, charts, panels,
+                         LanternUtility ($LANTERN panel, Early LP status), LanternMilestones (Markets strip)
+  assets/brands/         third-party logos from SVGL (X, Solana)
+  pages/                 one file per page
+  styles/                tokens.css (colours, fonts, sizes) → base → components → pages
 deployments/            public addresses only: mainnet.json (written by scripts/mainnet-init.ts), devnet.json
 scripts/                 mainnet-deploy.sh, mainnet-init.ts, check-secrets.mjs, devnet-smoke.ts, devnet-lifecycle.ts, devnet-leaderboard-check.ts,
                          card-fonts.mjs, prerender-meta.mjs, check-deploy.mjs
 docs/                    PROTOCOL.md (design), mainnet-deploy.md (deploy steps and costs), devnet-phantom-test.md
 server/                  share pages and PNG cards (plain Node ESM), mounted by api/ (Vercel) and vite.config.ts
-keeper/rebate.mjs        weekly $LANTERN fee-rebate keeper
-src/token.json           token settings shared by the app and the keeper
-  components/            shell (header, nav, wallet button, banner, footer), ui primitives,
-                         Icon (the only way icons render), Select, DateTimePicker, Address,
-                         Toaster (sonner), market card / odds / funding bars, charts, panels
-  assets/brands/         third-party logos from SVGL (X, Solana)
-  pages/                 one file per page
-  styles/                tokens.css (colours, fonts, sizes) → base → components → pages
+keeper/rebate.mjs        weekly $LANTERN fee-rebate keeper (pays by the tiers in src/config/lanternToken.ts)
 ```
 
 ## Brand

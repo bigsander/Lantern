@@ -10,8 +10,9 @@ import { Icon } from '../components/Icon';
 import { usePageMeta } from '../lib/pageMeta';
 import { useLedgerVersion } from '../protocol/store';
 import { useLanternWallet } from '../wallet/WalletContext';
-import { LP_FEE_SHARE, REBATE_MIN_TOKENS, REBATE_SHARE, TOKEN_CA, TOKEN_SYMBOL, TRADE_FEE } from '../config';
-import { TokenModal } from '../components/TokenRebate';
+import { LP_FEE_SHARE, TRADE_FEE } from '../config';
+import { EARLY_LP_MIN_BALANCE, LANTERN_MINT, LANTERN_SYMBOL } from '../config/lanternToken';
+import { EarlyLpStatus, LanternUtilityModal, REBATE_PITCH, fmtTokens } from '../components/LanternUtility';
 
 function YourStakes({ address }: { address: string }) {
   const live = useLedgerVersion();
@@ -44,10 +45,10 @@ function YourStakes({ address }: { address: string }) {
 const TOKEN = [
   {
     icon: Coins, title: 'Weekly fee rebate',
-    body: `Hold ${REBATE_MIN_TOKENS.toLocaleString('en-US')}+ ${TOKEN_SYMBOL} and get ${REBATE_SHARE >= 1 ? '' : `${fmtPct(REBATE_SHARE)} of `}the protocol’s ${fmtPct(TRADE_FEE * (1 - LP_FEE_SHARE), 1)} fee on your trades back, in USDC, every week. It comes out of the protocol’s part, never the LPs’.`,
+    body: `${REBATE_PITCH} Three tiers by balance; it comes out of the protocol’s part, never the LPs’.`,
   },
   { icon: Gauge, title: 'Lower trading fees', body: `Staking tiers cut the trade fee from ${fmtPct(TRADE_FEE, 1)} to 1.25% or 1.0%. The discount comes out of the protocol’s part, never the LPs’.` },
-  { icon: Rocket, title: 'Early access to funding', body: 'A short staker-only window when each vault opens, with a per-wallet cap so no one can take the cheapest shares wholesale.' },
+  { icon: Rocket, title: 'Early LP access', body: `Holders of ${fmtTokens(EARLY_LP_MIN_BALANCE)}+ ${LANTERN_SYMBOL} are marked Early LP on vaults being funded. Planned: a short holder-only window when each vault opens, with a per-wallet cap so no one can take the cheapest shares wholesale.` },
   { icon: Layers, title: 'LP boost', body: 'Part of the protocol’s fees is paid on top to LPs who also stake, so other LPs aren’t diluted.' },
 ];
 
@@ -69,6 +70,7 @@ export default function VaultPage() {
         title="Vaults"
         lede="Every market has its own USDC vault. Backers fund it on a curve, it takes the other side of every trade, and at settlement it pays out by formula. Nobody, including us, can move a vault’s funds."
       />
+      <EarlyLpStatus />
       <StatRow label="Vault totals" mobileCols={2} loading={res.status === 'loading'} items={[
         { label: 'In open vaults', value: fmtCompact(total), unit: 'USDC' },
         { label: 'Fees earned by LPs', value: fmtUsdc(fees, 2), unit: 'USDC' },
@@ -116,13 +118,13 @@ export default function VaultPage() {
       </section>
 
       <section aria-labelledby="token-title" className="vault-section">
-        <h2 id="token-title" className="section-title">{TOKEN_SYMBOL}</h2>
+        <h2 id="token-title" className="section-title">{LANTERN_SYMBOL}</h2>
         <p className="muted">
-          {TOKEN_CA ? 'The fee rebate is live; the other features are planned.' : 'Coming soon. Not live yet.'} Lantern itself runs 100% in USDC, and nothing
-          on this page is an offer of the token.{' '}
-          <button type="button" className="link-btn" onClick={() => setTokenInfo(true)}>How the weekly rebate works</button>
+          {LANTERN_MINT ? 'The fee rebate and Early LP badge are live; the rest is planned.' : 'Token launching soon.'} Lantern itself runs 100% in USDC, and
+          nothing on this page is an offer of the token.{' '}
+          <button type="button" className="link-btn" onClick={() => setTokenInfo(true)}>Tiers and the weekly rebate</button>
         </p>
-        {tokenInfo && <TokenModal onClose={() => setTokenInfo(false)} />}
+        {tokenInfo && <LanternUtilityModal onClose={() => setTokenInfo(false)} />}
         <div className="token-grid">
           {TOKEN.map((t) => (
             <div className="card token-card" key={t.title}>

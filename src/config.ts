@@ -1,6 +1,5 @@
 import devnet from '../deployments/devnet.json';
 import mainnet from '../deployments/mainnet.json';
-import token from './token.json';
 
 /**
  * Which chain the app runs on, fixed at build time by vite.config.ts (resolveNetwork):
@@ -78,16 +77,12 @@ export const MAX_FUNDING_TARGET = 1_000_000;
 export const PROTOCOL_FEE = TRADE_FEE * (1 - LP_FEE_SHARE);
 
 /**
- * $LANTERN, the upcoming token. Settings live in src/token.json, which keeper/rebate.mjs reads too.
- * TOKEN_CA is its mint (contract) address, set in the environment at launch; empty until then.
+ * Where the $LANTERN balance is read (src/config/lanternToken.ts has the mint, tiers and Early LP
+ * threshold). The token lives on mainnet, so only a mainnet build reads it, through its own RPC. Devnet
+ * and preview builds have no mainnet RPC a browser may use (the public endpoint answers web pages with
+ * HTTP 403, and mainnet keys stay out of those bundles): they say balances show on the mainnet app.
  */
-export const TOKEN_SYMBOL = token.symbol;
-export const TOKEN_CA: string = String(import.meta.env.TOKEN_CA ?? '').trim();
-export const TOKEN_EXPLORER_URL = (ca: string) => `https://solscan.io/token/${ca}`;
-/** Holding at least this many tokens qualifies a wallet for the weekly fee rebate. */
-export const REBATE_MIN_TOKENS = token.rebateMinTokens;
-/** Part of the protocol fee a qualifying wallet gets back on its own trades (1 = all of it). */
-export const REBATE_SHARE = token.rebateShareBps / 10_000;
+export const LANTERN_TOKEN_RPC: string = IS_MAINNET ? RPC_ENDPOINT : '';
 
 /**
  * True on the preview ledger: success toasts say "Simulated transaction" and nothing is sent.

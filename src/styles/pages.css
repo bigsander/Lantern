@@ -237,3 +237,29 @@
 .contract-line a { display: inline-flex; align-items: center; gap: var(--sp-4); min-height: 44px; font-weight: 700; }
 .prose .contract-line { margin: var(--sp-8) 0 var(--sp-16); }
 
+
+/* ---------- $LANTERN milestones strip (Markets) ---------- */
+.milestones {
+  display: flex; align-items: center; gap: var(--sp-16); margin-bottom: var(--sp-16); padding: var(--sp-8) var(--sp-8) var(--sp-8) var(--sp-16);
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+}
+.milestones-title { display: inline-flex; align-items: center; gap: var(--sp-8); flex-shrink: 0; margin: 0; color: var(--text); font: 700 var(--fs-14) var(--font-ui); white-space: nowrap; }
+.milestones-title svg { color: var(--text-2); }
+.milestone-list { display: flex; flex: 1; gap: var(--sp-8); min-width: 0; margin: 0; padding: 0; list-style: none; overflow-x: auto; scrollbar-width: none; }
+.milestone-list::-webkit-scrollbar { display: none; }
+.milestone {
+  display: inline-flex; flex-direction: column; justify-content: center; gap: 2px; min-height: 44px; padding: var(--sp-4) var(--sp-12);
+  background: var(--bg-raised); border: 1px solid var(--line); border-radius: var(--radius-inner);
+  color: var(--text); text-decoration: none; white-space: nowrap;
+}
+.milestone-target { font: 700 var(--fs-14)/1.25 var(--font-ui); }
+.milestone-state { display: inline-flex; align-items: center; gap: var(--sp-4); color: var(--text-2); font-size: var(--fs-12); }
+a.milestone { border-color: var(--line-strong); }
+a.milestone:hover { background: var(--surface-2); border-color: var(--muted); color: var(--text); }
+/* "Propose it" is the action on the strip, so it alone gets the accent. */
+.milestone-cta { color: var(--accent); font-weight: 700; }
+.milestone.is-locked { color: var(--muted); }
+.milestone.is-locked .milestone-state { color: var(--muted); }
+@media (max-width: 719px) {
+  .milestones { flex-direction: column; align-items: stretch; gap: var(--sp-8); padding: var(--sp-12); }
+}

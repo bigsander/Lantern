@@ -110,9 +110,11 @@ export default defineConfig(({ command, mode }) => {
       // Fixed at build time (src/config.ts), so code for the other networks drops out of the bundle.
       __LANTERN_NETWORK__: JSON.stringify(network),
       __LANTERN_RPC__: JSON.stringify(rpc),
+      // The $LANTERN mint (src/config/lanternToken.ts): VITE_LANTERN_MINT, or the older TOKEN_CA. Empty
+      // until launch, and the app then shows "Token launching soon".
+      __LANTERN_MINT__: JSON.stringify((env.VITE_LANTERN_MINT || env.TOKEN_CA || '').trim()),
     },
-    // TOKEN_CA (the token's mint address, empty until launch) is read by the app and keeper/rebate.mjs.
-    envPrefix: ['VITE_', 'TOKEN_CA'],
+    envPrefix: ['VITE_'],
     server: { port: 5173 },
     preview: { port: 4173 },
   };
