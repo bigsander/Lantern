@@ -10,6 +10,7 @@ import { LOGO_PATH, LOGO_WIDTH } from '../brand/logo';
 import { TokenBanner } from './TokenRebate';
 import { LanternUtilityButton } from './LanternUtility';
 import { PRIVACY, TERMS } from '../content/legal';
+import { SOCIAL_LINKS } from '../content/social';
 
 /** Lantern logo (mark + outlined wordmark), drawn in currentColor. Pass `label` where no text names it. */
 export function LanternLogo({ height = 22, label }: { height?: number; label?: string }) {
@@ -133,7 +134,7 @@ export function NetworkBanner() {
         <div className="container net-banner-inner">
           <Icon as={AlertTriangle} />
           <p>
-            <strong>Your wallet is on the wrong network.</strong> Lantern runs on {CLUSTER_LABEL}. Switch network in your wallet's settings to trade or fund.
+            <strong>Your wallet is on the wrong network.</strong> Lantern runs on {CLUSTER_LABEL}. Switch network in your wallet’s settings to trade or fund.
           </p>
           <button type="button" className="btn btn-sm btn-secondary" onClick={() => w.openModal('account')}>
             How to fix
@@ -146,7 +147,7 @@ export function NetworkBanner() {
       <div className="net-banner net-banner-error" role="alert">
         <div className="container net-banner-inner">
           <Icon as={WifiOff} />
-          <p><strong>You're offline.</strong> Prices and balances can't update. Check your internet connection; the page refreshes its data when you're back.</p>
+          <p><strong>You’re offline.</strong> Prices and balances can’t update. Check your internet connection; the page refreshes its data when you’re back.</p>
         </div>
       </div>
     );
@@ -168,6 +169,10 @@ export function SiteFooter() {
           {/* Shown once their text exists in src/content/legal.ts. */}
           {TERMS && <Link to="/terms">Terms of use</Link>}
           {PRIVACY && <Link to="/privacy">Privacy</Link>}
+          {/* Lantern's own accounts, once listed in src/content/social.ts. */}
+          {SOCIAL_LINKS.map((s) => (
+            <a key={s.url} href={s.url} target="_blank" rel="noopener noreferrer me">{s.label} <Icon as={ExternalLink} /></a>
+          ))}
         </nav>
         {PROGRAM_ID ? (
           <p className="footer-program">

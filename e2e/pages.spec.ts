@@ -23,7 +23,7 @@ for (const [path, heading] of PAGES) {
 
 test('an unknown address shows the not-found page', async ({ page }) => {
   await page.goto('/no-such-page');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText("This page doesn't exist");
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('This page doesn’t exist');
 });
 
 test('the home page leads to the markets list', async ({ page }) => {

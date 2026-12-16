@@ -152,7 +152,7 @@ function AccountView({ onClose }: { onClose: () => void }) {
           <Icon as={AlertTriangle} />
           <div>
             <strong>Your wallet is not on {CLUSTER_LABEL}.</strong>
-            <p>Open your wallet's settings, switch the network to {IS_DEVNET ? 'Devnet' : 'Mainnet'}, then come back. Trading and funding stay paused until then.</p>
+            <p>Open your wallet’s settings, switch the network to {IS_DEVNET ? 'Devnet' : 'Mainnet'}, then come back. Trading and funding stay paused until then.</p>
           </div>
         </div>
       )}

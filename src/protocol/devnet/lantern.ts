@@ -625,6 +625,8 @@ export class LanternClient {
     const keys = msg.staticAccountKeys;
     const payer = keys[0].toBase58();
     const ts = tx.blockTime ?? Math.floor(Date.now() / 1000);
+    // A transaction's first signature is its id: kept with each event for an explorer link (read-only).
+    const sig = tx.transaction.signatures[0];
     const memo = msg.compiledInstructions.find((ix) => keys[ix.programIdIndex]?.equals(MEMO_PROGRAM));
     for (const { name, data: d } of this.parseEvents(tx.meta?.logMessages ?? [])) {
       const id = name === 'MarketProposed' ? num(d.id) : idByKey.get(d.market.toBase58());
@@ -656,7 +658,7 @@ export class LanternClient {
       if (!ev) continue;
       // Mint events record the price at the time; trades update it.
       if (ev.kind !== 'mint' && ev.yesBps != null) lastBps.set(id, ev.yesBps);
-      cache.events.push({ ts, market: id, ...ev });
+      cache.events.push({ ts, market: id, ...ev, sig });
       if (name === 'MarketProposed' && memo) {
         const text = new TextDecoder().decode(memo.data);
         const m = byId.get(id);

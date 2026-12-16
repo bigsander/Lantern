@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { ArrowRight, ChevronLeft, Copy, ExternalLink, FileQuestion, Star } from 'lucide-react';
+import { ArrowRight, ChevronLeft, Copy, ExternalLink, FileQuestion, Share, Star } from 'lucide-react';
 import { api } from '../data/api';
 import type { Market } from '../data/types';
 import { useAsync } from '../lib/useAsync';
@@ -16,6 +16,7 @@ import { BrandLogo, Icon } from '../components/Icon';
 import { Address } from '../components/Address';
 import { PreviewClock } from '../components/PreviewClock';
 import { copyWithToast } from '../lib/clipboard';
+import { canNativeShare, nativeShare } from '../lib/share';
 import { usePageMeta } from '../lib/pageMeta';
 import { getLedger, useLedgerVersion, wakeAt } from '../protocol/store';
 import { LEDGER_TOOLS, ON_CHAIN, RESOLVER_COUNCIL_ADDRESS } from '../config';
@@ -55,6 +56,12 @@ function ShareButtons({ m }: { m: Market }) {
       <button type="button" className="btn btn-secondary" onClick={() => { copyWithToast(url, 'Market link'); track('Market shared', { market: m.id, via: 'copy' }); }}>
         <Icon as={Copy} size="md" /> Copy market link
       </button>
+      {canNativeShare() && (
+        <button type="button" className="btn btn-secondary"
+          onClick={async () => { if (await nativeShare({ title: m.question, text, url })) track('Market shared', { market: m.id, via: 'native' }); }}>
+          <Icon as={Share} size="md" /> Share…
+        </button>
+      )}
     </div>
   );
 }
@@ -237,8 +244,8 @@ function DetailSkeleton() {
 }
 
 function describeMarket(m: Market) {
-  if (m.stage === 'funding') return `${fmtPct(m.fundingRaised / m.fundingTarget)} funded. Back this market's vault on Lantern before Yes/No trading opens, all in USDC on Solana.`;
-  if (m.stage === 'cancelled') return `This Lantern market didn't reach its funding target, so backers withdraw in full.`;
+  if (m.stage === 'funding') return `${fmtPct(m.fundingRaised / m.fundingTarget)} funded. Back this market’s vault on Lantern before Yes/No trading opens, all in USDC on Solana.`;
+  if (m.stage === 'cancelled') return `This Lantern market didn’t reach its funding target, so backers withdraw in full.`;
   if (m.stage === 'resolved') return `Resolved ${outcomeName(m.outcome)}. See how this Lantern prediction market played out on Solana.`;
   return `Yes ${fmtCents(m.yesPrice)} · No ${fmtCents(1 - m.yesPrice)}. Trade this prediction market on Lantern, settled in USDC on Solana.`;
 }
@@ -288,7 +295,7 @@ export default function MarketDetailPage() {
     return (
       <div className="container page">
         <Breadcrumb current="Market" />
-        <ErrorState title="Couldn't load this market" error={res.error} onRetry={res.reload} />
+        <ErrorState title="Couldn’t load this market" error={res.error} onRetry={res.reload} />
       </div>
     );
   const m = res.data;
@@ -297,7 +304,7 @@ export default function MarketDetailPage() {
       <div className="container page">
         <Breadcrumb current="Not found" />
         <EmptyState icon={<Icon as={FileQuestion} size="lg" />} title="Market not found" action={<Link to="/markets" className="btn btn-primary">Browse markets</Link>}>
-          There's no market at this link. It may have been removed, or the link has a typo. Browse markets to find it.
+          There’s no market at this link. It may have been removed, or the link has a typo. Browse markets to find it.
         </EmptyState>
       </div>
     );

@@ -160,7 +160,7 @@ export default function MarketsPage() {
         </div>
       )}
 
-      {markets.status === 'error' && <ErrorState title="Couldn't load markets" error={markets.error} onRetry={markets.reload} />}
+      {markets.status === 'error' && <ErrorState title="Couldn’t load markets" error={markets.error} onRetry={markets.reload} />}
 
       {markets.status === 'success' && all.length === 0 && (
         <EmptyState

@@ -152,7 +152,7 @@ export function NotFoundPage() {
   return (
     <div className="container page narrow not-found">
       <p className="not-found-code mono" aria-hidden>404</p>
-      <h1>This page doesn't exist</h1>
+      <h1>This page doesn’t exist</h1>
       <p className="lede">The link may be old or mistyped. Nothing is lost: your wallet and positions are where you left them.</p>
       <div className="not-found-actions">
         <Link to="/" className="btn btn-primary btn-lg"><Icon as={ArrowLeft} size="md" /> Back to home</Link>

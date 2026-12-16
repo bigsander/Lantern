@@ -16,7 +16,14 @@ const client = new LanternClient(connect(RPC_ENDPOINT), idl, DEPLOYMENT);
 /* ── Snapshot, with the event cache persisted per network and program ── */
 
 // Mainnet and devnet share the program address, so the network is part of the key.
-const CACHE_KEY = `lantern-${NETWORK}-cache-v1:${DEPLOYMENT.programId}`;
+// v2: events carry their transaction signature (explorer links). A v1 cache has none, so history is
+// read once more from the chain and the old entry is dropped.
+const CACHE_KEY = `lantern-${NETWORK}-cache-v2:${DEPLOYMENT.programId}`;
+try {
+  localStorage.removeItem(`lantern-${NETWORK}-cache-v1:${DEPLOYMENT.programId}`);
+} catch {
+  // No storage: nothing to clean up.
+}
 const replacer = (_k: string, v: unknown) => (typeof v === 'bigint' ? { $n: v.toString() } : v);
 const reviver = (_k: string, v: any) => (v && typeof v === 'object' && typeof v.$n === 'string' && Object.keys(v).length === 1 ? BigInt(v.$n) : v);
 

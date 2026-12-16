@@ -16,7 +16,7 @@ export function describe(m) {
     case 'trading':
       return `Yes ${cents(m.yesPrice)} · No ${cents(1 - m.yesPrice)} · ${usd(m.volume)} USDC traded. Trade Yes or No in USDC on Lantern.`;
     case 'funding':
-      return `${usd(m.raised)} of ${usd(m.target)} USDC raised. Back its vault on Lantern; trading opens when it's full.`;
+      return `${usd(m.raised)} of ${usd(m.target)} USDC raised. Back its vault on Lantern; trading opens when it’s full.`;
     case 'closed':
     case 'resolving':
       return `Trading closed at Yes ${cents(m.yesPrice)} · No ${cents(1 - m.yesPrice)}. The outcome is being resolved on Lantern.`;

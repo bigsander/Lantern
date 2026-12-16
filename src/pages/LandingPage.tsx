@@ -131,7 +131,7 @@ export default function LandingPage() {
           <h2 id="funding-title" className="section-heading">Being funded now</h2>
           <Link to="/markets" className="btn btn-ghost">All markets <Icon as={ArrowRight} size="md" /></Link>
         </div>
-        {res.status === 'error' && <ErrorState title="Couldn't load markets" error={res.error} onRetry={res.reload} />}
+        {res.status === 'error' && <ErrorState title="Couldn’t load markets" error={res.error} onRetry={res.reload} />}
         <div className="market-grid">
           {res.status === 'loading' && Array.from({ length: 3 }, (_, i) => <MarketCardSkeleton key={i} />)}
           {fundingList.slice(0, 3).map((m) => <MarketCard key={m.id} m={m} />)}

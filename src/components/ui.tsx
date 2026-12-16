@@ -192,7 +192,7 @@ export function WalletAction({ label, onClick, disabledReason, hint, busy = fals
         <button type="button" className="btn btn-warn btn-block btn-lg" onClick={() => w.openModal('account')}>
           Switch to {CLUSTER_LABEL}
         </button>
-        <p className="panel-hint">Change the network in your wallet's settings, then come back.</p>
+        <p className="panel-hint">Change the network in your wallet’s settings, then come back.</p>
       </>
     );
   // On-chain: a wallet with no SOL can't pay a single network fee, so say how to get some first.

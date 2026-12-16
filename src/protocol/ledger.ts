@@ -119,6 +119,8 @@ export interface LedgerEvent {
   /** Yes price after the event, in bps of 1 USDC (trades and graduation). */
   yesBps?: number;
   outcome?: OutcomeName;
+  /** The transaction's signature, for an explorer link. On-chain history only: the preview ledger has none. */
+  sig?: string;
 }
 
 export interface LedgerData {

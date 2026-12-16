@@ -15,6 +15,7 @@ import { usePageMeta } from '../lib/pageMeta';
 import { useLedgerVersion } from '../protocol/store';
 import { describeEvent } from '../lib/activity';
 import { RelTime } from '../components/RelTime';
+import { TxLink } from '../components/TxLink';
 
 type Tab = 'positions' | 'stakes' | 'proposals' | 'results' | 'history';
 
@@ -112,6 +113,7 @@ function History({ p }: { p: Portfolio }) {
             <span className="activity-meta">
               <Link to={`/markets/${h.marketId}`}>{h.question}</Link>
               <RelTime iso={new Date(h.event.ts * 1000).toISOString()} />
+              {h.event.sig && <TxLink sig={h.event.sig} />}
             </span>
           </li>
         );
@@ -162,7 +164,7 @@ function Positions({ p }: { p: Portfolio }) {
 }
 
 function Stakes({ p }: { p: Portfolio }) {
-  if (!p.stakes.length) return <EmptyState title="No vault stakes yet" action={<Link to="/markets" className="btn btn-primary">Find markets to fund</Link>}>Fund a market's vault while it's being funded and your stake shows up here.</EmptyState>;
+  if (!p.stakes.length) return <EmptyState title="No vault stakes yet" action={<Link to="/markets" className="btn btn-primary">Find markets to fund</Link>}>Fund a market’s vault while it’s being funded and your stake shows up here.</EmptyState>;
   return (
     <div className="table-wrap">
       <table className="data-table">
@@ -216,7 +218,7 @@ function Connected({ address }: { address: string }) {
   const stakeValue = p?.stakes.reduce((a, x) => a + x.value, 0) ?? 0;
   const collect = p ? collectables(p) : [];
 
-  if (res.status === 'error') return <ErrorState title="Couldn't load your portfolio" error={res.error} onRetry={res.reload} />;
+  if (res.status === 'error') return <ErrorState title="Couldn’t load your portfolio" error={res.error} onRetry={res.reload} />;
   const isEmpty = p && !p.positions.length && !p.stakes.length && !p.proposals.length && !p.history.length;
   if (isEmpty)
     return (
@@ -261,7 +263,7 @@ export default function PortfolioPage() {
       )}
       {w.status === 'wrong-network' && (
         <EmptyState icon={<Icon as={AlertTriangle} size="lg" />} title={`Switch to ${CLUSTER_LABEL}`} action={<button type="button" className="btn btn-warn" onClick={() => w.openModal('account')}>How to switch</button>}>
-          Your wallet is on another network, so Lantern can't read your positions. Change the network in your wallet's settings.
+          Your wallet is on another network, so Lantern can’t read your positions. Change the network in your wallet’s settings.
         </EmptyState>
       )}
       {w.status === 'connected' && w.address && <Connected address={w.address} />}

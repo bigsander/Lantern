@@ -6,6 +6,7 @@ import { describeEvent } from '../lib/activity';
 import { useLanternWallet } from '../wallet/WalletContext';
 import { Address } from './Address';
 import { RelTime } from './RelTime';
+import { TxLink } from './TxLink';
 
 const PAGE = 12;
 /**
@@ -38,6 +39,7 @@ export function MarketActivity({ m }: { m: Market }) {
                   <Address address={e.who} kind="Wallet address" />
                   {e.who === w.address && <span className="tag tag-accent">You</span>}
                   <RelTime iso={new Date(e.ts * 1000).toISOString()} />
+                  {e.sig && <TxLink sig={e.sig} />}
                 </span>
               </li>
             );

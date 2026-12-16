@@ -60,7 +60,7 @@ export default function FundingCurvePage() {
   const loaded = res.status === 'success' ? res.data : null;
   usePageMeta(
     loaded
-      ? { title: `Funding curve: ${loaded.question} · Lantern`, description: `${fmtPct(loaded.fundingRaised / loaded.fundingTarget)} of a ${fmtUsdc(loaded.fundingTarget)} USDC vault funded on Lantern's bonding curve. Next vault share: ${loaded.sharePrice.toFixed(3)} USDC.` }
+      ? { title: `Funding curve: ${loaded.question} · Lantern`, description: `${fmtPct(loaded.fundingRaised / loaded.fundingTarget)} of a ${fmtUsdc(loaded.fundingTarget)} USDC vault funded on Lantern’s bonding curve. Next vault share: ${loaded.sharePrice.toFixed(3)} USDC.` }
       : res.status === 'success' ? meta.routes['404'] : { title: 'Funding curve · Lantern', description: meta.routes['/markets'].description },
     { noindex: res.status === 'success' && !loaded },
   );
@@ -68,13 +68,13 @@ export default function FundingCurvePage() {
   if (res.status === 'loading')
     return <div className="container page"><Skeleton w="60%" h={36} /><Skeleton w="100%" h={300} className="mt-16" /></div>;
   if (res.status === 'error')
-    return <div className="container page"><ErrorState title="Couldn't load this market" error={res.error} onRetry={res.reload} /></div>;
+    return <div className="container page"><ErrorState title="Couldn’t load this market" error={res.error} onRetry={res.reload} /></div>;
   const m = res.data;
   if (!m)
     return (
       <div className="container page">
         <EmptyState icon={<Icon as={FileQuestion} size="lg" />} title="Market not found" action={<Link to="/markets" className="btn btn-primary">Browse markets</Link>}>
-          There's no market at this link. Browse markets to find it.
+          There’s no market at this link. Browse markets to find it.
         </EmptyState>
       </div>
     );

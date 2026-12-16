@@ -194,7 +194,7 @@ export function TradePanel({ m }: { m: Market }) {
     ixName = 'sell';
     if (w.status === 'connected' && held === 0n) {
       reason = 'No shares to sell';
-      hint = `You don't hold ${label(side)} shares in this market. Switch outcome if you hold the other side, or switch to Buy.`;
+      hint = `You don’t hold ${label(side)} shares in this market. Switch outcome if you hold the other side, or switch to Buy.`;
     } else if (!units) reason = 'Enter shares to sell';
     else if (units > held) {
       reason = 'More than you hold';

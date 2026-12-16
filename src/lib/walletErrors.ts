@@ -19,8 +19,8 @@ export function describeWalletError(e: unknown, action: 'connect' | 'transaction
     return {
       title: 'Wrong network',
       description: IS_DEVNET
-        ? `Your wallet isn't on ${CLUSTER_LABEL}. In Phantom: Settings → Developer Settings → Testnet Mode on → Solana Devnet. Then try again.`
-        : `Your wallet isn't on ${CLUSTER_LABEL}. Switch the network in your wallet's settings, then try again.`,
+        ? `Your wallet isn’t on ${CLUSTER_LABEL}. In Phantom: Settings → Developer Settings → Testnet Mode on → Solana Devnet. Then try again.`
+        : `Your wallet isn’t on ${CLUSTER_LABEL}. Switch the network in your wallet’s settings, then try again.`,
     };
 
   if (code === 4001 || /reject|denied|declined|cancel/i.test(msg) || (name === 'WalletSignTransactionError' && /user/i.test(msg)))

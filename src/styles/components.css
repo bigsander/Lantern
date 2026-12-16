@@ -528,7 +528,7 @@ a.market-card:hover { border-color: var(--hairline); background-color: #171d2a; 
 /* ---------- Interaction states (hover / pressed / disabled / cursor) ---------- */
 button:not(:disabled), [role="button"], summary { cursor: pointer; }
 .icon-btn:active, .segmented-btn:active, .filter-tab:active, .outcome-btn:active, .wallet-option:active,
-.nav-link:active, .copy-btn:active, .search-clear:active, .link-btn:active, a.market-card:active,
+.nav-link:active, .copy-btn:active, .tx-link:active, .search-clear:active, .link-btn:active, a.market-card:active,
 .footer-links a:active, .breadcrumb a:active, .rdp-day_button:active, .rdp-button_previous:active, .rdp-button_next:active { transform: translateY(1px); }
 .icon-btn:disabled, .segmented-btn:disabled, .filter-tab:disabled, .outcome-btn:disabled, .link-btn:disabled, .copy-btn:disabled { opacity: .5; cursor: not-allowed; }
 .outcome-btn:hover:not([aria-pressed="true"]) { border-color: var(--muted); }
@@ -537,12 +537,12 @@ button:not(:disabled), [role="button"], summary { cursor: pointer; }
 
 /* ---------- Address chip ---------- */
 .address { display: inline-flex; align-items: center; gap: var(--sp-4); vertical-align: middle; }
-.copy-btn {
+.copy-btn, .tx-link {
   display: inline-grid; place-items: center; width: 32px; height: 32px; margin: calc(-1 * var(--sp-8)) 0;
   background: transparent; border: 0; border-radius: var(--radius-inner); color: var(--muted); transition: color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease);
 }
-.copy-btn:hover { color: var(--text); background: var(--surface-2); }
-@media (max-width: 1023px), (pointer: coarse) { .copy-btn { width: 44px; height: 44px; margin: calc(-1 * var(--sp-12)) 0; } }
+.copy-btn:hover, .tx-link:hover { color: var(--text); background: var(--surface-2); }
+@media (max-width: 1023px), (pointer: coarse) { .copy-btn, .tx-link { width: 44px; height: 44px; margin: calc(-1 * var(--sp-12)) 0; } }
 
 /* ---------- Search clear (replaces the browser's own clear button) ---------- */
 .search input::-webkit-search-cancel-button, .search input::-webkit-search-decoration { -webkit-appearance: none; appearance: none; }

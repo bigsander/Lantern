@@ -85,7 +85,7 @@ export default function VaultPage() {
       <section aria-labelledby="all-title" className="vault-section">
         <h2 id="all-title" className="section-title">All vaults</h2>
         {rows.length > real.length && <p className="page-note mono">Vaults marked Sample show how Lantern works. They aren’t on-chain and aren’t counted in the totals.</p>}
-        {res.status === 'error' ? <ErrorState title="Couldn't load vaults" error={res.error} onRetry={res.reload} />
+        {res.status === 'error' ? <ErrorState title="Couldn’t load vaults" error={res.error} onRetry={res.reload} />
           : res.status === 'loading' ? <div className="table-wrap" aria-busy="true"><Skeleton w="100%" h={180} /></div>
           : !rows.length ? <EmptyState title="No vaults yet" action={<Link to="/propose" className="btn btn-primary">Propose a market</Link>}>Each proposed market opens a vault. Propose one to start.</EmptyState>
           : (

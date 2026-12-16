@@ -1,6 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
-import { Copy, Trophy } from 'lucide-react';
+import { Copy, Share, Trophy } from 'lucide-react';
 import { api, type LeaderSort } from '../data/api';
 import type { LeaderPeriod, LeaderRow } from '../data/types';
 import { useAsync } from '../lib/useAsync';
@@ -8,6 +8,7 @@ import { historyBacklog, useLedgerVersion } from '../protocol/store';
 import { useDevStates } from '../lib/devState';
 import { copyWithToast } from '../lib/clipboard';
 import { track } from '../lib/analytics';
+import { canNativeShare, nativeShare } from '../lib/share';
 import { fmtPct, fmtSigned, fmtUsdc, signClass } from '../lib/format';
 import { Address } from '../components/Address';
 import { BrandLogo, Icon } from '../components/Icon';
@@ -93,7 +94,7 @@ export default function LeaderboardPage() {
   const shareUrl = mine
     ? `${window.location.origin}/leaderboard?by=${BY_PARAM[sort]}${allTime ? '' : `&period=${period}`}&wallet=${mine.address}`
     : '';
-  const shareText = mine ? `I'm #${mine.rank} by ${noun}${over} on the Lantern leaderboard.` : '';
+  const shareText = mine ? `I’m #${mine.rank} by ${noun}${over} on the Lantern leaderboard.` : '';
 
   const row = (r: LeaderRow) => {
     const isMine = w.address === r.address;
@@ -131,6 +132,12 @@ export default function LeaderboardPage() {
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => { copyWithToast(shareUrl, 'Leaderboard link'); track('Rank shared', { via: 'copy', by: BY_PARAM[sort], period }); }}>
               <Icon as={Copy} /> Copy link
             </button>
+            {canNativeShare() && (
+              <button type="button" className="btn btn-secondary btn-sm"
+                onClick={async () => { if (await nativeShare({ title: 'Lantern leaderboard', text: shareText, url: shareUrl })) track('Rank shared', { via: 'native', by: BY_PARAM[sort], period }); }}>
+                <Icon as={Share} /> Share…
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -143,7 +150,7 @@ export default function LeaderboardPage() {
             : `Still reading trade history from Solana: ${pending} transaction${pending === 1 ? '' : 's'} to go. Rankings fill in as it loads.`}
         </p>
       )}
-      {res.status === 'error' && <ErrorState title="Couldn't load the leaderboard" error={res.error} onRetry={res.reload} />}
+      {res.status === 'error' && <ErrorState title="Couldn’t load the leaderboard" error={res.error} onRetry={res.reload} />}
       {res.status === 'success' && ranked.length === 0 && (pending === 0 ? (
         <EmptyState icon={<Icon as={Trophy} size="lg" />}
           title={`${sort === 'funded' ? 'No vault deposits' : 'No trades'} ${allTime ? 'yet' : `in the last ${PERIOD_LABEL[period].toLowerCase()}`}`}>
@@ -188,12 +195,12 @@ export default function LeaderboardPage() {
         </div>
       )}
       <p className="footnote">
-        All figures are in USDC, from Lantern's on-chain events. Volume is the USDC value of every buy and sell, fees included. Profit / loss is
+        All figures are in USDC, from Lantern’s on-chain events. Volume is the USDC value of every buy and sell, fees included. Profit / loss is
         realized plus unrealized. Realized P/L comes from shares sold, merged or redeemed, and from shares in settled markets, whose payout is final
-        once a market settles. Unrealized P/L is shares in markets still open, at today's price, minus what they cost (average cost). For 7 or 30 days,
+        once a market settles. Unrealized P/L is shares in markets still open, at today’s price, minus what they cost (average cost). For 7 or 30 days,
         P/L counts only what was realized in that time. ROI is all-time P/L divided by the USDC spent on shares. Win rate counts the settled markets a
         wallet bought into where it got back more than it paid. Vaults funded is USDC deposited into vaults, less refunds. Shares moved between
-        wallets outside Lantern aren't followed, and protocol accounts are left out.
+        wallets outside Lantern aren’t followed, and protocol accounts are left out.
       </p>
     </div>
   );

@@ -30,7 +30,7 @@ export async function copyWithToast(text: string, what: string) {
   const ok = await writeClipboard(text);
   if (ok) toast.success('Copied', { description: what });
   else
-    toast.error("Couldn't copy", {
+    toast.error("Couldn’t copy", {
       description: 'Your browser blocked clipboard access. Allow clipboard access for this site in your browser settings, then try again.',
     });
 }

@@ -4,11 +4,11 @@
   "routes": {
     "404": {
       "title": "Page not found · Lantern",
-      "description": "This page doesn't exist on Lantern. Head back home or browse markets."
+      "description": "This page doesn’t exist on Lantern. Head back home or browse markets."
     },
     "/": {
       "title": "Lantern: Yes/No prediction markets on Solana that anyone can create",
-      "description": "Propose a yes/no question, back the vault that takes the other side, and trade Yes or No in USDC once it's funded. Built on Solana."
+      "description": "Propose a yes/no question, back the vault that takes the other side, and trade Yes or No in USDC once it’s funded. Built on Solana."
     },
     "/markets": {
       "title": "Markets · Lantern",
