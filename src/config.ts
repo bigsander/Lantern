@@ -27,7 +27,8 @@ export const ON_CHAIN = NETWORK !== 'preview';
  *
  * Sample markets are labelled "Sample", listed after the on-chain ones, left out of the totals,
  * the leaderboard and portfolios, and every action on them is disabled (nothing can be sent for a
- * market that isn't on-chain). A sample is hidden as soon as an on-chain market asks the same question.
+ * market that isn't on-chain). A sample is hidden as soon as an on-chain market asks the same question,
+ * and the samples about Lantern itself (category Lantern) are never shown next to real markets.
  * Applies to mainnet and devnet builds; the preview ledger is made of sample markets anyway.
  */
 export const INCLUDE_SEED_MARKETS_ON_MAINNET = true;
@@ -39,6 +40,10 @@ export interface Deployment {
   /** Public RPC of the cluster: only a fallback, set VITE_RPC_URL (app) and LANTERN_RPC (server). */
   rpc: string;
   programId: string;
+  /** The program's ProgramData account (holds its upgrade authority). */
+  programData?: string;
+  /** Upgrade authority when the deployment file was written; How it works reads the current one from the chain. */
+  upgradeAuthority?: string;
   config: string;
   usdcMint: string;
   treasury: string;

@@ -14,8 +14,9 @@ import { usePageMeta } from '../lib/pageMeta';
 import { MarketCard, MarketCardSkeleton, isDevnetFixture } from '../components/market';
 import { LanternMilestones } from '../components/LanternMilestones';
 
-type SortKey = 'closing' | 'newest' | 'funded' | 'volume';
+type SortKey = 'trending' | 'closing' | 'newest' | 'funded' | 'volume';
 const SORTS: { value: SortKey; label: string }[] = [
+  { value: 'trending', label: 'Trending' },
   { value: 'closing', label: 'Closing soon' },
   { value: 'newest', label: 'Newest' },
   { value: 'funded', label: 'Most funded' },
@@ -24,6 +25,9 @@ const SORTS: { value: SortKey; label: string }[] = [
 
 function sortMarkets(xs: Market[], key: SortKey) {
   const s = [...xs];
+  // Trending: most USDC moved in the last 24 hours, traded or deposited into the vault. Markets with none
+  // keep the feed's order (live trading first, then funding), since the sort is stable.
+  if (key === 'trending') s.sort((a, b) => b.volume24h + b.funded24h - (a.volume24h + a.funded24h));
   if (key === 'closing') s.sort((a, b) => +new Date(a.closesAt) - +new Date(b.closesAt));
   if (key === 'newest') s.sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
   if (key === 'funded') s.sort((a, b) => b.fundingRaised / b.fundingTarget - a.fundingRaised / a.fundingTarget);
@@ -81,13 +85,17 @@ export default function MarketsPage() {
   const stats = useAsync(api.getStats, [devKey], live);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<Category | 'all'>('all');
-  const [sort, setSort] = useState<SortKey>('closing');
+  const [sort, setSort] = useState<SortKey>('trending');
   const [stage, setStage] = useState<Stage | 'all'>('all');
 
   const all = markets.data ?? [];
+  // Only categories that have markets, with how many; the one picked stays listed even if it empties.
+  const categoryOptions = CATEGORIES.filter((c) => c === category || all.some((m) => m.category === c)).map((c) => ({
+    value: c, label: `${c} (${all.filter((m) => m.category === c).length})`,
+  }));
   const filteredNoStage = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return all.filter((m) => (category === 'all' || m.category === category) && (!q || m.question.toLowerCase().includes(q)));
+    return all.filter((m) => (category === 'all' || m.category === category) && (!q || m.question.toLowerCase().includes(q) || m.category.toLowerCase() === q));
   }, [all, query, category]);
   const visible = useMemo(() => sortMarkets(filteredNoStage.filter((m) => stage === 'all' || m.stage === stage), sort), [filteredNoStage, stage, sort]);
 
@@ -124,7 +132,7 @@ export default function MarketsPage() {
       <div className="filters">
         <SearchBar value={query} onChange={setQuery} placeholder="Search markets" label="Search markets" />
         <div className="filters-selects">
-          <Select label="Category" value={category} onChange={setCategory} options={[{ value: 'all', label: 'All categories' }, ...CATEGORIES.map((c) => ({ value: c, label: c }))]} />
+          <Select label="Category" value={category} onChange={setCategory} options={[{ value: 'all', label: 'All categories' }, ...categoryOptions]} />
           <Select label="Sort by" value={sort} onChange={setSort} options={SORTS} />
         </div>
       </div>

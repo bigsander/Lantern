@@ -72,6 +72,8 @@ export interface Market {
   history: number[];
   volume: number;
   volume24h: number;
+  /** USDC deposited into the vault in the last 24 hours (with volume24h, what "Trending" ranks by). */
+  funded24h: number;
   traders: number;
   collateral: Collateral;
   /** Resolution */
@@ -93,13 +95,26 @@ export interface Stats {
   volume24h: number;
 }
 
+export type LeaderPeriod = 'all' | '30d' | '7d';
+
+/** One wallet on the leaderboard. Volume, trades, funded and realized cover the period; the rest is all-time. */
 export interface LeaderRow {
   rank: number;
   address: string;
   volume: number;
   trades: number;
   funded: number;
+  /** What "Profit" ranks by: all time, realized + unrealized; for 7 or 30 days, P/L realized in that time. */
   pnl: number;
+  /** P/L realized in the period: shares sold, merged or redeemed, and shares held when their market settled. */
+  realized: number;
+  /** Shares in markets that haven't settled, at today's price, minus their cost. */
+  unrealized: number;
+  /** All-time P/L ÷ USDC spent on shares; null below 1 USDC spent. */
+  roi: number | null;
+  /** Settled markets the wallet bought into, and how many it came out ahead in. */
+  settled: number;
+  won: number;
 }
 
 export interface Position {

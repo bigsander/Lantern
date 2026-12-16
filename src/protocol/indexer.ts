@@ -204,6 +204,216 @@ export function leaderboard(ledger: Ledger, exclude: string[] = []): LeaderRow[]
   return [...by.values()];
 }
 
+/** USDC deposited into a market's vault since `since` (funding activity, for "Trending"). */
+export function fundedSince(events: LedgerEvent[], id: number, since: number): number {
+  let v = 0n;
+  for (const e of events) if (e.market === id && e.ts >= since && e.kind === 'fund') v += e.usdc ?? 0n;
+  return toUsdc(v);
+}
+
+export interface WalletStats {
+  address: string;
+  /** Within the period: USDC value of buys and sells (fees included), their count, and USDC funded less refunds. */
+  volume: number;
+  trades: number;
+  funded: number;
+  /** P/L realized within the period: from shares sold, merged or redeemed, and shares held when their market settled. */
+  realized: number;
+  /** Every realized P/L, whenever it happened (equals `realized` for the all-time view). */
+  realizedAllTime: number;
+  /** Now: shares in markets that haven't settled, at today's price, minus their average cost. */
+  unrealized: number;
+  /** All time: USDC spent on buys and pair mints. */
+  paid: number;
+  /** All time: settled markets the wallet bought into, and those where it got back more than it paid. */
+  settled: number;
+  won: number;
+}
+
+interface Holding {
+  qty: bigint;
+  /** Average cost of the shares still held; set to their payout when the market settles. */
+  cost: number;
+}
+
+/**
+ * Every wallet's trading results, replayed from the event log in order with average cost.
+ *
+ * A position's P/L is realized when its shares are sold, merged or redeemed, or when its market settles:
+ * the payout is final then, collected or not. Everything else is unrealized, at today's price. For every
+ * wallet, realized + unrealized equals what `leaderboard` calls P/L (received + held at today's value −
+ * paid); tests/protocol/indexer.test.ts checks that. Shares moved between wallets outside the program
+ * aren't in the log, so they aren't followed.
+ *
+ * `since` limits volume, trades, funded and `realized` to events from then on; everything else is all-time.
+ */
+export function walletStats(events: LedgerEvent[], markets: MarketAcct[], opts: { since?: number; exclude?: string[] } = {}): WalletStats[] {
+  const since = opts.since ?? -Infinity;
+  const exclude = new Set(opts.exclude ?? []);
+  const byId = new Map(markets.map((m) => [m.id, m]));
+  const wallets = new Map<string, { s: WalletStats; pos: Map<string, Holding>; perMarket: Map<number, { paid: number; received: number }> }>();
+  /** market id → wallets that ever held shares in it (to settle them). */
+  const holders = new Map<number, Set<string>>();
+  const settledSeen = new Set<number>();
+
+  const walletOf = (a: string) => {
+    let w = wallets.get(a);
+    if (!w) {
+      w = {
+        s: { address: a, volume: 0, trades: 0, funded: 0, realized: 0, realizedAllTime: 0, unrealized: 0, paid: 0, settled: 0, won: 0 },
+        pos: new Map(),
+        perMarket: new Map(),
+      };
+      wallets.set(a, w);
+    }
+    return w;
+  };
+  const holding = (w: ReturnType<typeof walletOf>, id: number, side: Side) => {
+    const k = `${id}:${side}`;
+    let h = w.pos.get(k);
+    if (!h) {
+      w.pos.set(k, (h = { qty: 0n, cost: 0 }));
+      let set = holders.get(id);
+      if (!set) holders.set(id, (set = new Set()));
+      set.add(w.s.address);
+    }
+    return h;
+  };
+  const flows = (w: ReturnType<typeof walletOf>, id: number) => {
+    let f = w.perMarket.get(id);
+    if (!f) w.perMarket.set(id, (f = { paid: 0, received: 0 }));
+    return f;
+  };
+  /** Removes `qty` shares at average cost; returns the cost removed. */
+  const reduce = (h: Holding, qty: bigint) => {
+    if (h.qty === 0n || qty === 0n) return 0;
+    const take = qty > h.qty ? h.qty : qty;
+    const cost = (h.cost * Number(take)) / Number(h.qty);
+    h.cost -= cost;
+    h.qty -= take;
+    return cost;
+  };
+  const realize = (w: ReturnType<typeof walletOf>, ts: number, amount: number) => {
+    w.s.realizedAllTime += amount;
+    if (ts >= since) w.s.realized += amount;
+  };
+  /** One share's payout once the market has settled with `outcome`. */
+  const payout = (outcome: string, side: Side) => Number(redeemValue(outcome as Outcome, side, UNIT)) / Number(UNIT);
+
+  // Stable sort: events of one transaction keep their order.
+  for (const e of [...events].sort((a, b) => a.ts - b.ts)) {
+    if (e.kind === 'settle') {
+      // Everyone still holding shares realizes their payout now; a later redemption then nets zero.
+      if (!e.outcome) continue;
+      settledSeen.add(e.market);
+      for (const a of holders.get(e.market) ?? []) {
+        const w = walletOf(a);
+        for (const side of ['yes', 'no'] as Side[]) {
+          const h = w.pos.get(`${e.market}:${side}`);
+          if (!h || h.qty === 0n) continue;
+          const value = toUsdc(h.qty) * payout(e.outcome, side);
+          realize(w, e.ts, value - h.cost);
+          h.cost = value;
+        }
+      }
+      continue;
+    }
+    if (exclude.has(e.who)) continue;
+    const usdc = toUsdc(e.usdc ?? 0n);
+    const inPeriod = e.ts >= since;
+    switch (e.kind) {
+      case 'buy':
+      case 'sell': {
+        if (!e.side) break;
+        const w = walletOf(e.who);
+        if (inPeriod) {
+          w.s.volume += toUsdc(tradeUsdc(e));
+          w.s.trades += 1;
+        }
+        const h = holding(w, e.market, e.side);
+        if (e.kind === 'buy') {
+          h.qty += e.shares ?? 0n;
+          h.cost += usdc;
+          w.s.paid += usdc;
+          flows(w, e.market).paid += usdc;
+        } else {
+          realize(w, e.ts, usdc - reduce(h, e.shares ?? 0n));
+          flows(w, e.market).received += usdc;
+        }
+        break;
+      }
+      case 'mint': {
+        // A pair costs 1 USDC; its cost is split between the sides at the price when it was minted.
+        const w = walletOf(e.who);
+        const p = (e.yesBps ?? 5_000) / 10_000;
+        const y = holding(w, e.market, 'yes');
+        const n = holding(w, e.market, 'no');
+        y.qty += e.shares ?? 0n;
+        n.qty += e.shares ?? 0n;
+        y.cost += usdc * p;
+        n.cost += usdc * (1 - p);
+        w.s.paid += usdc;
+        flows(w, e.market).paid += usdc;
+        break;
+      }
+      case 'merge': {
+        const w = walletOf(e.who);
+        const q = e.shares ?? 0n;
+        const cost = reduce(holding(w, e.market, 'yes'), q) + reduce(holding(w, e.market, 'no'), q);
+        realize(w, e.ts, usdc - cost);
+        flows(w, e.market).received += usdc;
+        break;
+      }
+      case 'redeem': {
+        const w = walletOf(e.who);
+        let cost = 0;
+        for (const side of ['yes', 'no'] as Side[]) {
+          const h = holding(w, e.market, side);
+          cost += h.cost;
+          h.qty = 0n;
+          h.cost = 0;
+        }
+        realize(w, e.ts, usdc - cost);
+        flows(w, e.market).received += usdc;
+        break;
+      }
+      case 'fund':
+        if (inPeriod) walletOf(e.who).s.funded += usdc;
+        break;
+      case 'refund':
+        // A refund returns a deposit from a vault that never reached its target: it backed nothing.
+        if (inPeriod) walletOf(e.who).s.funded -= usdc;
+        break;
+    }
+  }
+
+  for (const w of wallets.values()) {
+    for (const [k, h] of w.pos) {
+      if (h.qty === 0n) continue;
+      const [id, side] = k.split(':') as [string, Side];
+      const m = byId.get(Number(id));
+      if (!m) continue;
+      const value = toUsdc(h.qty) * shareValue(m, side);
+      if (m.state !== 'settled') w.s.unrealized += value - h.cost;
+      // Settled, but its settlement isn't in the history read so far: final all the same, time unknown.
+      else if (!settledSeen.has(m.id)) w.s.realizedAllTime += value - h.cost;
+    }
+    if (since === -Infinity) w.s.realized = w.s.realizedAllTime;
+    for (const [id, f] of w.perMarket) {
+      const m = byId.get(id);
+      if (!m || m.state !== 'settled' || f.paid <= 0) continue;
+      let held = 0;
+      for (const side of ['yes', 'no'] as Side[]) {
+        const h = w.pos.get(`${id}:${side}`);
+        if (h && h.qty > 0n) held += toUsdc(h.qty) * shareValue(m, side);
+      }
+      w.s.settled += 1;
+      if (f.received + held - f.paid > 0.005) w.s.won += 1;
+    }
+  }
+  return [...wallets.values()].map((w) => w.s);
+}
+
 export function fundingPrice(m: MarketAcct): number {
   // p(s) = 1 + 2·D·s / S_T²
   const d = Number(m.target - m.supplyAtTarget);

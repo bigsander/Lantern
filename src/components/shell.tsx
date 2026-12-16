@@ -9,6 +9,7 @@ import { Address } from './Address';
 import { LOGO_PATH, LOGO_WIDTH } from '../brand/logo';
 import { TokenBanner } from './TokenRebate';
 import { LanternUtilityButton } from './LanternUtility';
+import { PRIVACY, TERMS } from '../content/legal';
 
 /** Lantern logo (mark + outlined wordmark), drawn in currentColor. Pass `label` where no text names it. */
 export function LanternLogo({ height = 22, label }: { height?: number; label?: string }) {
@@ -164,6 +165,9 @@ export function SiteFooter() {
           <Link to="/markets">Markets</Link>
           <Link to="/propose">Propose a market</Link>
           <Link to="/leaderboard">Leaderboard</Link>
+          {/* Shown once their text exists in src/content/legal.ts. */}
+          {TERMS && <Link to="/terms">Terms of use</Link>}
+          {PRIVACY && <Link to="/privacy">Privacy</Link>}
         </nav>
         {PROGRAM_ID ? (
           <p className="footer-program">

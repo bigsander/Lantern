@@ -37,6 +37,8 @@ const PortfolioPage = lazy(() => import('./pages/PortfolioPage'));
 const LeaderboardPage = lazy(() => import('./pages/LeaderboardPage'));
 const HowItWorksPage = lazy(() => import('./pages/StaticPages').then((m) => ({ default: m.HowItWorksPage })));
 const NotFoundPage = lazy(() => import('./pages/StaticPages').then((m) => ({ default: m.NotFoundPage })));
+const TermsPage = lazy(() => import('./pages/StaticPages').then((m) => ({ default: m.TermsPage })));
+const PrivacyPage = lazy(() => import('./pages/StaticPages').then((m) => ({ default: m.PrivacyPage })));
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -53,6 +55,8 @@ createRoot(document.getElementById('root')!).render(
             <Route path="portfolio" element={<PortfolioPage />} />
             <Route path="leaderboard" element={<LeaderboardPage />} />
             <Route path="how-it-works" element={<HowItWorksPage />} />
+            <Route path="terms" element={<TermsPage />} />
+            <Route path="privacy" element={<PrivacyPage />} />
             <Route path="app" element={<Navigate to="/markets" replace />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>

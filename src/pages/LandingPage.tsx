@@ -1,15 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Lock, Scale, ShieldCheck } from 'lucide-react';
 import { api } from '../data/api';
 import { useAsync } from '../lib/useAsync';
 import { useLedgerVersion } from '../protocol/store';
 import { useDevStates } from '../lib/devState';
-import { MarketCard, MarketCardSkeleton } from '../components/market';
+import { MarketCard, MarketCardSkeleton, isDevnetFixture } from '../components/market';
 import { ErrorState } from '../components/ui';
-import { WalletButton } from '../components/shell';
-import { useLanternWallet } from '../wallet/WalletContext';
-import { PROPOSAL_BOND } from '../config';
+import { IS_DEVNET, PROPOSAL_BOND } from '../config';
 import { Icon } from '../components/Icon';
 import { ContractLine } from '../components/ContractLine';
 import { usePageMeta } from '../lib/pageMeta';
@@ -23,7 +21,15 @@ const STEPS = [
   { Art: ChapterTrade, title: 'Trade', text: 'At the target, Yes and No open against the vault. Every Yes + No pair is backed by 1 USDC, so each winning share pays exactly 1 USDC.' },
 ];
 
-const FAQ = [
+/** First steps for someone new to Solana (on devnet: the devnet beta instructions). */
+const START = IS_DEVNET ? '/how-it-works#devnet' : '/how-it-works#get-started';
+
+const FAQ: { q: string; a: ReactNode }[] = [
+  { q: 'What is a prediction market?', a: 'A market on a question with a clear answer. You buy Yes or No, and the price moves with what traders expect: Yes at 40¢ means the market puts the chance at 40%. When the answer is known, each winning share pays 1 USDC and the other side pays nothing. Prices can move against you, and you can lose what you put in.' },
+  {
+    q: 'What do I need to start?',
+    a: <>A Solana wallet such as Phantom or Solflare, USDC on Solana to trade or back a vault, and a little SOL for network fees (0.01 SOL covers many transactions). You can browse every market without connecting. <Link to={START}>Getting started</Link></>,
+  },
   { q: 'Who decides what a market resolves to?', a: 'The market’s resolver proposes the outcome after close, using the source and rules fixed when it was proposed. Anyone can challenge within 48 hours by posting a bond. Disputes go to an arbitrator who can choose the outcome but can’t touch the money.' },
   { q: 'What do vault backers earn, and what can they lose?', a: 'Backers keep 80% of trading fees, which is 1.2% of every trade. They also take the other side of every trade, so if traders are right more often than the fees cover, vault shares lose value. It’s a real risk.' },
   { q: 'Can anyone take the money in a vault?', a: 'No. A vault only pays out by formula: refunds, sales, redemptions, backer claims and bonds. There’s no admin withdrawal, and every instruction checks that the vault still covers everything it owes.' },
@@ -35,10 +41,15 @@ export default function LandingPage() {
   const dev = useDevStates();
   const live = useLedgerVersion();
   const res = useAsync(api.listMarkets, [[...dev].join(',')], live);
-  const w = useLanternWallet();
-  const funding = (res.data ?? []).filter((m) => m.stage === 'funding').sort((a, b) => b.fundingRaised / b.fundingTarget - a.fundingRaised / a.fundingTarget);
-  // The hero shows the fullest vault being funded, sample or not; the list below puts on-chain ones first.
-  const hero = funding[0];
+  const all = res.data ?? [];
+  const funding = all.filter((m) => m.stage === 'funding').sort((a, b) => b.fundingRaised / b.fundingTarget - a.fundingRaised / a.fundingTarget);
+  // The hero shows a real market whenever one is open: the fullest vault being funded, else the busiest
+  // market trading. A sample market (config: INCLUDE_SEED_MARKETS_ON_MAINNET) only when none is.
+  const real = (m: (typeof all)[number]) => !m.sample && !isDevnetFixture(m.question);
+  const hero =
+    funding.find(real) ??
+    all.filter((m) => real(m) && m.stage === 'trading').sort((a, b) => b.volume24h - a.volume24h || b.volume - a.volume)[0] ??
+    funding[0];
   const fundingList = [...funding.filter((m) => !m.sample), ...funding.filter((m) => m.sample)];
   usePageMeta('/');
 
@@ -61,26 +72,32 @@ export default function LandingPage() {
         <div className="container hero-inner">
           <p className="hero-kicker">A light on the question</p>
           <h1>{noWidow(meta.pitch)}</h1>
-          <p className="lede">Propose a question, back the vault that takes the other side, and trade Yes or No in USDC once it’s funded.</p>
+          <p className="lede">Buy Yes or No on real-world questions, all in USDC.</p>
           <div className="hero-stage">
             <HeroLantern className="hero-lantern" />
             {(hero || res.status === 'loading') && (
               <section className="hero-card" aria-labelledby="hero-card-title">
-                <h2 id="hero-card-title" className="sr-only">A market being funded right now</h2>
+                <h2 id="hero-card-title" className="sr-only">{hero?.stage === 'trading' ? 'A market trading right now' : 'A market being funded right now'}</h2>
                 {hero ? <MarketCard m={hero} /> : <MarketCardSkeleton />}
               </section>
             )}
           </div>
+          {/* Browsing needs no wallet: exploring comes first, Connect wallet stays in the header. */}
           <div className="hero-actions" ref={actionsRef}>
-            {w.status === 'connected' ? (
-              <Link to="/markets" className="btn btn-primary btn-lg">Browse markets <Icon as={ArrowRight} size="md" /></Link>
-            ) : (
-              <WalletButton />
-            )}
-            <Link to={w.status === 'connected' ? '/propose' : '/markets'} className="btn btn-secondary btn-lg">
-              {w.status === 'connected' ? 'Propose a market' : 'Browse markets'}
-            </Link>
+            <Link to="/markets" className="btn btn-primary btn-lg">Explore markets <Icon as={ArrowRight} size="md" /></Link>
+            <Link to="/propose" className="btn btn-secondary btn-lg">Create a market</Link>
+            <Link to={START} className="hero-start">New to Solana? Get started</Link>
           </div>
+          <p className="hero-explain">
+            A price is the market’s odds: Yes at 40¢ means a 40% chance. If Yes happens, each Yes share pays 1 USDC; if not, it pays nothing. Anyone can
+            propose a question and back the vault that takes the other side.
+          </p>
+          <ul className="hero-trust" aria-label="What keeps Lantern markets honest">
+            <li><Icon as={ShieldCheck} /> Every share backed by 1 USDC</li>
+            <li><Icon as={Lock} /> Vaults pay out only by on-chain formula</li>
+            <li><Icon as={Scale} /> Outcomes can be challenged before they pay</li>
+            <li><Link to="/how-it-works#control">Who controls what</Link></li>
+          </ul>
           <ContractLine />
         </div>
       </section>
@@ -133,7 +150,7 @@ export default function LandingPage() {
       </section>
 
       <div className={`mobile-action-bar${actionsVisible ? '' : ' is-shown'}`}>
-        {w.status === 'connected' ? <Link to="/markets" className="btn btn-primary btn-block btn-lg">Browse markets</Link> : <WalletButton block />}
+        <Link to="/markets" className="btn btn-primary btn-block btn-lg">Explore markets</Link>
       </div>
     </div>
   );

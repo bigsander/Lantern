@@ -2,7 +2,7 @@ import { useId, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ArrowRight, CheckCircle2, Info } from 'lucide-react';
 import type { Market, OutcomeLabel } from '../data/types';
-import { DEVNET_PROGRAM_ID, IS_DEVNET, PROGRAM_ID, SIMULATED_TX, USDC_LABEL } from '../config';
+import { DEVNET_PROGRAM_ID, IS_DEVNET, IS_MAINNET, PROGRAM_ID, SIMULATED_TX, USDC_LABEL } from '../config';
 import { buy as quoteBuy, curveBuy, lpClaim, redeemValue, sell as quoteSell, type Outcome } from '../protocol/math';
 import { IX_ACCOUNTS } from '../protocol/ledger';
 import { toUsdc } from '../protocol/indexer';
@@ -23,6 +23,8 @@ const SLIPPAGE_BPS = 100n;
 const UNIT_LABEL = USDC_LABEL;
 /** What to do about a low balance, per network. */
 const TOP_UP = SIMULATED_TX ? '' : IS_DEVNET ? ' or get more from your wallet menu' : ' or add USDC to your wallet';
+/** Mainnet: where to learn how to get USDC on Solana (How it works, Getting started). */
+const USDC_HELP = IS_MAINNET ? <> <Link to="/how-it-works#get-started">How to get USDC</Link></> : null;
 
 /** "12.5" → 12_500_000n (6 decimals). Empty or invalid → 0n. */
 export function parseUnits(s: string): bigint {
@@ -133,9 +135,10 @@ export function TradePanel({ m }: { m: Market }) {
 
   let rows: [string, ReactNode][] = [];
   let reason: string | null = null;
-  let hint: string | null = null;
+  let hint: ReactNode = null;
   let run: (() => Promise<string>) | null = null;
   let actionLabel = '';
+  let note: ReactNode = null;
   let ixName = 'buy';
   let ixArgs: [string, string][] = [];
 
@@ -162,9 +165,11 @@ export function TradePanel({ m }: { m: Market }) {
       hint = 'After the fee this buys nothing. Enter a larger amount.';
     } else if (w.usdc != null && n > w.usdc) {
       reason = 'Not enough USDC';
-      hint = `You have ${fmtUsdc(w.usdc, 2)} ${UNIT_LABEL}. Lower the amount${TOP_UP}.`;
+      hint = <>You have {fmtUsdc(w.usdc, 2)} {UNIT_LABEL}. Lower the amount{TOP_UP}.{USDC_HELP}</>;
     }
     if (q) {
+      // The payout row is a possibility, never a promise: say so where the number is.
+      note = <>Not guaranteed: these shares pay only if {label(side)} wins, and nothing if {label(side === 'yes' ? 'no' : 'yes')} wins. The price can move before your order lands.</>;
       const min = minOut(q.shares);
       ixArgs = [['side', side], ['amount_in', units.toString()], ['min_shares_out', min.toString()]];
       run = async () => {
@@ -214,7 +219,7 @@ export function TradePanel({ m }: { m: Market }) {
     if (!units) reason = 'Enter an amount';
     else if (pairMode === 'mint' && w.usdc != null && n > w.usdc) {
       reason = 'Not enough USDC';
-      hint = `You have ${fmtUsdc(w.usdc, 2)} ${UNIT_LABEL}. Lower the amount${TOP_UP}.`;
+      hint = <>You have {fmtUsdc(w.usdc, 2)} {UNIT_LABEL}. Lower the amount{TOP_UP}.{USDC_HELP}</>;
     } else if (pairMode === 'merge' && units > pairs) {
       reason = pairs ? 'More pairs than you hold' : 'No pairs to merge';
       hint = `Merging needs one Yes and one No for each USDC. You hold ${fmtShares(toUsdc(yes))} Yes and ${fmtShares(toUsdc(no))} No.`;
@@ -267,6 +272,7 @@ export function TradePanel({ m }: { m: Market }) {
             hint={mode === 'buy' || (mode === 'pairs' && pairMode === 'mint') ? balanceHint(w) : undefined}
           />
           <QuoteRows rows={rows} />
+          {note && <p className="panel-hint quote-note">{note}</p>}
           <WalletAction label={actionLabel} tone={mode === 'pairs' ? 'primary' : side} onClick={submit} disabledReason={reason} hint={hint} busy={tx.busy} />
           {w.status === 'connected' && (yes > 0n || no > 0n) && (
             <p className="panel-hint">You hold <b className="mono">{fmtShares(toUsdc(yes))}</b> Yes and <b className="mono">{fmtShares(toUsdc(no))}</b> No.</p>
@@ -325,14 +331,14 @@ export function FundPanel({ m, showCurveLink = true }: { m: Market; showCurveLin
   }
 
   let reason: string | null = null;
-  let hint: string | null = null;
+  let hint: ReactNode = null;
   if (!units) reason = 'Enter an amount';
   else if (n < 1 && units < leftRaw) {
     reason = 'Minimum is 1 USDC';
     hint = 'Enter at least 1 USDC.';
   } else if (w.usdc != null && Math.min(n, left) > w.usdc) {
     reason = 'Not enough USDC';
-    hint = `You have ${fmtUsdc(w.usdc, 2)} ${UNIT_LABEL}. Lower the amount${TOP_UP}.`;
+    hint = <>You have {fmtUsdc(w.usdc, 2)} {UNIT_LABEL}. Lower the amount{TOP_UP}.{USDC_HELP}</>;
   } else if (!q || q.shares === 0n) reason = 'Amount too small';
 
   const shares = q ? toUsdc(q.shares) : 0;

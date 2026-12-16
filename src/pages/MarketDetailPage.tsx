@@ -10,6 +10,7 @@ import { RelTime } from '../components/RelTime';
 import { CurveChart, PriceChart } from '../components/charts';
 import { DeltaText, FundingProgress, OddsBar } from '../components/market';
 import { FundPanel, ResolutionPanel, TradePanel } from '../components/panels';
+import { MarketActivity } from '../components/MarketActivity';
 import { EmptyState, ErrorState, SampleMarketActions, SegmentedControl, Skeleton, StageBadge } from '../components/ui';
 import { BrandLogo, Icon } from '../components/Icon';
 import { Address } from '../components/Address';
@@ -17,7 +18,8 @@ import { PreviewClock } from '../components/PreviewClock';
 import { copyWithToast } from '../lib/clipboard';
 import { usePageMeta } from '../lib/pageMeta';
 import { getLedger, useLedgerVersion, wakeAt } from '../protocol/store';
-import { LEDGER_TOOLS } from '../config';
+import { LEDGER_TOOLS, ON_CHAIN, RESOLVER_COUNCIL_ADDRESS } from '../config';
+import { RESOLVER_COUNCIL } from '../protocol/ledger';
 import meta from '../meta.json';
 
 type Range = '24h' | '7d' | '30d';
@@ -320,6 +322,7 @@ export default function MarketDetailPage() {
         <div className="detail-body">
           <ChartCard m={m} />
           <StatGrid m={m} />
+          <MarketActivity key={m.id} m={m} />
           <CollateralCard m={m} />
           <Lifecycle m={m} />
           <section className="rules" aria-labelledby="rules-title">
@@ -335,7 +338,11 @@ export default function MarketDetailPage() {
                 <span className="rules-source-text">{m.resolutionSource}</span>
               )}
             </p>
-            <p className="rules-source">Resolver: <Address address={m.resolver} kind="Resolver address" /></p>
+            <p className="rules-source">
+              Resolver:{' '}
+              {m.resolver === (ON_CHAIN && !m.sample ? RESOLVER_COUNCIL_ADDRESS : RESOLVER_COUNCIL) ? 'Lantern resolver council ' : m.resolver === m.proposer ? 'the market’s proposer ' : ''}
+              <Address address={m.resolver} kind="Resolver address" /> · <Link to="/how-it-works#control">Who controls what</Link>
+            </p>
           </section>
           {/* Share links go through /m/<number>, which reads the market from the chain: on-chain markets only. */}
           {!m.sample && <ShareButtons m={m} />}

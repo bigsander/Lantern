@@ -138,7 +138,10 @@ export function MarketCard({ m, preview = false, featured = false }: { m: Market
           </>
         ) : (
           <>
-            <span>{fmtCompact(m.volume)} USDC traded</span>
+            {/* Until it settles, the vault's USDC is the market's liquidity: what backs every share and every trade. */}
+            <span title={m.stage === 'resolved' ? 'USDC traded' : 'USDC traded · USDC in the vault'}>
+              {fmtCompact(m.volume)} traded{m.stage !== 'resolved' && <> · {fmtCompact(m.collateral.vault)} in vault</>}
+            </span>
             <span><Icon as={Clock} /><span>{m.stage === 'trading' ? 'Closes' : 'Closed'} <RelTime iso={m.closesAt} /></span></span>
           </>
         )}

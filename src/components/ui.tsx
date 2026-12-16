@@ -153,7 +153,7 @@ export function SampleMarketActions({ m, children }: { m: { id: string; stage: S
 }
 
 export function WalletAction({ label, onClick, disabledReason, hint, busy = false, tone = 'primary' }: {
-  label: string; onClick: () => void; disabledReason?: string | null; hint?: string | null; busy?: boolean; tone?: 'primary' | 'yes' | 'no';
+  label: string; onClick: () => void; disabledReason?: string | null; hint?: ReactNode; busy?: boolean; tone?: 'primary' | 'yes' | 'no';
 }) {
   const w = useLanternWallet();
   const sample = useContext(SampleMarket);
@@ -210,7 +210,7 @@ export function WalletAction({ label, onClick, disabledReason, hint, busy = fals
               <a href={SOL_FAUCET_URL} target="_blank" rel="noopener noreferrer">{SOL_FAUCET_URL.replace('https://', '')}</a> (choose Devnet), then come back.
             </span>
           ) : (
-            <span>Network fees are paid in SOL, and this wallet has none. Add a little SOL to it (0.01 SOL covers many transactions), then come back.</span>
+            <span>Network fees are paid in SOL, and this wallet has none. Add a little SOL to it (0.01 SOL covers many transactions), then come back. <Link to="/how-it-works#get-started">How to get SOL</Link></span>
           )}
         </p>
       ) : !busy && disabledReason && hint && <p className="panel-hint panel-hint-warn" role="status">{hint}</p>}

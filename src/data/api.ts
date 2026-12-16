@@ -1,9 +1,9 @@
 import { CLUSTER_LABEL, DEPLOYMENT, DEPLOYMENT_READY, ON_CHAIN, RESOLVER_COUNCIL_ADDRESS } from '../config';
 import { currentDevStates } from '../lib/devState';
 import { ARBITRATOR, RESOLVER_COUNCIL, type Ledger, type MarketAcct } from '../protocol/ledger';
-import { fundingPrice, leaderboard, lpPositions, positions, priceHistory, toUsdc, traderCount, volumeSince, yesPrice } from '../protocol/indexer';
+import { fundedSince, fundingPrice, lpPositions, positions, priceHistory, toUsdc, traderCount, volumeSince, walletStats, yesPrice } from '../protocol/indexer';
 import { getLedger, ready, sampleLedger } from '../protocol/store';
-import type { Category, Collateral, LeaderRow, Market, Portfolio, ResolutionStep, Stage, Stats, VaultRow } from './types';
+import type { Category, Collateral, LeaderPeriod, LeaderRow, Market, Portfolio, ResolutionStep, Stage, Stats, VaultRow } from './types';
 
 /**
  * Data layer. Reads the ledger (a snapshot of the chain, or the preview ledger running the program's
@@ -101,6 +101,7 @@ export function toMarket(m: MarketAcct, l: Ledger = getLedger(), sample = false)
     history: graduated ? priceHistory(l.data.events, m, end) : [],
     volume: toUsdc(m.volume),
     volume24h: volumeSince(l.data.events, m.id, now - 86_400),
+    funded24h: fundedSince(l.data.events, m.id, now - 86_400),
     traders: traderCount(l.data.events, m.id),
     collateral,
     outcome: outcomeLabel(m.outcome),
@@ -124,7 +125,9 @@ const sameQuestion = (q: string) => q.trim().replace(/\s+/g, ' ').toLowerCase();
 /**
  * Sample market accounts to show next to the chain's (config: INCLUDE_SEED_MARKETS_ON_MAINNET), with
  * their ledger. A sample is left out when an on-chain market has its link (slug) or asks the same question,
- * so real markets always win and no two markets share a link.
+ * so real markets always win and no two markets share a link. The samples about Lantern itself (category
+ * Lantern: vault totals, backers, proposals) are never shown next to real markets: made-up figures about
+ * Lantern's own traction would read as real.
  */
 function sampleAccounts(): { l: Ledger; markets: MarketAcct[] } | null {
   const l = sampleLedger();
@@ -132,7 +135,7 @@ function sampleAccounts(): { l: Ledger; markets: MarketAcct[] } | null {
   const real = getLedger().data.markets;
   const slugs = new Set(real.map((m) => m.slug));
   const questions = new Set(real.map((m) => sameQuestion(m.question)));
-  return { l, markets: l.data.markets.filter((m) => !slugs.has(m.slug) && !questions.has(sameQuestion(m.question))) };
+  return { l, markets: l.data.markets.filter((m) => m.category !== 'Lantern' && !slugs.has(m.slug) && !questions.has(sameQuestion(m.question))) };
 }
 
 export type LeaderSort = 'volume' | 'pnl' | 'funded';
@@ -173,15 +176,28 @@ export const api = {
       };
     }),
 
-  /** Top 25 by one metric, among wallets that have it: traders for volume and P/L, backers for funded. */
-  getLeaderboard: (sort: LeaderSort) =>
-    simulate<LeaderRow[]>((empty) =>
-      empty ? [] : leaderboard(getLedger(), SYSTEM)
+  /**
+   * Every ranked wallet, best first, by one metric over a period (all time, 30 or 7 days): traders for
+   * volume and P/L, backers for funded. The page shows the top 25 and finds a wallet's own rank in the rest.
+   */
+  getLeaderboard: (sort: LeaderSort, period: LeaderPeriod = 'all') =>
+    simulate<LeaderRow[]>((empty) => {
+      if (empty) return [];
+      const l = getLedger();
+      const since = period === 'all' ? undefined : l.now() - (period === '7d' ? 7 : 30) * 86_400;
+      return walletStats(l.data.events, l.data.markets, { since, exclude: SYSTEM })
+        .map((s) => {
+          const total = s.realizedAllTime + s.unrealized;
+          return {
+            rank: 0, address: s.address, volume: s.volume, trades: s.trades, funded: s.funded,
+            pnl: period === 'all' ? total : s.realized, realized: s.realized, unrealized: s.unrealized,
+            roi: s.paid >= 1 ? total / s.paid : null, settled: s.settled, won: s.won,
+          };
+        })
         .filter((r) => (sort === 'funded' ? r.funded > 0.000_001 : r.trades > 0 || Math.abs(r.pnl) > 0.000_001))
         .sort((a, b) => b[sort] - a[sort])
-        .slice(0, 25)
-        .map((r, i) => ({ ...r, rank: i + 1 })),
-    ),
+        .map((r, i) => ({ ...r, rank: i + 1 }));
+    }),
 
   getPortfolio: (address: string) =>
     simulate<Portfolio>((empty) => {

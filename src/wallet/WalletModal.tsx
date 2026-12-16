@@ -1,6 +1,7 @@
 import { useWallet } from '@solana/wallet-adapter-react';
 import { WalletReadyState } from '@solana/wallet-adapter-base';
 import { AlertTriangle, Droplets, ExternalLink, FlaskConical, Info, LogOut, ShieldCheck } from 'lucide-react';
+import { Link } from 'react-router';
 import { Modal } from '../components/Modal';
 import { Address } from '../components/Address';
 import { BrandLogo, Icon } from '../components/Icon';
@@ -114,6 +115,11 @@ function ConnectView({ onClose }: { onClose: () => void }) {
       {IS_DEVNET && (
         <p className="modal-fineprint">
           <Icon as={Info} /> This is Solana Devnet with test USDC. Set your wallet to Devnet first. In Phantom: Settings → Developer Settings → Testnet Mode on → Solana Devnet.
+        </p>
+      )}
+      {ON_CHAIN && !IS_DEVNET && (
+        <p className="modal-fineprint">
+          <Icon as={Info} /> <span>New to Solana? <Link to="/how-it-works#get-started" onClick={onClose}>How to get a wallet, SOL and USDC</Link></span>
         </p>
       )}
       <p className="modal-fineprint">

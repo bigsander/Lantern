@@ -2,10 +2,13 @@ import { Link } from 'react-router';
 import { ArrowLeft } from 'lucide-react';
 import { PageIntro } from '../components/ui';
 import { ContractLine } from '../components/ContractLine';
+import { ControlRoles } from '../components/ControlRoles';
+import { Address } from '../components/Address';
 import { Icon } from '../components/Icon';
-import { CHALLENGE_BOND, FAUCET_USDC, IS_DEVNET, IS_MAINNET, LP_FEE_SHARE, MAX_FUNDING_TARGET, MIN_FUNDING_TARGET, PROPOSAL_BOND, SOL_FAUCET_URL, TRADE_FEE, USDC_LABEL } from '../config';
+import { CHALLENGE_BOND, FAUCET_USDC, IS_DEVNET, IS_MAINNET, LP_FEE_SHARE, MAX_FUNDING_TARGET, MIN_FUNDING_TARGET, PROPOSAL_BOND, SOL_FAUCET_URL, TRADE_FEE, USDC_LABEL, USDC_MINT } from '../config';
 import { fmtPct, fmtUsdc } from '../lib/format';
 import { usePageMeta } from '../lib/pageMeta';
+import { PRIVACY, TERMS, type LegalDoc } from '../content/legal';
 
 export function HowItWorksPage() {
   usePageMeta('/how-it-works');
@@ -49,6 +52,24 @@ export function HowItWorksPage() {
           Winning shares redeem for 1 USDC each; on Invalid, every share redeems for 0.5. What remains in the vault, including fees and any forfeited bonds, belongs
           to its backers in proportion to their shares. A successful challenger gets the bond back.
         </p>
+        {!IS_DEVNET && (
+          <>
+            <h2 id="get-started">Getting started</h2>
+            <p>You can browse every market without a wallet. To trade, back a vault or propose a market:</p>
+            <ol>
+              <li>
+                Install a Solana wallet: Phantom, Solflare or Backpack. On a phone, open Lantern inside the wallet app’s own browser; Connect wallet offers
+                a link that does it.
+              </li>
+              <li>Add a little SOL for network fees. 0.01 SOL covers many transactions.</li>
+              <li>
+                Add USDC on Solana: buy it on an exchange that lets you withdraw to the Solana network and send it to your wallet’s address, or swap SOL for
+                USDC with your wallet’s built-in swap. Check that it’s the real USDC, whose mint address is <Address address={USDC_MINT} kind="USDC mint address" />.
+              </li>
+              <li>Press Connect wallet, pick a market, and check the details your wallet shows before you sign.</li>
+            </ol>
+          </>
+        )}
         {IS_DEVNET && (
           <>
             <h2 id="devnet">Try the devnet beta</h2>
@@ -77,6 +98,12 @@ export function HowItWorksPage() {
           same address before you sign. No instruction in the program lets anyone, including the team, withdraw a vault’s funds.
         </p>
         <ContractLine />
+        <h2 id="control">Who controls what</h2>
+        <p>
+          Markets run on the program, but a few wallets still hold powers over it. Here is each one, what it can and can’t do, and the wallet that holds it
+          today.
+        </p>
+        <ControlRoles />
         <h2>Risks</h2>
         <p>
           Traders can lose what they put in. Vault backers can lose too: if traders are right more often than the fees cover, the vault pays out more than it takes in.
@@ -88,6 +115,33 @@ export function HowItWorksPage() {
             : ' This is a preview build: nothing is sent on-chain.'}
         </p>
         <p><Link to="/markets" className="btn btn-primary">Browse markets</Link></p>
+      </article>
+    </div>
+  );
+}
+
+/** /terms and /privacy: the text in src/content/legal.ts, or the not-found page while it's empty. */
+export function TermsPage() {
+  return TERMS ? <LegalPage doc={TERMS} /> : <NotFoundPage />;
+}
+
+export function PrivacyPage() {
+  return PRIVACY ? <LegalPage doc={PRIVACY} /> : <NotFoundPage />;
+}
+
+function LegalPage({ doc }: { doc: LegalDoc }) {
+  usePageMeta({ title: `${doc.title} · Lantern`, description: doc.intro ?? doc.title });
+  return (
+    <div className="container page narrow">
+      <PageIntro title={doc.title} lede={`Last updated ${doc.updated}`} />
+      <article className="prose">
+        {doc.intro && <p>{doc.intro}</p>}
+        {doc.sections.map((s) => (
+          <section key={s.heading}>
+            <h2>{s.heading}</h2>
+            {s.paragraphs.map((t, i) => <p key={i}>{t}</p>)}
+          </section>
+        ))}
       </article>
     </div>
   );
