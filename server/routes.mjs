@@ -11,8 +11,12 @@ import { renderCard } from './card.mjs';
 import { getMarketView, listMarkets, parseMarketId } from './market.mjs';
 import { crawlerPage, sharePage } from './share.mjs';
 
-/** Search engines (vercel.json sends them here for /markets/<slug>): they get a page to index, not a redirect. */
-export const SEARCH_CRAWLERS = /Googlebot|Google-InspectionTool|bingbot|DuckDuckBot|Applebot|YandexBot|Baiduspider|Slurp|PetalBot|SeznamBot|Qwantify/i;
+/**
+ * Search engines get a page to index instead of the share page's redirect. vercel.json (and the Vite
+ * plugin in dev) send them to ?view=crawler: the page depends on the URL, never on the user agent,
+ * because the CDN caches by URL and would otherwise hand one bot's page to the other.
+ */
+export const SEARCH_CRAWLERS = /Googlebot|Google-InspectionTool|bingbot|DuckDuckBot|Applebot|YandexBot|Baiduspider|Slurp|PetalBot|SeznamBot|Qwantify/;
 
 const text = (status, body) => new Response(body, { status, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
 /** Error text for a response: RPC keys masked, since messages can quote the URL. The full error goes to the logs. */
@@ -53,7 +57,7 @@ export async function handleCard(request) {
 export async function handleShare(request, idOrSlug) {
   const origin = originOf(request);
   try {
-    const search = SEARCH_CRAWLERS.test(request.headers.get('user-agent') ?? '');
+    const search = new URL(request.url).searchParams.get('view') === 'crawler';
     const { status, html } = await (search ? crawlerPage : sharePage)(idOrSlug, origin);
     return new Response(html, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=60, s-maxage=60' } });
   } catch (e) {

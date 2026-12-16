@@ -56,7 +56,9 @@ function resolveNetwork(env: Record<string, string>, command: 'build' | 'serve')
 }
 
 /** Link-preview crawlers that get the share page for /markets/<slug> (same list as the rewrite in vercel.json). */
-const PREVIEW_CRAWLERS = /Twitterbot|facebookexternalhit|Discordbot|Slackbot|LinkedInBot|TelegramBot|WhatsApp|Googlebot|Google-InspectionTool|bingbot|DuckDuckBot|Applebot|YandexBot|Baiduspider|Slurp|PetalBot|SeznamBot|Qwantify/i;
+const PREVIEW_CRAWLERS = /Twitterbot|facebookexternalhit|Discordbot|Slackbot|LinkedInBot|TelegramBot|WhatsApp/;
+/** Same list as server/routes.mjs SEARCH_CRAWLERS: these get ?view=crawler, as vercel.json does. */
+const SEARCH_CRAWLERS = /Googlebot|Google-InspectionTool|bingbot|DuckDuckBot|Applebot|YandexBot|Baiduspider|Slurp|PetalBot|SeznamBot|Qwantify/;
 
 /**
  * Serves the share routes from server/routes.mjs in `vite` and `vite preview`, the same handlers the
@@ -67,7 +69,9 @@ function sharePages(): Plugin {
   const routes = () => import(pathToFileURL(fileURLToPath(new URL('./server/routes.mjs', import.meta.url))).href);
   const middleware: Connect.NextHandleFunction = (req, res, next) => {
     const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
-    const crawler = PREVIEW_CRAWLERS.test(req.headers['user-agent'] ?? '');
+    const search = SEARCH_CRAWLERS.test(req.headers['user-agent'] ?? '');
+    const crawler = search || PREVIEW_CRAWLERS.test(req.headers['user-agent'] ?? '');
+    if (search) url.searchParams.set('view', 'crawler');
     const share = /^\/(?:api\/)?m\/([^/]+)\/?$/.exec(url.pathname) ?? (crawler ? /^\/markets\/([^/]+)$/.exec(url.pathname) : null);
     const sitemap = url.pathname === '/sitemap.xml';
     if (url.pathname !== '/api/card' && !share && !sitemap) {
