@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { ArrowRight, ChevronLeft, Copy, ExternalLink, FileQuestion } from 'lucide-react';
+import { ArrowRight, ChevronLeft, Copy, ExternalLink, FileQuestion, Star } from 'lucide-react';
 import { api } from '../data/api';
 import type { Market } from '../data/types';
 import { useAsync } from '../lib/useAsync';
@@ -19,6 +19,8 @@ import { copyWithToast } from '../lib/clipboard';
 import { usePageMeta } from '../lib/pageMeta';
 import { getLedger, useLedgerVersion, wakeAt } from '../protocol/store';
 import { LEDGER_TOOLS, ON_CHAIN, RESOLVER_COUNCIL_ADDRESS } from '../config';
+import { track } from '../lib/analytics';
+import { useWatchlist } from '../lib/watchlist';
 import { RESOLVER_COUNCIL } from '../protocol/ledger';
 import meta from '../meta.json';
 
@@ -46,13 +48,25 @@ function ShareButtons({ m }: { m: Market }) {
     : `${m.question}\n\nOn Lantern`;
   return (
     <div className="share-row">
-      <a className="btn btn-secondary" href={`https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`} target="_blank" rel="noopener noreferrer">
+      <a className="btn btn-secondary" href={`https://x.com/intent/post?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`} target="_blank" rel="noopener noreferrer"
+        onClick={() => track('Market shared', { market: m.id, via: 'x' })}>
         <BrandLogo brand="x" size="md" /> Post to X
       </a>
-      <button type="button" className="btn btn-secondary" onClick={() => copyWithToast(url, 'Market link')}>
+      <button type="button" className="btn btn-secondary" onClick={() => { copyWithToast(url, 'Market link'); track('Market shared', { market: m.id, via: 'copy' }); }}>
         <Icon as={Copy} size="md" /> Copy market link
       </button>
     </div>
+  );
+}
+
+/** Follow a market: kept in this browser; /markets can filter to it, and the home page says what changed. */
+function WatchButton({ id }: { id: string }) {
+  const { has, toggle } = useWatchlist();
+  const on = has(id);
+  return (
+    <button type="button" className="btn btn-ghost btn-sm watch-btn" aria-pressed={on} onClick={() => toggle(id)}>
+      <Icon as={Star} /> {on ? 'Watching' : 'Watch'}
+    </button>
   );
 }
 
@@ -247,6 +261,12 @@ export default function MarketDetailPage() {
       .sort((a, b) => a - b)[0];
     return next != null && next - now < 3_600 ? wakeAt(next) : undefined;
   }, [acct]);
+  // One "Market viewed" per market page opened (not on every refresh of its data).
+  const viewed = loaded?.id;
+  useEffect(() => {
+    if (!viewed || !loaded) return;
+    track('Market viewed', { market: viewed, stage: loaded.stage, sample: loaded.sample ? 'yes' : 'no' });
+  }, [viewed]);
   usePageMeta(
     loaded
       ? { title: `${loaded.question} · Lantern`, description: describeMarket(loaded) }
@@ -287,7 +307,7 @@ export default function MarketDetailPage() {
       <div className="detail-layout">
         <div className="detail-head">
           <Breadcrumb current={m.category} />
-          <div className="detail-badges"><StageBadge stage={m.stage} /><span className="card-cat">{m.category}</span>{m.sample && <span className="test-chip" title="Shown to illustrate how Lantern works: not on-chain">Sample</span>}</div>
+          <div className="detail-badges"><StageBadge stage={m.stage} /><span className="card-cat">{m.category}</span>{m.sample && <span className="test-chip" title="Shown to illustrate how Lantern works: not on-chain">Sample</span>}<WatchButton id={m.id} /></div>
           <h1 className="detail-title">{noWidow(m.question)}</h1>
           <p className="detail-meta">
             Proposed by <Address address={m.proposer} kind="Proposer address" /> · {m.stage === 'trading' ? <>Closes <RelTime iso={m.closesAt} /></> : m.stage === 'funding' ? <>Funding ends <RelTime iso={m.fundingEndsAt} /></> : m.stage === 'cancelled' ? <>Funding ended <RelTime iso={m.fundingEndsAt} /></> : <>Closed <RelTime iso={m.closesAt} /></>}

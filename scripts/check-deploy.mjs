@@ -20,6 +20,7 @@ const market = Number(process.argv[3] ?? 0);
 
 const BROWSER = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
 const CRAWLER = 'Twitterbot/1.0';
+const SEARCH = 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)';
 
 let failed = 0;
 let warned = 0;
@@ -81,12 +82,29 @@ if (!noMarket) {
   if (crawler.status === 200 && crawler.body.includes(`/api/card?id=${market}`)) ok(`${slugPath} as Twitterbot → share page`);
   else bad(`${slugPath} as Twitterbot → ${crawler.status}, no share tags (the crawler rewrite in vercel.json)`);
 }
+if (!noMarket) {
+  // Search engines get the market as a page to index: content, canonical, no redirect.
+  const g = await get(slugPath, SEARCH);
+  const indexable = g.status === 200 && /<h1>/.test(g.body) && !/http-equiv="refresh"/.test(g.body) && tag(g.body, /<link rel="canonical" href="([^"]+)"/).endsWith(slugPath);
+  if (indexable) ok(`${slugPath} as Googlebot → indexable market page`);
+  else bad(`${slugPath} as Googlebot → ${g.status}, expected the crawler page (server/share.mjs crawlerPage, the crawler rewrite in vercel.json)`);
+}
 const person = await get(slugPath);
 if (isApp(person)) ok(`${slugPath} in a browser → app`);
 else bad(`${slugPath} in a browser → ${person.status} ${person.type}, expected the app`);
 const unknown = await get('/m/99999999');
 if (unknown.status === 404 && unknown.type.includes('text/html')) ok('/m/99999999 → 404 share page');
 else bad(`/m/99999999 → ${unknown.status} ${unknown.type}, expected 404`);
+
+console.log('\nSitemap');
+const sitemap = await get('/sitemap.xml');
+const locs = [...String(sitemap.body).matchAll(/<loc>([^<]+)<\/loc>/g)].map((x) => x[1]);
+if (sitemap.status === 200 && sitemap.type.includes('xml') && locs.length >= 5) ok(`/sitemap.xml → ${locs.length} URLs, ${locs.filter((u) => u.includes('/markets/')).length} of them markets`);
+else bad(`/sitemap.xml → ${sitemap.status} ${sitemap.type}, ${locs.length} URLs (server/routes.mjs handleSitemap)`);
+if (!noMarket && sitemap.status === 200) {
+  if (locs.some((u) => u.endsWith(slugPath))) ok(`/sitemap.xml lists ${slugPath}`);
+  else bad(`/sitemap.xml doesn't list ${slugPath}`);
+}
 
 console.log('\nShare card');
 if (!noMarket) {

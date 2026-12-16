@@ -107,6 +107,12 @@ test('walletStats: realized + unrealized equals the leaderboard P/L for every wa
     close(s.funded, o.funded, `${s.address} funded`);
   }
   for (const o of old.values()) assert.ok(stats.some((s) => s.address === o.address), `${o.address} missing`);
+  // The per-market results add up to each wallet's totals.
+  for (const s of stats) {
+    close(s.markets.reduce((a, m) => a + m.realized, 0), s.realizedAllTime, `${s.address} realized by market`);
+    close(s.markets.reduce((a, m) => a + m.unrealized, 0), s.unrealized, `${s.address} unrealized by market`);
+    close(s.markets.reduce((a, m) => a + m.paid, 0), s.paid, `${s.address} paid by market`);
+  }
   // The world has every case: realized and open P/L, settled markets won and lost.
   assert.ok(stats.some((s) => Math.abs(s.realized) > 1), 'some realized P/L');
   assert.ok(stats.some((s) => Math.abs(s.unrealized) > 1), 'some unrealized P/L');

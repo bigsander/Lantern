@@ -10,6 +10,7 @@ import { ErrorState } from '../components/ui';
 import { IS_DEVNET, PROPOSAL_BOND } from '../config';
 import { Icon } from '../components/Icon';
 import { ContractLine } from '../components/ContractLine';
+import { SinceLastVisit } from '../components/SinceLastVisit';
 import { usePageMeta } from '../lib/pageMeta';
 import meta from '../meta.json';
 import { noWidow } from '../lib/format';
@@ -101,6 +102,9 @@ export default function LandingPage() {
           <ContractLine />
         </div>
       </section>
+
+      {/* Returning visitors: what changed for the markets they follow (nothing shown otherwise). */}
+      <div className="container since-wrap"><SinceLastVisit /></div>
 
       {/* The one light band on the site: three chapters on paper. */}
       <section className="chapters" aria-labelledby="steps-title">

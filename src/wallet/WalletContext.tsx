@@ -9,6 +9,7 @@ import { setSigner } from './signer';
 import { useDevStates } from '../lib/devState';
 import { shortAddress } from '../lib/format';
 import { Modal } from '../components/Modal';
+import { track } from '../lib/analytics';
 
 export type WalletStatus = 'disconnected' | 'connecting' | 'connected' | 'wrong-network';
 export type ModalView = 'connect' | 'account';
@@ -173,7 +174,9 @@ export function LanternWalletProvider({ children }: { children: ReactNode }) {
       status, address, usdc, sol, balanceError, walletName, isDemo,
       openModal: (view) => {
         prefetch();
-        setModal(view ?? (status === 'disconnected' ? 'connect' : 'account'));
+        const next = view ?? (status === 'disconnected' ? 'connect' : 'account');
+        if (next === 'connect') track('Wallet connect opened');
+        setModal(next);
       },
       closeModal: () => setModal(null),
       connect: (name) => {

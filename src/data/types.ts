@@ -1,4 +1,4 @@
-import type { MarketAcct } from '../protocol/ledger';
+import type { LedgerEvent, MarketAcct } from '../protocol/ledger';
 
 /**
  * What the UI shows for a market. `funding` and `trading` match program states; `resolving`
@@ -151,10 +151,34 @@ export interface Proposal {
   bondStatus: 'held' | 'claimable' | 'forfeited' | 'returned';
 }
 
+/** One market a wallet traded in: what it paid and got back, and its P/L there (see LeaderRow). */
+export interface MarketResult {
+  marketId: string;
+  question: string;
+  stage: Stage;
+  outcome?: OutcomeLabel;
+  paid: number;
+  received: number;
+  realized: number;
+  unrealized: number;
+}
+
+export interface HistoryItem {
+  marketId: string;
+  question: string;
+  event: LedgerEvent;
+}
+
 export interface Portfolio {
   positions: Position[];
   stakes: VaultStake[];
   proposals: Proposal[];
+  /** All-time trading P/L: realized (sold, merged, redeemed or settled) and unrealized (open markets, today's price). */
+  realized: number;
+  unrealized: number;
+  results: MarketResult[];
+  /** This wallet's own events, newest first. */
+  history: HistoryItem[];
 }
 
 export interface VaultRow {

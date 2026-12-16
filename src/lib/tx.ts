@@ -7,6 +7,7 @@ import { commit } from '../protocol/store';
 import { currentDevStates } from './devState';
 import { describeProgramError } from './programErrors';
 import { describeWalletError } from './walletErrors';
+import { track } from './analytics';
 
 /**
  * Preview ledger: stand-in for the wallet's approval step.
@@ -26,6 +27,9 @@ function walletApproval(): Promise<void> {
 interface TxOptions {
   /** What the user is doing, e.g. "Buy 25 USDC of Yes". */
   label: string;
+  /** For analytics only: the kind of transaction (buy, fund, propose…) and the market's link, if any. */
+  action?: string;
+  market?: string;
   /**
    * Runs the instruction and returns what to tell the user, e.g. "Bought 58.9 Yes shares".
    * Preview ledger: executes in the browser with the program's rules; a failed check throws and
@@ -48,10 +52,12 @@ export function useTx() {
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
 
-  const run = useCallback(async ({ label, exec }: TxOptions): Promise<string | null> => {
+  const run = useCallback(async ({ label, exec, action = 'other', market }: TxOptions): Promise<string | null> => {
     if (lock.current) return null;
     lock.current = true;
     setBusy(true);
+    const props: Record<string, string> = market ? { action, market } : { action };
+    track('Transaction started', props);
     const id = toast.loading('Confirm in your wallet', { description: label });
     try {
       await walletApproval();
@@ -64,11 +70,13 @@ export function useTx() {
         description: SIMULATED_TX ? `${text}. Preview only: nothing was sent on-chain.` : text,
         action: sig ? { label: `View on ${EXPLORER_NAME}`, onClick: () => window.open(EXPLORER_TX_URL(sig), '_blank', 'noopener,noreferrer') } : undefined,
       });
+      track('Transaction confirmed', props);
       return text;
     } catch (e) {
       const code = e instanceof LedgerError ? e.code : chainCode(e);
       const f = code ? describeProgramError(code) : describeWalletError(e, 'transaction');
       toast.error(f.title, { id, description: f.description });
+      track('Transaction failed', { ...props, reason: f.title });
       return null;
     } finally {
       lock.current = false;

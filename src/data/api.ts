@@ -3,7 +3,7 @@ import { currentDevStates } from '../lib/devState';
 import { ARBITRATOR, RESOLVER_COUNCIL, type Ledger, type MarketAcct } from '../protocol/ledger';
 import { fundedSince, fundingPrice, lpPositions, positions, priceHistory, toUsdc, traderCount, volumeSince, walletStats, yesPrice } from '../protocol/indexer';
 import { getLedger, ready, sampleLedger } from '../protocol/store';
-import type { Category, Collateral, LeaderPeriod, LeaderRow, Market, Portfolio, ResolutionStep, Stage, Stats, VaultRow } from './types';
+import type { Category, Collateral, LeaderPeriod, LeaderRow, Market, MarketResult, OutcomeLabel, Portfolio, ResolutionStep, Stage, Stats, VaultRow } from './types';
 
 /**
  * Data layer. Reads the ledger (a snapshot of the chain, or the preview ledger running the program's
@@ -29,7 +29,7 @@ async function simulate<T>(value: (empty: boolean) => T, ms = 300): Promise<T> {
 }
 
 const iso = (ts: number) => new Date(ts * 1000).toISOString();
-const outcomeLabel = (o: string) => (o === 'yes' || o === 'no' || o === 'invalid' ? o : undefined);
+const outcomeLabel = (o: string): OutcomeLabel | undefined => (o === 'yes' || o === 'no' || o === 'invalid' ? o : undefined);
 
 export function stageOf(m: MarketAcct, now: number): Stage {
   switch (m.state) {
@@ -201,10 +201,20 @@ export const api = {
 
   getPortfolio: (address: string) =>
     simulate<Portfolio>((empty) => {
-      if (empty || !address) return { positions: [], stakes: [], proposals: [] };
+      if (empty || !address) return { positions: [], stakes: [], proposals: [], realized: 0, unrealized: 0, results: [], history: [] };
       const l = getLedger();
       const now = l.now();
+      const byId = new Map(l.data.markets.map((m) => [m.id, m]));
+      const mine = walletStats(l.data.events, l.data.markets, { only: address })[0];
       return {
+        realized: mine?.realizedAllTime ?? 0,
+        unrealized: mine?.unrealized ?? 0,
+        results: (mine?.markets ?? []).flatMap((r): MarketResult[] => {
+          const m = byId.get(r.id);
+          return m ? [{ marketId: m.slug, question: m.question, stage: stageOf(m, now), outcome: outcomeLabel(m.outcome), paid: r.paid, received: r.received, realized: r.realized, unrealized: r.unrealized }] : [];
+        }).sort((a, b) => Math.abs(b.realized + b.unrealized) - Math.abs(a.realized + a.unrealized)),
+        history: l.data.events.filter((e) => e.who === address && byId.has(e.market)).slice(-200).reverse()
+          .map((e) => ({ marketId: byId.get(e.market)!.slug, question: byId.get(e.market)!.question, event: e })),
         positions: positions(l, address).map((p) => ({
           marketId: p.market.slug, question: p.market.question, side: p.side, shares: p.shares, avgPrice: p.avgPrice,
           price: p.price, value: p.value, pnl: p.pnl, stage: stageOf(p.market, now), outcome: outcomeLabel(p.market.outcome),

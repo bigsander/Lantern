@@ -10,6 +10,7 @@ import { shortAddress } from '../lib/format';
 import { describeWalletError } from '../lib/walletErrors';
 import { WalletModal } from './WalletModal';
 import type { RuntimeInfo, RuntimeProps } from './WalletContext';
+import { track } from '../lib/analytics';
 
 /** The wallet adapter's own connection goes through the same rate-limit-aware fetch as the app's. */
 const CONNECTION_CONFIG: ConnectionConfig = { commitment: 'confirmed', fetch: rpcFetch(4), disableRetryOnRateLimit: true };
@@ -60,6 +61,8 @@ function Bridge({ onInfo }: { onInfo: (i: RuntimeInfo) => void }) {
   useEffect(() => {
     if (prev.current !== 'connected' && status === 'connected' && connectIntent) {
       toast.success('Wallet connected', { description: `${walletName ?? 'Wallet'} · ${shortAddress(address ?? '')}` });
+      // The wallet app's name only, never the address.
+      track('Wallet connected', { wallet: walletName ?? 'unknown' });
       connectIntent = false;
     }
     prev.current = status;

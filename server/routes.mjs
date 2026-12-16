@@ -1,12 +1,18 @@
 /**
- * The two dynamic routes, as Web-standard Request → Response handlers so any host can mount them:
+ * The dynamic routes, as Web-standard Request → Response handlers so any host can mount them:
  *   GET /api/card?id=12   PNG share card (server/card.mjs)
- *   GET /m/12             share page with the market's link-preview tags (server/share.mjs)
+ *   GET /m/12             share page with the market's link-preview tags (server/share.mjs); search
+ *                         engines get the market as an indexable page instead (crawlerPage)
+ *   GET /sitemap.xml      the site's pages and every on-chain market
  * Mounted by api/ (Vercel Functions) and by the Vite dev/preview server (vite.config.ts).
  */
+import fs from 'node:fs';
 import { renderCard } from './card.mjs';
-import { getMarketView, parseMarketId } from './market.mjs';
-import { sharePage } from './share.mjs';
+import { getMarketView, listMarkets, parseMarketId } from './market.mjs';
+import { crawlerPage, sharePage } from './share.mjs';
+
+/** Search engines (vercel.json sends them here for /markets/<slug>): they get a page to index, not a redirect. */
+export const SEARCH_CRAWLERS = /Googlebot|Google-InspectionTool|bingbot|DuckDuckBot|Applebot|YandexBot|Baiduspider|Slurp|PetalBot|SeznamBot|Qwantify/i;
 
 const text = (status, body) => new Response(body, { status, headers: { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' } });
 /** Error text for a response: RPC keys masked, since messages can quote the URL. The full error goes to the logs. */
@@ -47,7 +53,8 @@ export async function handleCard(request) {
 export async function handleShare(request, idOrSlug) {
   const origin = originOf(request);
   try {
-    const { status, html } = await sharePage(idOrSlug, origin);
+    const search = SEARCH_CRAWLERS.test(request.headers.get('user-agent') ?? '');
+    const { status, html } = await (search ? crawlerPage : sharePage)(idOrSlug, origin);
     return new Response(html, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=60, s-maxage=60' } });
   } catch (e) {
     console.error(`[lantern] share page for ${idOrSlug} failed:`, e);
@@ -56,4 +63,23 @@ export async function handleShare(request, idOrSlug) {
     const location = id == null || /^\d+$/.test(idOrSlug) ? '/markets' : `/markets/${encodeURIComponent(idOrSlug)}`;
     return new Response(null, { status: 302, headers: { location, 'cache-control': 'no-store' } });
   }
+}
+
+/** Static pages from src/meta.json (the ones worth indexing), plus every market that wasn't cancelled. */
+export async function handleSitemap(request) {
+  const origin = originOf(request);
+  const meta = JSON.parse(fs.readFileSync(new URL('../src/meta.json', import.meta.url), 'utf8'));
+  const urls = Object.keys(meta.routes).filter((r) => r !== '404' && r !== '/portfolio').map((r) => `${origin}${r}`);
+  let complete = true;
+  try {
+    for (const m of await listMarkets()) if (m.stage !== 'cancelled') urls.push(`${origin}/markets/${encodeURIComponent(m.slug)}`);
+  } catch (e) {
+    // Solana didn't answer: the static pages still make a valid sitemap; try again sooner.
+    console.error('[lantern] listing markets for the sitemap failed:', e);
+    complete = false;
+  }
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${u.replace(/&/g, '&amp;')}</loc></url>`).join('\n')}\n</urlset>\n`;
+  return new Response(xml, {
+    headers: { 'content-type': 'application/xml; charset=utf-8', 'cache-control': complete ? 'public, max-age=3600, s-maxage=3600' : 'public, max-age=300, s-maxage=300' },
+  });
 }

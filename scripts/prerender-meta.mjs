@@ -58,10 +58,9 @@ for (const [route, m] of Object.entries(meta.routes)) {
 // app renders its own 404 with noindex.
 
 if (site) {
-  const urls = Object.keys(meta.routes).filter((r) => r !== '404' && r !== '/portfolio');
-  fs.writeFileSync(path.join(dist, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${site}${u}</loc></url>`).join('\n')}\n</urlset>\n`);
+  // The sitemap itself is dynamic (server/routes.mjs handleSitemap, /sitemap.xml): it lists every
+  // on-chain market as well as these pages. A static file here would be served instead of it.
   fs.appendFileSync(path.join(dist, 'robots.txt'), `Sitemap: ${site}/sitemap.xml\n`);
-  written.push('sitemap.xml');
 } else {
   console.warn('\n[prerender-meta] SITE_URL is not set (fine for local builds; Vercel builds use the production domain): share images use a relative URL, which X and Discord ignore.\n');
 }

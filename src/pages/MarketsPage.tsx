@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { PlusCircle, SearchX, Sprout, X } from 'lucide-react';
+import { PlusCircle, SearchX, Sprout, Star, X } from 'lucide-react';
 import { api } from '../data/api';
 import { CATEGORIES, STAGES, STAGE_LABEL, type Category, type Market, type Stage } from '../data/types';
 import { useAsync } from '../lib/useAsync';
@@ -13,6 +13,8 @@ import { Icon } from '../components/Icon';
 import { usePageMeta } from '../lib/pageMeta';
 import { MarketCard, MarketCardSkeleton, isDevnetFixture } from '../components/market';
 import { LanternMilestones } from '../components/LanternMilestones';
+import { SinceLastVisit } from '../components/SinceLastVisit';
+import { useWatchlist } from '../lib/watchlist';
 
 type SortKey = 'trending' | 'closing' | 'newest' | 'funded' | 'volume';
 const SORTS: { value: SortKey; label: string }[] = [
@@ -87,6 +89,8 @@ export default function MarketsPage() {
   const [category, setCategory] = useState<Category | 'all'>('all');
   const [sort, setSort] = useState<SortKey>('trending');
   const [stage, setStage] = useState<Stage | 'all'>('all');
+  const watch = useWatchlist();
+  const [watchOnly, setWatchOnly] = useState(false);
 
   const all = markets.data ?? [];
   // Only categories that have markets, with how many; the one picked stays listed even if it empties.
@@ -95,15 +99,17 @@ export default function MarketsPage() {
   }));
   const filteredNoStage = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return all.filter((m) => (category === 'all' || m.category === category) && (!q || m.question.toLowerCase().includes(q) || m.category.toLowerCase() === q));
-  }, [all, query, category]);
+    return all.filter((m) => (category === 'all' || m.category === category) && (!q || m.question.toLowerCase().includes(q) || m.category.toLowerCase() === q)
+      && (!watchOnly || watch.list.includes(m.id)));
+  }, [all, query, category, watchOnly, watch.list]);
   const visible = useMemo(() => sortMarkets(filteredNoStage.filter((m) => stage === 'all' || m.stage === stage), sort), [filteredNoStage, stage, sort]);
 
   const stageOptions = [
     { value: 'all' as const, label: 'All', count: markets.status === 'success' ? filteredNoStage.length : undefined },
     ...STAGES.map((s) => ({ value: s, label: STAGE_LABEL[s], count: markets.status === 'success' ? filteredNoStage.filter((m) => m.stage === s).length : undefined })),
   ];
-  const filtersActive = query !== '' || category !== 'all' || stage !== 'all';
+  const filtersActive = query !== '' || category !== 'all' || stage !== 'all' || watchOnly;
+  const watchedCount = all.filter((m) => watch.list.includes(m.id)).length;
   // One featured card above the grid, only on the unfiltered list; it isn't repeated in the grid.
   const featured = !filtersActive && visible.length > 0 ? pickFeatured(visible) : undefined;
   const gridMarkets = featured ? visible.filter((m) => m.id !== featured.id) : visible;
@@ -115,6 +121,7 @@ export default function MarketsPage() {
       <PageIntro title="Markets" lede="Back a question you care about, or trade the ones already funded. Every price is in USDC." />
       {fixtureCount > 0 && fixtureCount < all.length && <p className="page-note mono">Devnet test markets are dimmed.</p>}
       {sampleCount > 0 && <p className="page-note mono">Markets marked Sample show how Lantern works. They aren’t on-chain and aren’t counted in the totals.</p>}
+      <SinceLastVisit />
       <LanternMilestones markets={all} loading={markets.status === 'loading'} />
       <HowItWorksStrip />
 
@@ -138,6 +145,13 @@ export default function MarketsPage() {
       </div>
 
       <FilterTabs label="Market stage" options={stageOptions} value={stage} onChange={setStage} />
+      {(watchedCount > 0 || watchOnly) && (
+        <div className="filter-tabs watch-filter">
+          <button type="button" className="filter-tab" aria-pressed={watchOnly} onClick={() => setWatchOnly((v) => !v)}>
+            <Icon as={Star} /> Watching <span className="filter-count">{watchedCount}</span>
+          </button>
+        </div>
+      )}
 
       <h2 className="sr-only">Market list</h2>
       {markets.status === 'loading' && (
@@ -164,7 +178,7 @@ export default function MarketsPage() {
           title="Nothing matches"
           action={
             <>
-              {filtersActive && <button type="button" className="btn btn-secondary" onClick={() => { setQuery(''); setCategory('all'); setStage('all'); }}>Clear filters</button>}
+              {filtersActive && <button type="button" className="btn btn-secondary" onClick={() => { setQuery(''); setCategory('all'); setStage('all'); setWatchOnly(false); }}>Clear filters</button>}
               <Link to="/propose" className="btn btn-ghost">Propose this market</Link>
             </>
           }

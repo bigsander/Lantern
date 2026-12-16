@@ -228,6 +228,16 @@ export interface WalletStats {
   /** All time: settled markets the wallet bought into, and those where it got back more than it paid. */
   settled: number;
   won: number;
+  /** All time, per market traded: USDC paid and received, P/L realized and still unrealized. */
+  markets: MarketResult[];
+}
+
+export interface MarketResult {
+  id: number;
+  paid: number;
+  received: number;
+  realized: number;
+  unrealized: number;
 }
 
 interface Holding {
@@ -247,11 +257,11 @@ interface Holding {
  *
  * `since` limits volume, trades, funded and `realized` to events from then on; everything else is all-time.
  */
-export function walletStats(events: LedgerEvent[], markets: MarketAcct[], opts: { since?: number; exclude?: string[] } = {}): WalletStats[] {
+export function walletStats(events: LedgerEvent[], markets: MarketAcct[], opts: { since?: number; exclude?: string[]; only?: string } = {}): WalletStats[] {
   const since = opts.since ?? -Infinity;
   const exclude = new Set(opts.exclude ?? []);
   const byId = new Map(markets.map((m) => [m.id, m]));
-  const wallets = new Map<string, { s: WalletStats; pos: Map<string, Holding>; perMarket: Map<number, { paid: number; received: number }> }>();
+  const wallets = new Map<string, { s: WalletStats; pos: Map<string, Holding>; perMarket: Map<number, MarketResult> }>();
   /** market id → wallets that ever held shares in it (to settle them). */
   const holders = new Map<number, Set<string>>();
   const settledSeen = new Set<number>();
@@ -260,7 +270,7 @@ export function walletStats(events: LedgerEvent[], markets: MarketAcct[], opts: 
     let w = wallets.get(a);
     if (!w) {
       w = {
-        s: { address: a, volume: 0, trades: 0, funded: 0, realized: 0, realizedAllTime: 0, unrealized: 0, paid: 0, settled: 0, won: 0 },
+        s: { address: a, volume: 0, trades: 0, funded: 0, realized: 0, realizedAllTime: 0, unrealized: 0, paid: 0, settled: 0, won: 0, markets: [] },
         pos: new Map(),
         perMarket: new Map(),
       };
@@ -281,7 +291,7 @@ export function walletStats(events: LedgerEvent[], markets: MarketAcct[], opts: 
   };
   const flows = (w: ReturnType<typeof walletOf>, id: number) => {
     let f = w.perMarket.get(id);
-    if (!f) w.perMarket.set(id, (f = { paid: 0, received: 0 }));
+    if (!f) w.perMarket.set(id, (f = { id, paid: 0, received: 0, realized: 0, unrealized: 0 }));
     return f;
   };
   /** Removes `qty` shares at average cost; returns the cost removed. */
@@ -293,8 +303,9 @@ export function walletStats(events: LedgerEvent[], markets: MarketAcct[], opts: 
     h.qty -= take;
     return cost;
   };
-  const realize = (w: ReturnType<typeof walletOf>, ts: number, amount: number) => {
+  const realize = (w: ReturnType<typeof walletOf>, id: number, ts: number, amount: number) => {
     w.s.realizedAllTime += amount;
+    flows(w, id).realized += amount;
     if (ts >= since) w.s.realized += amount;
   };
   /** One share's payout once the market has settled with `outcome`. */
@@ -312,13 +323,13 @@ export function walletStats(events: LedgerEvent[], markets: MarketAcct[], opts: 
           const h = w.pos.get(`${e.market}:${side}`);
           if (!h || h.qty === 0n) continue;
           const value = toUsdc(h.qty) * payout(e.outcome, side);
-          realize(w, e.ts, value - h.cost);
+          realize(w, e.market, e.ts, value - h.cost);
           h.cost = value;
         }
       }
       continue;
     }
-    if (exclude.has(e.who)) continue;
+    if (exclude.has(e.who) || (opts.only && e.who !== opts.only)) continue;
     const usdc = toUsdc(e.usdc ?? 0n);
     const inPeriod = e.ts >= since;
     switch (e.kind) {
@@ -337,7 +348,7 @@ export function walletStats(events: LedgerEvent[], markets: MarketAcct[], opts: 
           w.s.paid += usdc;
           flows(w, e.market).paid += usdc;
         } else {
-          realize(w, e.ts, usdc - reduce(h, e.shares ?? 0n));
+          realize(w, e.market, e.ts, usdc - reduce(h, e.shares ?? 0n));
           flows(w, e.market).received += usdc;
         }
         break;
@@ -360,7 +371,7 @@ export function walletStats(events: LedgerEvent[], markets: MarketAcct[], opts: 
         const w = walletOf(e.who);
         const q = e.shares ?? 0n;
         const cost = reduce(holding(w, e.market, 'yes'), q) + reduce(holding(w, e.market, 'no'), q);
-        realize(w, e.ts, usdc - cost);
+        realize(w, e.market, e.ts, usdc - cost);
         flows(w, e.market).received += usdc;
         break;
       }
@@ -373,7 +384,7 @@ export function walletStats(events: LedgerEvent[], markets: MarketAcct[], opts: 
           h.qty = 0n;
           h.cost = 0;
         }
-        realize(w, e.ts, usdc - cost);
+        realize(w, e.market, e.ts, usdc - cost);
         flows(w, e.market).received += usdc;
         break;
       }
@@ -394,10 +405,16 @@ export function walletStats(events: LedgerEvent[], markets: MarketAcct[], opts: 
       const m = byId.get(Number(id));
       if (!m) continue;
       const value = toUsdc(h.qty) * shareValue(m, side);
-      if (m.state !== 'settled') w.s.unrealized += value - h.cost;
-      // Settled, but its settlement isn't in the history read so far: final all the same, time unknown.
-      else if (!settledSeen.has(m.id)) w.s.realizedAllTime += value - h.cost;
+      if (m.state !== 'settled') {
+        w.s.unrealized += value - h.cost;
+        flows(w, m.id).unrealized += value - h.cost;
+      } else if (!settledSeen.has(m.id)) {
+        // Settled, but its settlement isn't in the history read so far: final all the same, time unknown.
+        w.s.realizedAllTime += value - h.cost;
+        flows(w, m.id).realized += value - h.cost;
+      }
     }
+    w.s.markets = [...w.perMarket.values()];
     if (since === -Infinity) w.s.realized = w.s.realizedAllTime;
     for (const [id, f] of w.perMarket) {
       const m = byId.get(id);

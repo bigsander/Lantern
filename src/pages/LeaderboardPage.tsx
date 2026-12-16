@@ -7,6 +7,7 @@ import { useAsync } from '../lib/useAsync';
 import { historyBacklog, useLedgerVersion } from '../protocol/store';
 import { useDevStates } from '../lib/devState';
 import { copyWithToast } from '../lib/clipboard';
+import { track } from '../lib/analytics';
 import { fmtPct, fmtSigned, fmtUsdc, signClass } from '../lib/format';
 import { Address } from '../components/Address';
 import { BrandLogo, Icon } from '../components/Icon';
@@ -123,10 +124,11 @@ export default function LeaderboardPage() {
         <div className="rank-share" role="status">
           <p>You’re <b className="mono">#{mine.rank}</b> by {noun}{over}.</p>
           <div className="rank-share-actions">
-            <a className="btn btn-secondary btn-sm" href={`https://x.com/intent/post?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(shareUrl)}`} target="_blank" rel="noopener noreferrer">
+            <a className="btn btn-secondary btn-sm" href={`https://x.com/intent/post?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(shareUrl)}`} target="_blank" rel="noopener noreferrer"
+              onClick={() => track('Rank shared', { via: 'x', by: BY_PARAM[sort], period })}>
               <BrandLogo brand="x" /> Share my rank
             </a>
-            <button type="button" className="btn btn-secondary btn-sm" onClick={() => copyWithToast(shareUrl, 'Leaderboard link')}>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => { copyWithToast(shareUrl, 'Leaderboard link'); track('Rank shared', { via: 'copy', by: BY_PARAM[sort], period }); }}>
               <Icon as={Copy} /> Copy link
             </button>
           </div>

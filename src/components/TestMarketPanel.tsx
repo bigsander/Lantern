@@ -34,6 +34,7 @@ export function TestMarketPanel() {
     let slug = '';
     const text = await tx.run({
       label: `Create a ${minutes}-minute test market (${fmtUsdc(PROPOSAL_BOND)} USDC bond)`,
+      action: 'propose_test',
       exec: async () => {
         const now = getLedger().now();
         const closeTs = now + Number(minutes) * 60;

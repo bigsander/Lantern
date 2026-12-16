@@ -202,6 +202,7 @@ export default function ProposePage() {
     let slug = '';
     const text = await tx.run({
       label: `Propose a market and pay ${fmtUsdc(PROPOSAL_BOND + (seedQuote?.cost ?? 0), 2)} USDC`,
+      action: 'propose',
       exec: async () => {
         // A minute's margin so a wallet clock slightly ahead of the chain can't overshoot the 14-day limit.
         const now = getLedger().now() - (ON_CHAIN ? 60 : 0);

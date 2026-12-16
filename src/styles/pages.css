@@ -318,3 +318,29 @@ a.milestone:hover { background: var(--surface-2); border-color: var(--muted); co
 .activity-usdc { grid-area: usdc; color: var(--text-2); white-space: nowrap; }
 .activity-meta { grid-area: meta; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-4) var(--sp-12); color: var(--muted); font-size: var(--fs-12); }
 .quote-note { margin-top: var(--sp-8); }
+
+/* ---------- Portfolio: ready to collect, history ---------- */
+.collect { margin: 0 0 var(--sp-24); padding: var(--sp-16); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: inset 0 0 0 1px var(--hairline); }
+.collect-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-12); margin-bottom: var(--sp-8); }
+.collect-head .mono { color: var(--text); font-weight: 700; font-size: var(--fs-18); }
+.collect-list { margin: 0; padding: 0; list-style: none; }
+.collect-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8) var(--sp-16); padding: var(--sp-12) 0; border-top: 1px solid var(--line); }
+.collect-row:first-child { border-top: 0; }
+.collect-what { flex: 1 1 260px; min-width: 0; color: var(--text-2); }
+.collect-what b { color: var(--text); margin-right: var(--sp-4); }
+.collect-usdc { color: var(--text); white-space: nowrap; }
+.history-list { padding: var(--sp-16); }
+
+/* ---------- Watchlist and since your last visit ---------- */
+.watch-btn[aria-pressed="true"] svg { fill: currentColor; color: var(--accent); }
+.watch-filter { margin-top: calc(-1 * var(--sp-16)); }
+.watch-filter svg { width: 14px; height: 14px; }
+.since {
+  margin: 0 0 var(--sp-16); padding: var(--sp-12) var(--sp-16);
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
+}
+.since-wrap:has(.since) { padding-top: var(--sp-24); }
+.since-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-12); }
+.since-title { margin: 0; font: 700 var(--fs-16) var(--font-ui); color: var(--text); }
+.since-list { margin: var(--sp-8) 0 0; padding-left: var(--sp-16); color: var(--text-2); font-size: var(--fs-14); }
+.since-list li + li { margin-top: var(--sp-4); }

@@ -5,14 +5,15 @@
   "cleanUrls": true,
   "functions": {
     "api/**/*.mjs": {
-      "includeFiles": "{server/**,idl/lantern.json,deployments/*.json,src/brand/logo.ts}"
+      "includeFiles": "{server/**,idl/lantern.json,deployments/*.json,src/brand/logo.ts,src/meta.json}"
     }
   },
   "rewrites": [
     { "source": "/m/:id", "destination": "/api/m/:id" },
+    { "source": "/sitemap.xml", "destination": "/api/sitemap" },
     {
       "source": "/markets/:slug",
-      "has": [{ "type": "header", "key": "user-agent", "value": ".*(Twitterbot|facebookexternalhit|Discordbot|Slackbot|LinkedInBot|TelegramBot|WhatsApp).*" }],
+      "has": [{ "type": "header", "key": "user-agent", "value": ".*(Twitterbot|facebookexternalhit|Discordbot|Slackbot|LinkedInBot|TelegramBot|WhatsApp|Googlebot|Google-InspectionTool|bingbot|DuckDuckBot|Applebot|YandexBot|Baiduspider|Slurp|PetalBot|SeznamBot|Qwantify).*" }],
       "destination": "/api/m/:slug"
     },
     { "source": "/((?!api/|assets/|fonts/).*)", "destination": "/" }

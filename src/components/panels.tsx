@@ -234,7 +234,7 @@ export function TradePanel({ m }: { m: Market }) {
 
   const submit = async () => {
     if (!run) return;
-    const text = await tx.run({ label: actionLabel + (units ? ` · ${fmtShares(n)}` : ''), exec: run });
+    const text = await tx.run({ label: actionLabel + (units ? ` · ${fmtShares(n)}` : ''), exec: run, action: mode === 'pairs' ? pairMode : mode, market: m.id });
     if (!text) return;
     setDone(`${text}.${PREVIEW_NOTE}`);
     setAmount('');
@@ -313,7 +313,7 @@ export function FundPanel({ m, showCurveLink = true }: { m: Market; showCurveLin
 
   if (expired) {
     const close = async () => {
-      const text = await tx.run({ label: 'Close this funding round', exec: async () => { await chain.cancelUnfunded(m.num, w.address!); return 'Closed the funding round. Backers can now withdraw in full'; } });
+      const text = await tx.run({ label: 'Close this funding round', action: 'cancel_funding', market: m.id, exec: async () => { await chain.cancelUnfunded(m.num, w.address!); return 'Closed the funding round. Backers can now withdraw in full'; } });
       if (text) setDone(`${text}.${PREVIEW_NOTE}`);
     };
     return (
@@ -349,6 +349,8 @@ export function FundPanel({ m, showCurveLink = true }: { m: Market; showCurveLin
     if (!q) return;
     const text = await tx.run({
       label: `Fund this vault with ${fmtUsdc(cost, 2)} USDC`,
+      action: 'fund',
+      market: m.id,
       exec: async () => {
         const r = await chain.fund(m.num, w.address!, units, min);
         const base = `Funded ${fmtUsdc(toUsdc(r.cost), 2)} USDC for ${fmtShares(toUsdc(r.shares))} vault shares`;
@@ -413,11 +415,11 @@ export function ResolutionPanel({ m }: { m: Market }) {
   const a = m.acct;
   const now = l.now();
   const me = w.address;
-  const act = async (text: string, exec: () => Promise<string>) => {
-    const r = await tx.run({ label: text, exec });
+  const act = async (action: string, text: string, exec: () => Promise<string>) => {
+    const r = await tx.run({ label: text, exec, action, market: m.id });
     if (r) setDone(`${r}.${PREVIEW_NOTE}`);
   };
-  const finalize = () => act('Finalize this market', async () => {
+  const finalize = () => act('finalize', 'Finalize this market', async () => {
     const r = await chain.finalize(m.num, me!);
     return `Settled: ${outcomeName(r.outcome)}`;
   });
@@ -433,9 +435,9 @@ export function ResolutionPanel({ m }: { m: Market }) {
         <p className="panel-lede">This market never opened. Every backer can withdraw exactly what they paid, and the proposer gets the bond back.</p>
         {lp ? (
           <ClaimRow text={<>You paid <b className="mono">{fmtUsdc(toUsdc(lp.deposited), 2)}</b> USDC into this vault.</>} action="Withdraw in full" busy={tx.busy}
-            onClick={() => act('Withdraw your deposit', async () => `Withdrew ${fmtUsdc(toUsdc((await chain.refund(m.num, me!)).amount), 2)} USDC`)} />
+            onClick={() => act('refund', 'Withdraw your deposit', async () => `Withdrew ${fmtUsdc(toUsdc((await chain.refund(m.num, me!)).amount), 2)} USDC`)} />
         ) : w.status === 'connected' ? <p className="panel-hint">This wallet didn’t back this vault, so there’s nothing to withdraw.</p> : <WalletButton block />}
-        {bondBack && <ClaimRow text="Your 25 USDC proposal bond is ready to collect." action="Collect bond" busy={tx.busy} onClick={() => act('Collect your bond', async () => `Collected ${fmtUsdc(toUsdc((await chain.claimBond(m.num, me!)).amount), 2)} USDC`)} />}
+        {bondBack && <ClaimRow text="Your 25 USDC proposal bond is ready to collect." action="Collect bond" busy={tx.busy} onClick={() => act('claim_bond', 'Collect your bond', async () => `Collected ${fmtUsdc(toUsdc((await chain.claimBond(m.num, me!)).amount), 2)} USDC`)} />}
         <TxDetails name="refund" args={[]} />
       </section>
     );
@@ -461,15 +463,15 @@ export function ResolutionPanel({ m }: { m: Market }) {
             {(yes > 0n || no > 0n) && (
               <ClaimRow text={<>Your {yes > 0n && <><b className="mono">{fmtShares(toUsdc(yes))}</b> Yes</>}{yes > 0n && no > 0n && ' and '}{no > 0n && <><b className="mono">{fmtShares(toUsdc(no))}</b> No</>} shares pay <b className="mono">{fmtUsdc(payout, 2)}</b> USDC.</>}
                 action={payout ? 'Redeem' : 'Clear losing shares'} busy={tx.busy}
-                onClick={() => act('Redeem your shares', async () => `Redeemed ${fmtUsdc(toUsdc((await chain.redeem(m.num, me!)).amount), 2)} USDC`)} />
+                onClick={() => act('redeem', 'Redeem your shares', async () => `Redeemed ${fmtUsdc(toUsdc((await chain.redeem(m.num, me!)).amount), 2)} USDC`)} />
             )}
             {lp && (
               <ClaimRow text={<>Your vault share is worth <b className="mono">{fmtUsdc(lpValue, 2)}</b> USDC (you put in {fmtUsdc(toUsdc(lp.deposited), 2)}).</>} action="Claim vault share" busy={tx.busy}
-                onClick={() => act('Claim your vault share', async () => `Claimed ${fmtUsdc(toUsdc((await chain.claimLp(m.num, me!)).amount), 2)} USDC from the vault`)} />
+                onClick={() => act('claim_lp', 'Claim your vault share', async () => `Claimed ${fmtUsdc(toUsdc((await chain.claimLp(m.num, me!)).amount), 2)} USDC from the vault`)} />
             )}
             {bond > 0n && (
               <ClaimRow text={<>Your bond of <b className="mono">{fmtUsdc(toUsdc(bond), 2)}</b> USDC is ready to collect.</>} action="Collect bond" busy={tx.busy}
-                onClick={() => act('Collect your bond', async () => `Collected ${fmtUsdc(toUsdc((await chain.claimBond(m.num, me!)).amount), 2)} USDC`)} />
+                onClick={() => act('claim_bond', 'Collect your bond', async () => `Collected ${fmtUsdc(toUsdc((await chain.claimBond(m.num, me!)).amount), 2)} USDC`)} />
             )}
           </>
         )}
@@ -500,7 +502,7 @@ export function ResolutionPanel({ m }: { m: Market }) {
             <SegmentedControl label="Outcome" value={pick} onChange={setPick}
               options={[{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }, { value: 'invalid', label: 'Invalid' }]} />
             <WalletAction label={`Propose ${outcomeName(pick)}`} busy={tx.busy}
-              onClick={() => act(`Propose ${outcomeName(pick)}`, async () => { await chain.proposeResolution(m.num, me!, pick); return `Proposed ${outcomeName(pick)}. The challenge window is open for ${fmtDuration(a.challengePeriod)}`; })} />
+              onClick={() => act('propose_outcome', `Propose ${outcomeName(pick)}`, async () => { await chain.proposeResolution(m.num, me!, pick); return `Proposed ${outcomeName(pick)}. The challenge window is open for ${fmtDuration(a.challengePeriod)}`; })} />
             <TxDetails name="propose_resolution" args={[['outcome', pick]]} />
             <p className="panel-hint"><Icon as={Info} /> You’re this market’s resolver. Check the source in “How this resolves” before proposing.</p>
           </>
@@ -523,7 +525,7 @@ export function ResolutionPanel({ m }: { m: Market }) {
           <>
             <WalletAction label={`Challenge (${fmtUsdc(m.challengeBond)} USDC bond)`} busy={tx.busy}
               disabledReason={w.usdc != null && w.usdc < m.challengeBond ? 'Not enough USDC for the bond' : null}
-              onClick={() => act('Challenge the proposed outcome', async () => { await chain.challenge(m.num, me!); return `Challenge posted. The arbitrator decides within ${fmtDuration(a.arbitrationPeriod)}`; })} />
+              onClick={() => act('challenge', 'Challenge the proposed outcome', async () => { await chain.challenge(m.num, me!); return `Challenge posted. The arbitrator decides within ${fmtDuration(a.arbitrationPeriod)}`; })} />
             <TxDetails name="challenge" args={[]} />
           </>
         ) : (

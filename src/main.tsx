@@ -10,6 +10,7 @@ import { Toaster } from './components/Toaster';
 import { LanternWalletProvider } from './wallet/WalletContext';
 import { AppShell } from './components/shell';
 import LandingPage from './pages/LandingPage';
+import { initAnalytics } from './lib/analytics';
 
 // After a redeploy, a tab that's still open points at the previous build's page files, which are gone,
 // so opening another page would fail and leave a blank screen. Vite reports the failed import here:
@@ -39,6 +40,9 @@ const HowItWorksPage = lazy(() => import('./pages/StaticPages').then((m) => ({ d
 const NotFoundPage = lazy(() => import('./pages/StaticPages').then((m) => ({ default: m.NotFoundPage })));
 const TermsPage = lazy(() => import('./pages/StaticPages').then((m) => ({ default: m.TermsPage })));
 const PrivacyPage = lazy(() => import('./pages/StaticPages').then((m) => ({ default: m.PrivacyPage })));
+
+// Product analytics, if a provider is configured (src/lib/analytics.ts); nothing loads otherwise.
+initAnalytics();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

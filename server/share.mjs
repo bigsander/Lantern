@@ -33,11 +33,9 @@ export function describe(m) {
  */
 export const cardPath = (m) => `/api/card?id=${m.id}&v=${m.stage}-${Math.round(m.yesPrice * 100)}-${Math.round(m.volume)}`;
 
-function page({ title, ogTitle = title, description, canonical, image, imageAlt, redirect, status }) {
-  return `<!DOCTYPE html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
+/** Title, description, canonical and link-preview tags, shared by the share page and the crawler page. */
+function head({ title, ogTitle = title, description, canonical, image, imageAlt, status }) {
+  return `    <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>${esc(title)}</title>
     <meta name="description" content="${esc(description)}" />
@@ -57,7 +55,14 @@ function page({ title, ogTitle = title, description, canonical, image, imageAlt,
     <meta name="twitter:title" content="${esc(ogTitle)}" />
     <meta name="twitter:description" content="${esc(description)}" />
     <meta name="twitter:image" content="${esc(image)}" />
-    <meta name="twitter:image:alt" content="${esc(imageAlt)}" />${status === 404 ? '\n    <meta name="robots" content="noindex" />' : ''}
+    <meta name="twitter:image:alt" content="${esc(imageAlt)}" />${status === 404 ? '\n    <meta name="robots" content="noindex" />' : ''}`;
+}
+
+function page({ redirect, ...meta }) {
+  return `<!DOCTYPE html>
+<html lang="en">
+  <head>
+${head(meta)}
     <meta http-equiv="refresh" content="0; url=${esc(redirect)}" />
     <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0a0d13;color:#b6bfce;font:16px system-ui,sans-serif}a{color:#ffb547}</style>
   </head>
@@ -67,6 +72,69 @@ function page({ title, ogTitle = title, description, canonical, image, imageAlt,
   </body>
 </html>
 `;
+}
+
+const STAGE = { funding: 'Being funded', trading: 'Trading', closed: 'Trading closed', resolving: 'Resolving', resolved: 'Resolved', cancelled: 'Not funded' };
+const day = (ts) => new Date(ts * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+/**
+ * What search engines index for /markets/<slug>: the same facts the app shows (question, stage, odds,
+ * volume, funding, closing date, resolution source) as plain HTML, since crawlers may not run the app's
+ * JavaScript or wait for its Solana reads. No redirect: the canonical URL is this market page itself.
+ */
+function crawlerHtml(m, meta) {
+  const rows = [
+    ['Stage', STAGE[m.stage] ?? m.stage],
+    ...(m.stage === 'funding' || m.stage === 'cancelled'
+      ? [['Vault funding', `${usd(m.raised)} of ${usd(m.target)} USDC`], ['Funding ends', day(m.fundingDeadline)]]
+      : [
+          [m.stage === 'resolved' ? 'Outcome' : 'Chance of Yes', m.stage === 'resolved' ? outcomeName(m.outcome) : `${Math.round(m.yesPrice * 100)}% (Yes ${cents(m.yesPrice)}, No ${cents(1 - m.yesPrice)})`],
+          ['Traded', `${usd(m.volume)} USDC`],
+        ]),
+    [m.stage === 'trading' || m.stage === 'funding' ? 'Trading closes' : 'Trading closed', day(m.closeTs)],
+  ];
+  const source = /^https?:\/\//.test(m.source ?? '') ? `<a href="${esc(m.source)}" rel="nofollow noopener">${esc(m.source.replace(/^https?:\/\//, ''))}</a>` : esc(m.source || 'Not given');
+  return `<!DOCTYPE html>
+<html lang="en">
+  <head>
+${head(meta)}
+    <style>body{margin:0;background:#0a0d13;color:#eaeff7;font:16px/1.55 system-ui,sans-serif}main,header{max-width:760px;margin:0 auto;padding:24px}a{color:#ffb547}dt{color:#8a94a6;font-size:14px}dd{margin:0 0 12px}</style>
+  </head>
+  <body>
+    <header><a href="/">Lantern</a> · <a href="/markets">Markets</a> · <a href="/how-it-works">How it works</a></header>
+    <main>
+      <p>${esc(m.category)} · ${esc(STAGE[m.stage] ?? m.stage)}</p>
+      <h1>${esc(m.question)}</h1>
+      <p>${esc(describe(m))}</p>
+      <dl>
+${rows.map(([k, v]) => `        <dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('\n')}
+        <dt>Resolution source</dt><dd>${source}</dd>
+      </dl>
+      <p>On Lantern, a price is the market’s odds: Yes at 40¢ means a 40% chance. Each winning share pays 1 USDC and the other side pays nothing. The market’s resolver proposes the outcome from its source after trading closes, and anyone can challenge it before it pays.</p>
+      <p><a href="${esc(meta.canonical)}">Open this market on Lantern</a></p>
+    </main>
+  </body>
+</html>
+`;
+}
+
+/** The crawler page for a market id or slug (404, noindex, if there's no such market). */
+export async function crawlerPage(idOrSlug, origin) {
+  const id = parseMarketId(idOrSlug);
+  const m = id == null ? null : await getMarketView(id);
+  if (!m) {
+    const meta = {
+      status: 404, title: 'Market not found · Lantern', description: 'There’s no Lantern market at this link.', canonical: `${origin}/markets`,
+      image: `${origin}/og.png`, imageAlt: 'Lantern: Yes/No prediction markets on Solana.',
+    };
+    return { status: 404, html: `<!DOCTYPE html>\n<html lang="en">\n  <head>\n${head(meta)}\n  </head>\n  <body><p>There’s no market at this link. <a href="/markets">Browse markets</a></p></body>\n</html>\n` };
+  }
+  const odds = m.stage === 'resolved' ? `resolved ${outcomeName(m.outcome)}` : m.stage === 'funding' ? `${Math.round((m.raised / m.target) * 100)}% funded` : `Yes ${cents(m.yesPrice)}, No ${cents(1 - m.yesPrice)}`;
+  const meta = {
+    title: `${m.question} · Lantern`, ogTitle: m.question, description: describe(m), canonical: `${origin}/markets/${m.slug}`,
+    image: `${origin}${cardPath(m)}`, imageAlt: `${m.question} On Lantern: ${odds}.`,
+  };
+  return { status: 200, html: crawlerHtml(m, meta) };
 }
 
 /** The share page for a market id (or any market URL slug ending in its id). */

@@ -138,6 +138,7 @@ function AccountView({ onClose }: { onClose: () => void }) {
   const canSign = IS_DEVNET && lw.status === 'connected' && !!lw.address && lw.walletName !== 'Demo wallet';
   const getUsdc = () => tx.run({
     label: `Get ${fmtUsdc(FAUCET_USDC)} ${USDC_LABEL}`,
+    action: 'faucet',
     exec: async () => {
       await chain.faucet(lw.address!, BigInt(FAUCET_USDC) * 1_000_000n);
       return `Added ${fmtUsdc(FAUCET_USDC)} ${USDC_LABEL} to your wallet`;

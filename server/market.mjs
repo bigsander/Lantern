@@ -100,6 +100,32 @@ export async function getMarketView(id) {
   return value;
 }
 
+/**
+ * Every market's link and stage, for the sitemap: the Config account's market count, then the market
+ * accounts at their addresses in batches of 100. Cached for 10 minutes.
+ */
+let listed = null;
+export async function listMarkets() {
+  if (listed && Date.now() - listed.at < 600_000) return listed.value;
+  const c = await chain();
+  const { deployment } = resolve();
+  const cfg = await c.connection.getAccountInfo(new c.PublicKey(deployment.config), 'confirmed');
+  if (!cfg) throw new Error('The Lantern Config account was not found.');
+  const count = Number(c.coder.decode('Config', cfg.data).market_count.toString());
+  const value = [];
+  for (let start = 0; start < count; start += 100) {
+    const ids = Array.from({ length: Math.min(100, count - start) }, (_, i) => start + i);
+    const infos = await c.connection.getMultipleAccountsInfo(ids.map((id) => marketAddress(c, id)), 'confirmed');
+    infos.forEach((info) => {
+      if (!info) return;
+      const m = toView(c.coder.decode('Market', info.data));
+      value.push({ slug: m.slug, stage: m.stage });
+    });
+  }
+  listed = { at: Date.now(), value };
+  return value;
+}
+
 /** `a` is the raw decoded account: field names as in the IDL (snake_case). */
 function toView(a) {
   const id = Number(a.id.toString());
@@ -115,6 +141,8 @@ function toView(a) {
   const yesPrice = yes + no > 0 ? no / (yes + no) : Number(a.yes_price_bps) / 10_000;
   const uri = String(a.rules_uri ?? '');
   const category = uri.startsWith('lantern:') && CATEGORIES.includes(uri.slice(8).split('|')[0]) ? uri.slice(8).split('|')[0] : 'Lantern';
+  // Same encoding as src/protocol/devnet/lantern.ts decodeRulesUri: "lantern:<category>|<source>".
+  const source = uri.startsWith('lantern:') ? uri.slice(8).split('|').slice(1).join('|') : uri;
   const stage = state === 'funding' ? 'funding'
     : state === 'trading' ? (now < closeTs ? 'trading' : 'closed')
     : state === 'resolving' || state === 'disputed' ? 'resolving'
@@ -125,6 +153,7 @@ function toView(a) {
     slug: `${slugify(a.question)}-${id}`,
     question: a.question,
     category,
+    source,
     stage,
     yesPrice,
     outcome: state === 'settled' ? variant(a.outcome) : null,

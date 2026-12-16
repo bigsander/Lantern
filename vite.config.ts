@@ -56,11 +56,11 @@ function resolveNetwork(env: Record<string, string>, command: 'build' | 'serve')
 }
 
 /** Link-preview crawlers that get the share page for /markets/<slug> (same list as the rewrite in vercel.json). */
-const PREVIEW_CRAWLERS = /Twitterbot|facebookexternalhit|Discordbot|Slackbot|LinkedInBot|TelegramBot|WhatsApp/;
+const PREVIEW_CRAWLERS = /Twitterbot|facebookexternalhit|Discordbot|Slackbot|LinkedInBot|TelegramBot|WhatsApp|Googlebot|Google-InspectionTool|bingbot|DuckDuckBot|Applebot|YandexBot|Baiduspider|Slurp|PetalBot|SeznamBot|Qwantify/i;
 
 /**
  * Serves the share routes from server/routes.mjs in `vite` and `vite preview`, the same handlers the
- * Vercel Functions in api/ use:  /api/card?id=N (PNG card) and /m/N (share page with preview tags).
+ * Vercel Functions in api/ use:  /api/card?id=N (PNG card), /m/N (share page with preview tags) and /sitemap.xml.
  * Routing mirrors vercel.json: crawlers get the share page for /markets/<slug>, other /api paths 404.
  */
 function sharePages(): Plugin {
@@ -69,7 +69,8 @@ function sharePages(): Plugin {
     const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
     const crawler = PREVIEW_CRAWLERS.test(req.headers['user-agent'] ?? '');
     const share = /^\/(?:api\/)?m\/([^/]+)\/?$/.exec(url.pathname) ?? (crawler ? /^\/markets\/([^/]+)$/.exec(url.pathname) : null);
-    if (url.pathname !== '/api/card' && !share) {
+    const sitemap = url.pathname === '/sitemap.xml';
+    if (url.pathname !== '/api/card' && !share && !sitemap) {
       if (!url.pathname.startsWith('/api/')) return next();
       res.statusCode = 404;
       res.setHeader('content-type', 'text/plain; charset=utf-8');
@@ -80,7 +81,8 @@ function sharePages(): Plugin {
       const headers = new Headers();
       for (const [k, v] of Object.entries(req.headers)) if (typeof v === 'string') headers.set(k, v);
       const request = new Request(url, { headers });
-      const response: Response = share ? await r.handleShare(request, decodeURIComponent(share[1])) : await r.handleCard(request);
+      const response: Response = sitemap ? await r.handleSitemap(request)
+        : share ? await r.handleShare(request, decodeURIComponent(share[1])) : await r.handleCard(request);
       res.statusCode = response.status;
       response.headers.forEach((v, k) => res.setHeader(k, v));
       res.end(Buffer.from(await response.arrayBuffer()));
