@@ -37,3 +37,7 @@ keys/
 # Rebate keeper reports and RPC cache (keeper/paid is tracked on purpose: it is the payout record)
 keeper/out
 keeper/cache
+
+# Playwright output
+playwright-report
+test-results

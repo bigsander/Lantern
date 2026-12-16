@@ -266,6 +266,7 @@ export default function MarketDetailPage() {
   useEffect(() => {
     if (!viewed || !loaded) return;
     track('Market viewed', { market: viewed, stage: loaded.stage, sample: loaded.sample ? 'yes' : 'no' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per market, not on every data refresh
   }, [viewed]);
   usePageMeta(
     loaded

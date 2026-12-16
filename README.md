@@ -40,7 +40,10 @@ npm run build          # type-check + production build into dist/ + per-route HT
 npm run build:devnet   # the same for devnet
 npm run build:preview  # preview ledger, with the preview tools below switched on
 npm run preview        # serve dist/ on http://localhost:4173 (add `-- --mode devnet` for a devnet build's share pages)
+npm run typecheck      # TypeScript, no build
+npm run lint           # ESLint (eslint.config.js): app, server, api, scripts, keeper, tests; `-- --fix` for safe fixes
 npm run test:protocol  # math + ledger tests (Node 22.6+; writes/checks tests/protocol/vectors.json)
+npm run test:e2e       # browser tests (e2e/, Playwright) on the preview ledger, desktop + phone size; see below
 npm run devnet:smoke   # real devnet transactions through the app's client (needs the deployer keypair; see below)
 npm run devnet:lifecycle  # every instruction on devnet: three short markets settled, cancelled and disputed (~4 min)
 npm run devnet:leaderboard  # checks leaderboard volume, shares and P/L against the chain itself
@@ -49,6 +52,8 @@ npm run check:secrets  # before a push: keypairs, private keys, RPC API keys or 
 npm run rebate         # weekly $LANTERN fee rebates (keeper/rebate.mjs): dry run by default; npm run rebate -- --pay to send
 npm run check:deploy -- https://your-site.example   # checks a deployed site: pages, deep links, share pages, card, 404s, headers
 ```
+
+**Browser tests** (`npm run test:e2e`, config in [playwright.config.ts](playwright.config.ts)) start `npm run dev:preview` on port 5180 and drive it in your installed Google Chrome, at desktop and phone (Pixel 7) size, so there's no browser to download. `PW_CHANNEL=msedge` uses Edge instead; on a machine with neither, run `npx playwright install chromium` and set `PW_CHANNEL=chromium`. They run on the preview's simulated ledger with the demo wallet: nothing is signed, and every request outside the local server is blocked and fails the test, as does any console error. They cover each main page loading without sideways scrolling, search, the watchlist, a demo buy, a declined signature, an over-balance amount, the portfolio (ready to collect, results, history) and the leaderboard's URL choices. Add `--ui` to watch them run; a failure leaves a screenshot and trace in `test-results/`.
 
 The network is fixed at build time (`vite.config.ts`, which logs its choice): `VITE_NETWORK` picks `mainnet`, `devnet` (`.env.devnet` sets it for the devnet scripts) or `preview` (`.env.preview`). Unset, it's mainnet once `scripts/mainnet-init.ts` has filled in `deployments/mainnet.json`, devnet until then. The RPC is `VITE_MAINNET_RPC_URL` or `VITE_DEVNET_RPC_URL` for that network, else `VITE_RPC_URL`; only that URL goes into the bundle, and mainnet builds stop without one. Every transaction gets a compute-unit limit from its dry run and a priority fee (recent fees on the same accounts, 100,000 to 2,000,000 µlamports per compute unit). Every RPC call in the app goes through one fetch ([src/protocol/devnet/rpc.ts](src/protocol/devnet/rpc.ts)): at most four requests at a time, HTTP 429 and 5xx retried after `Retry-After` or an exponential backoff with jitter, and a shared cool-down after a 429, so a rate limit slows the app down instead of breaking it. Every variable is listed in [.env.example](.env.example).
 
@@ -246,6 +251,8 @@ scripts/                 mainnet-deploy.sh, mainnet-init.ts, check-secrets.mjs, 
 docs/                    PROTOCOL.md (design), mainnet-deploy.md (deploy steps and costs), devnet-phantom-test.md
 server/                  share pages and PNG cards (plain Node ESM), mounted by api/ (Vercel) and vite.config.ts
 keeper/rebate.mjs        weekly $LANTERN fee-rebate keeper (pays by the tiers in src/config/lanternToken.ts)
+tests/protocol/          Node tests for the math, ledger and indexer (npm run test:protocol)
+e2e/                     Playwright browser tests on the preview ledger (npm run test:e2e)
 ```
 
 ## Brand

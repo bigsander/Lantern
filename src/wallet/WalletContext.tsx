@@ -210,6 +210,7 @@ export function LanternWalletProvider({ children }: { children: ReactNode }) {
       prefetch,
     };
     // ledgerVersion: recompute balances after every transaction.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dev, demo, burner, info, prefetch, ledgerVersion]);
 
   // A real wallet's first visit to the preview: give it test USDC to try things with.

@@ -47,7 +47,6 @@ const TOKEN_PROGRAM = new PublicKey('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA
 const ATA_PROGRAM = new PublicKey('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL');
 const MEMO_PROGRAM = new PublicKey('MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr');
 const DAY = 86_400_000;
-const USDC = 1_000_000n;
 const PER_TX = 4; // recipients per payment transaction (ATA create + transfer each)
 
 /* ── arguments ── */
@@ -142,7 +141,7 @@ async function retry(what, f) {
     try {
       return await f();
     } catch (e) {
-      if (i >= 8) throw new Error(`${what}: ${e.message}`);
+      if (i >= 8) throw new Error(`${what}: ${e.message}`, { cause: e });
       await sleep(Math.min(1000 * 2 ** i, 30_000));
     }
   }

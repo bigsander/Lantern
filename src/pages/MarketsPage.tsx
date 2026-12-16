@@ -92,7 +92,7 @@ export default function MarketsPage() {
   const watch = useWatchlist();
   const [watchOnly, setWatchOnly] = useState(false);
 
-  const all = markets.data ?? [];
+  const all = useMemo(() => markets.data ?? [], [markets.data]);
   // Only categories that have markets, with how many; the one picked stays listed even if it empties.
   const categoryOptions = CATEGORIES.filter((c) => c === category || all.some((m) => m.category === c)).map((c) => ({
     value: c, label: `${c} (${all.filter((m) => m.category === c).length})`,

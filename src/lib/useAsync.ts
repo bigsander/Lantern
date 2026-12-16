@@ -26,6 +26,8 @@ export function useAsync<T>(fn: () => Promise<T>, deps: unknown[], live?: unknow
     return () => {
       alive = false;
     };
+    // The caller lists what `fn` depends on in `deps` (fn itself is a new function every render).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, nonce]);
 
   const first = useRef(true);
