@@ -12,7 +12,8 @@ import { useLedgerVersion } from '../protocol/store';
 import { useLanternWallet } from '../wallet/WalletContext';
 import { LP_FEE_SHARE, TRADE_FEE } from '../config';
 import { EARLY_LP_MIN_BALANCE, LANTERN_MINT, LANTERN_SYMBOL } from '../config/lanternToken';
-import { EarlyLpStatus, LanternUtilityModal, REBATE_PITCH, fmtTokens } from '../components/LanternUtility';
+import { LanternUtilityModal, REBATE_PITCH, fmtTokens } from '../components/LanternUtility';
+import { EarlyLpStatus } from '../components/EarlyLpStatus';
 
 function YourStakes({ address }: { address: string }) {
   const live = useLedgerVersion();

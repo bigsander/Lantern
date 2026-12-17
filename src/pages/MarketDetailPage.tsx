@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { ArrowRight, ChevronLeft, Copy, ExternalLink, FileQuestion, Share, Star } from 'lucide-react';
 import { api } from '../data/api';
@@ -8,7 +8,7 @@ import { useDevStates } from '../lib/devState';
 import { fmtCents, fmtCompact, fmtCount, fmtDate, fmtDay, fmtDuration, fmtPct, fmtUsdc, noWidow, relTime } from '../lib/format';
 import { RelTime } from '../components/RelTime';
 import { CurveChart, PriceChart } from '../components/charts';
-import { DeltaText, FundingProgress, OddsBar } from '../components/market';
+import { DeltaText, FundingProgress, OddsBar, fmtFunded, isDevnetFixture } from '../components/market';
 import { FundPanel, ResolutionPanel, TradePanel } from '../components/panels';
 import { MarketActivity } from '../components/MarketActivity';
 import { EmptyState, ErrorState, SampleMarketActions, SegmentedControl, Skeleton, StageBadge } from '../components/ui';
@@ -18,7 +18,9 @@ import { PreviewClock } from '../components/PreviewClock';
 import { copyWithToast } from '../lib/clipboard';
 import { canNativeShare, nativeShare } from '../lib/share';
 import { usePageMeta } from '../lib/pageMeta';
-import { getLedger, useLedgerVersion, wakeAt } from '../protocol/store';
+import { getLedger, ledgerOf, useLedgerVersion, wakeAt } from '../protocol/store';
+import { InfoTip } from '../components/InfoTip';
+import { TxLink } from '../components/TxLink';
 import { LEDGER_TOOLS, ON_CHAIN, RESOLVER_COUNCIL_ADDRESS } from '../config';
 import { track } from '../lib/analytics';
 import { useWatchlist } from '../lib/watchlist';
@@ -67,16 +69,41 @@ function ShareButtons({ m }: { m: Market }) {
 }
 
 /** Follow a market: kept in this browser; /markets can filter to it, and the home page says what changed. */
+/** Share from the top of the page: the phone's share sheet where there is one, otherwise copy the link. */
+function HeaderShare({ m }: { m: Market }) {
+  const url = `${window.location.origin}/m/${m.num}`;
+  const share = async () => {
+    if (canNativeShare() && (await nativeShare({ title: m.question, text: m.question, url }))) track('Market shared', { market: m.id, via: 'native' });
+    else if (!canNativeShare()) {
+      copyWithToast(url, 'Market link');
+      track('Market shared', { market: m.id, via: 'copy' });
+    }
+  };
+  return (
+    <button type="button" className="btn btn-ghost btn-sm watch-btn" onClick={share}>
+      <Icon as={canNativeShare() ? Share : Copy} /> {canNativeShare() ? 'Share' : 'Copy link'}
+    </button>
+  );
+}
+
 function WatchButton({ id }: { id: string }) {
   const { has, toggle } = useWatchlist();
   const on = has(id);
   return (
-    <button type="button" className="btn btn-ghost btn-sm watch-btn" aria-pressed={on} onClick={() => toggle(id)}
+    <button type="button" className="btn btn-ghost btn-sm watch-btn" aria-pressed={on} onClick={() => { toggle(id); if (!on) track('Market saved', { market: id }); }}
       title="Find it again under Watching on Markets. Saved in this browser only.">
       <Icon as={Star} /> {on ? 'Watching' : 'Watch'}
     </button>
   );
 }
+
+const TIPS: Record<string, string> = {
+  Vault: 'The USDC in this market’s vault. It backs every share, so it’s the market’s liquidity: traders buy from it and sell to it.',
+  Volume: 'All USDC traded in this market since trading opened, buys and sells together. Not the same as the vault.',
+  '24h volume': 'USDC traded in this market in the last 24 hours.',
+  'Fees to LPs': 'Trading fees kept in the vault for its backers so far.',
+  'Next share price': 'What the next vault share costs on the funding curve. It rises as the vault fills, so earlier backers pay less per share.',
+};
 
 function StatGrid({ m }: { m: Market }) {
   const items: [string, string][] =
@@ -102,7 +129,7 @@ function StatGrid({ m }: { m: Market }) {
   return (
     <dl className="stat-grid">
       {items.map(([k, v]) => (
-        <div key={k}><dt>{k}</dt><dd>{v}</dd></div>
+        <div key={k}><dt>{k}{TIPS[k] && <InfoTip label={k}>{TIPS[k]}</InfoTip>}</dt><dd>{v}</dd></div>
       ))}
     </dl>
   );
@@ -186,7 +213,7 @@ function Lifecycle({ m }: { m: Market }) {
     { title: 'Proposed', detail: fmtDate(m.createdAt), state: 'done' },
     {
       title: 'Funding',
-      detail: m.stage === 'cancelled' ? `Didn’t reach ${fmtUsdc(m.fundingTarget)} USDC` : funded ? `Reached ${fmtUsdc(m.fundingTarget)} USDC` : `${fmtPct(m.fundingRaised / m.fundingTarget)} of ${fmtUsdc(m.fundingTarget)} USDC, ends ${relTime(m.fundingEndsAt)}`,
+      detail: m.stage === 'cancelled' ? `Didn’t reach ${fmtUsdc(m.fundingTarget)} USDC` : funded ? `Reached ${fmtUsdc(m.fundingTarget)} USDC` : `${fmtFunded(m.fundingRaised / m.fundingTarget)} of ${fmtUsdc(m.fundingTarget)} USDC, ends ${relTime(m.fundingEndsAt)}`,
       state: m.stage === 'funding' ? 'now' : 'done',
     },
     { title: 'Trading', detail: m.stage === 'trading' ? `Closes ${relTime(m.closesAt)}` : funded ? `Closed ${fmtDate(m.closesAt)}` : `Would close ${fmtDate(m.closesAt)}`, state: m.stage === 'trading' ? 'now' : funded ? 'done' : m.stage === 'cancelled' ? 'skipped' : 'next' },
@@ -225,13 +252,37 @@ function Lifecycle({ m }: { m: Market }) {
 function Resolution({ m }: { m: Market }) {
   const council = m.resolver === (ON_CHAIN && !m.sample ? RESOLVER_COUNCIL_ADDRESS : RESOLVER_COUNCIL);
   const bond = Number(m.acct.challengeBond) / 1e6;
+  const [fullRules, setFullRules] = useState(false);
+  const longRules = (m.rules?.length ?? 0) > 420;
+  const events = ledgerOf(m).data.events.filter((e) => e.market === m.acct.id);
+  const latest = (kind: string) => [...events].reverse().find((e) => e.kind === kind);
+  const when = (ts?: number) => (ts ? fmtDate(new Date(ts * 1000).toISOString()) : '');
+  const proposed = latest('propose_resolution');
+  const challenged = latest('challenge');
+  const settled = latest('settle');
+  const status: { text: ReactNode; sig?: string } =
+    m.stage === 'funding' ? { text: <>Being funded. If the vault reaches its target by {fmtDate(m.fundingEndsAt)}, trading opens; if not, backers withdraw in full and the market never resolves.</> }
+    : m.stage === 'cancelled' ? { text: <>Funding didn’t reach the target, so this market won’t resolve. Backers withdraw what they paid in full.</> }
+    : m.stage === 'trading' ? { text: <>Open for trading until {fmtDate(m.closesAt)}. The outcome is proposed after trading closes.</> }
+    : m.stage === 'resolved' ? { text: <>Settled <b>{outcomeName(m.outcome)}</b>{settled ? <> on {when(settled.ts)}</> : null}. This is final.</>, sig: settled?.sig }
+    : m.resolution === 'proposed' ? { text: <><b>{outcomeName(m.proposedOutcome)}</b> proposed{proposed ? <> on {when(proposed.ts)}</> : null}. Anyone can challenge until {fmtDate(m.challengeEndsAt!)}; if no one does, it stands.</>, sig: proposed?.sig }
+    : m.resolution === 'disputed' ? { text: <>Challenged{challenged ? <> on {when(challenged.ts)}</> : null}. The arbitrator rules by {fmtDate(m.arbitrationEndsAt!)}; if it doesn’t, the market settles as Invalid.</>, sig: challenged?.sig }
+    : m.resolution === 'final' ? { text: m.proposedOutcome ? <><b>{outcomeName(m.proposedOutcome)}</b> stands: the challenge window is over. Anyone can now settle the market on-chain.</> : <>The resolver missed the deadline, so anyone can now settle the market as Invalid.</> }
+    : { text: <>Trading closed on {fmtDate(m.closesAt)}. Waiting for the resolver to propose the outcome, by {fmtDate(m.resolveBy)}.</> };
   return (
     <section className="rules" aria-labelledby="rules-title">
       <h2 id="rules-title" className="section-title">How this resolves</h2>
       <dl className="rules-list">
+        <div className="rules-wide rules-status">
+          <dt>Status</dt>
+          <dd>{status.text}{status.sig && <> <TxLink sig={status.sig} /></>}</dd>
+        </div>
         <div className="rules-wide">
           <dt>Rules, as written by the proposer</dt>
-          <dd className="rules-text">{m.rules || 'This market’s rules text hasn’t loaded, or it was proposed without the rules memo this app reads. Its SHA-256 hash is on the market account either way.'}</dd>
+          <dd className={`rules-text${longRules && !fullRules ? ' is-clamped' : ''}`} id="rules-text">{m.rules || 'This market’s rules text hasn’t loaded, or it was proposed without the rules memo this app reads. Its SHA-256 hash is on the market account either way.'}</dd>
+          {longRules && (
+            <dd><button type="button" className="link-btn" aria-expanded={fullRules} aria-controls="rules-text" onClick={() => setFullRules((v) => !v)}>{fullRules ? 'Show less' : 'Show the full rules'}</button></dd>
+          )}
           {m.rules && ON_CHAIN && !m.sample && <dd className="rules-note">Matches the fingerprint (SHA-256) stored on the market account: the rules can’t change after the market is proposed.</dd>}
         </div>
         <div className="rules-wide">
@@ -259,6 +310,10 @@ function Resolution({ m }: { m: Market }) {
           </dd>
         </div>
         <div className="rules-wide">
+          <dt>After it settles</dt>
+          <dd>Each winning share redeems for 1 USDC (0.5 for every share on Invalid), here or from your Portfolio. The vault’s backers then claim what’s left.</dd>
+        </div>
+        <div className="rules-wide">
           <dt>Key dates</dt>
           <dd>
             <ul className="rules-dates">
@@ -269,6 +324,37 @@ function Resolution({ m }: { m: Market }) {
           </dd>
         </div>
       </dl>
+    </section>
+  );
+}
+
+function RelatedMarkets({ m }: { m: Market }) {
+  const live = useLedgerVersion();
+  const res = useAsync(api.listMarkets, [], live);
+  const related = (res.data ?? [])
+    .filter((x) => x.id !== m.id && x.category === m.category && (x.stage === 'funding' || x.stage === 'trading') && !!x.sample === !!m.sample && !isDevnetFixture(x.question))
+    .sort((a, b) => b.volume24h + b.funded24h - (a.volume24h + a.funded24h) || +new Date(b.createdAt) - +new Date(a.createdAt))
+    .slice(0, 3);
+  if (!related.length) return null;
+  return (
+    <section className="related" aria-labelledby="related-title">
+      <div className="related-head">
+        <h2 id="related-title" className="section-title">More in {m.category}</h2>
+        <Link to={`/markets?cat=${encodeURIComponent(m.category)}`}>See all</Link>
+      </div>
+      <ul className="related-list">
+        {related.map((x) => (
+          <li key={x.id}>
+            <Link to={`/markets/${x.id}`} className="related-row">
+              <span className="related-q">{x.question}</span>
+              <span className="related-meta">
+                <StageBadge stage={x.stage} />
+                <span className="mono">{x.stage === 'trading' ? `Yes ${fmtCents(x.yesPrice)}` : `${fmtFunded(x.fundingRaised / x.fundingTarget)} funded`}</span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -301,7 +387,7 @@ function DetailSkeleton() {
 }
 
 function describeMarket(m: Market) {
-  if (m.stage === 'funding') return `${fmtPct(m.fundingRaised / m.fundingTarget)} funded. Back this market’s vault on Lantern before Yes/No trading opens, all in USDC on Solana.`;
+  if (m.stage === 'funding') return `${fmtFunded(m.fundingRaised / m.fundingTarget)} funded. Back this market’s vault on Lantern before Yes/No trading opens, all in USDC on Solana.`;
   if (m.stage === 'cancelled') return `This Lantern market didn’t reach its funding target, so backers withdraw in full.`;
   if (m.stage === 'resolved') return `Resolved ${outcomeName(m.outcome)}. See how this Lantern prediction market played out on Solana.`;
   return `Yes ${fmtCents(m.yesPrice)} · No ${fmtCents(1 - m.yesPrice)}. Trade this prediction market on Lantern, settled in USDC on Solana.`;
@@ -372,7 +458,7 @@ export default function MarketDetailPage() {
       <div className="detail-layout">
         <div className="detail-head">
           <Breadcrumb current={m.category} />
-          <div className="detail-badges"><StageBadge stage={m.stage} /><span className="card-cat">{m.category}</span>{m.sample && <span className="test-chip" title="Shown to illustrate how Lantern works: not on-chain">Sample</span>}<WatchButton id={m.id} /></div>
+          <div className="detail-badges"><StageBadge stage={m.stage} /><span className="card-cat">{m.category}</span>{m.sample && <span className="test-chip" title="Shown to illustrate how Lantern works: not on-chain">Sample</span>}<WatchButton id={m.id} />{!m.sample && <HeaderShare m={m} />}</div>
           <h1 className="detail-title">{noWidow(m.question)}</h1>
           <p className="detail-meta">
             Proposed by <Address address={m.proposer} kind="Proposer address" /> · {m.stage === 'trading' ? <>Closes <RelTime iso={m.closesAt} /></> : m.stage === 'funding' ? <>Funding ends <RelTime iso={m.fundingEndsAt} /></> : m.stage === 'cancelled' ? <>Funding ended <RelTime iso={m.fundingEndsAt} /></> : <>Closed <RelTime iso={m.closesAt} /></>}
@@ -382,15 +468,19 @@ export default function MarketDetailPage() {
         <div className="detail-odds">
           {fundingLike ? (
             <>
-              <div className="big-figure"><span className="mono">{fmtPct(m.fundingRaised / m.fundingTarget)}</span> funded</div>
-              <FundingProgress raised={m.fundingRaised} target={m.fundingTarget} size="lg" />
+              <div className="big-figure"><span className="mono">{fmtFunded(m.fundingRaised / m.fundingTarget)}</span> funded</div>
+              <FundingProgress raised={m.fundingRaised} target={m.fundingTarget} size="lg" endsAt={m.stage === 'funding' ? m.fundingEndsAt : undefined} />
             </>
           ) : (
             <>
               <div className="big-figure">
                 {m.stage === 'resolved'
                   ? <span className={m.outcome === 'yes' ? 'text-yes' : m.outcome === 'no' ? 'text-no' : ''}>Resolved {outcomeName(m.outcome)}</span>
-                  : <><span className="mono">{fmtPct(m.yesPrice)}</span> chance of Yes</>}
+                  : <><span className="mono">{fmtPct(m.yesPrice)}</span> chance of Yes
+                      <InfoTip label="prices">
+                        A Yes share costs {fmtCents(m.yesPrice)} and pays 1 USDC if Yes wins, nothing if No wins; a No share costs {fmtCents(1 - m.yesPrice)}.
+                        Here Yes + No always add up to 1 USDC, so the Yes price reads as the market’s implied chance. It’s what traders think now, not a guarantee.
+                      </InfoTip></>}
               </div>
               <OddsBar yes={m.yesPrice} size="lg" outcome={m.outcome} />
             </>
@@ -413,6 +503,7 @@ export default function MarketDetailPage() {
           <Lifecycle m={m} />
           {/* Share links go through /m/<number>, which reads the market from the chain: on-chain markets only. */}
           {!m.sample && <ShareButtons m={m} />}
+          <RelatedMarkets m={m} />
         </div>
       </div>
     </div>

@@ -8,14 +8,14 @@ import { IX_ACCOUNTS } from '../protocol/ledger';
 import { toUsdc } from '../protocol/indexer';
 import { chain } from '../protocol/chain';
 import { ledgerOf } from '../protocol/store';
-import { fmtCents, fmtDuration, fmtPct, fmtShares, fmtUsdc, relTime } from '../lib/format';
+import { fmtCents, fmtDate, fmtDuration, fmtPct, fmtShares, fmtSigned, fmtUsdc, relTime } from '../lib/format';
 import { useTx } from '../lib/tx';
 import { useLanternWallet, type LanternWallet } from '../wallet/WalletContext';
 import { Icon } from './Icon';
 import { RelTime } from './RelTime';
 import { SegmentedControl, WalletAction } from './ui';
 import { WalletButton } from './shell';
-import { EarlyLpStatus } from './LanternUtility';
+import { EarlyLpStatus } from './EarlyLpStatus';
 
 const PREVIEW_NOTE = SIMULATED_TX ? ' Preview only: nothing was sent on-chain.' : '';
 /** Slippage tolerance on every quote: the transaction fails instead of filling more than 1 % worse. */
@@ -32,12 +32,14 @@ export function parseUnits(s: string): bigint {
   if (!m || (!m[1] && !m[2])) return 0n;
   return BigInt(m[1] || '0') * 1_000_000n + BigInt((m[2] ?? '').padEnd(6, '0') || '0');
 }
+/** Quick amounts for USDC inputs: they only fill the box. */
+const QUICK_USDC = ['10', '25', '50', '100'];
 const minOut = (v: bigint) => (v * (10_000n - SLIPPAGE_BPS)) / 10_000n;
 const label = (side: 'yes' | 'no') => (side === 'yes' ? 'Yes' : 'No');
 const outcomeName = (o?: OutcomeLabel) => (o === 'yes' ? 'Yes' : o === 'no' ? 'No' : 'Invalid');
 
-function AmountInput({ label: text, unit, value, onChange, max, hint }: {
-  label: string; unit: string; value: string; onChange: (v: string) => void; max?: number | null; hint?: string;
+function AmountInput({ label: text, unit, value, onChange, max, hint, quick }: {
+  label: string; unit: string; value: string; onChange: (v: string) => void; max?: number | null; hint?: string; quick?: string[];
 }) {
   const id = useId();
   return (
@@ -55,6 +57,13 @@ function AmountInput({ label: text, unit, value, onChange, max, hint }: {
           onChange={(e) => onChange(e.target.value.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1'))} />
         <span className="amount-unit">{unit}</span>
       </div>
+      {quick && (
+        <div className="quick-amounts" role="group" aria-label="Quick picks">
+          {quick.map((q) => (
+            <button key={q} type="button" className="btn btn-secondary btn-sm" aria-pressed={value === q} onClick={() => onChange(q)}>{q} {unit}</button>
+          ))}
+        </div>
+      )}
       {hint && <p className="field-hint">{hint}</p>}
     </div>
   );
@@ -132,6 +141,8 @@ export function TradePanel({ m }: { m: Market }) {
   const n = toUsdc(units);
   const held = side === 'yes' ? yes : no;
   const fee = `Fee (${fmtPct(m.feeRate, 1)})`;
+  // The backers' part of the fee, from this market's own account (the rest goes to the protocol).
+  const lpShare = Number(a.lpFeeShareBps) / 10_000;
 
   let rows: [string, ReactNode][] = [];
   let reason: string | null = null;
@@ -158,6 +169,7 @@ export function TradePanel({ m }: { m: Market }) {
       [fee, q ? `${fmtUsdc(toUsdc(q.fee), 2)} USDC` : '–'],
       [`${label(side)} price after`, after != null ? fmtCents(after) : '–'],
       [`Pays if ${label(side)} wins`, q ? `${fmtUsdc(shares, 2)} USDC` : '–'],
+      [`Profit if ${label(side)} wins`, q ? `${fmtSigned(shares - n)} USDC` : '–'],
     ];
     if (!units) reason = 'Enter an amount';
     else if (!q) {
@@ -270,8 +282,15 @@ export function TradePanel({ m }: { m: Market }) {
             onChange={setAmount}
             max={w.status === 'connected' ? (mode === 'sell' ? toUsdc(held) : mode === 'pairs' && pairMode === 'merge' ? toUsdc(yes < no ? yes : no) : w.usdc) : null}
             hint={mode === 'buy' || (mode === 'pairs' && pairMode === 'mint') ? balanceHint(w) : undefined}
+            quick={mode === 'buy' || (mode === 'pairs' && pairMode === 'mint') ? QUICK_USDC : undefined}
           />
           <QuoteRows rows={rows} />
+          {(mode === 'buy' || mode === 'sell') && (
+            <p className="panel-hint fee-note">
+              Fee: {fmtPct(m.feeRate, 1)} of each trade: {fmtPct(m.feeRate * lpShare, 1)} stays in this market’s vault for its backers and{' '}
+              {fmtPct(m.feeRate * (1 - lpShare), 1)} goes to the protocol. Solana’s network fee is separate, paid in SOL; your wallet shows it before you approve.
+            </p>
+          )}
           {note && <p className="panel-hint quote-note">{note}</p>}
           <WalletAction label={actionLabel} tone={mode === 'pairs' ? 'primary' : side} onClick={submit} disabledReason={reason} hint={hint} busy={tx.busy} />
           {w.status === 'connected' && (yes > 0n || no > 0n) && (
@@ -298,6 +317,7 @@ export function FundPanel({ m, showCurveLink = true }: { m: Market; showCurveLin
   // millionths more than the cents shown: an amount within a cent of filling the vault fills it.
   // (The program charges only what reaching the target costs, so offering a little more is safe.)
   const leftRaw = a.target > a.raised ? a.target - a.raised : 0n;
+  const lpShare = Number(a.lpFeeShareBps) / 10_000;
   const units = typed > 0n && typed < leftRaw && leftRaw - typed <= 10_000n ? leftRaw : typed;
   const n = toUsdc(typed);
   const left = toUsdc(leftRaw);
@@ -368,7 +388,7 @@ export function FundPanel({ m, showCurveLink = true }: { m: Market; showCurveLin
       {done ? <Done text={done} onReset={() => setDone(null)} /> : (
         <>
           <EarlyLpStatus />
-          <p className="panel-lede">Trading opens the moment this vault reaches {fmtUsdc(m.fundingTarget)} USDC. {fmtUsdc(left)} USDC to go; funding ends {relTime(m.fundingEndsAt)}.</p>
+          <p className="panel-lede">Trading opens the moment this vault reaches {fmtUsdc(m.fundingTarget)} USDC: <b className="mono">{fmtUsdc(left)}</b> USDC to go, funding ends {relTime(m.fundingEndsAt)}.</p>
           <AmountInput
             label="Amount"
             unit="USDC"
@@ -376,6 +396,7 @@ export function FundPanel({ m, showCurveLink = true }: { m: Market; showCurveLin
             onChange={setAmount}
             max={w.status === 'connected' && w.usdc != null ? Math.min(w.usdc, Math.ceil(left * 100) / 100) : null}
             hint={balanceHint(w)}
+            quick={QUICK_USDC}
           />
           <QuoteRows rows={[
             ['Price now', `${m.sharePrice.toFixed(3)} USDC / share`],
@@ -387,7 +408,14 @@ export function FundPanel({ m, showCurveLink = true }: { m: Market; showCurveLin
           <WalletAction label="Fund vault" onClick={submit} disabledReason={reason} hint={hint} busy={tx.busy} />
           {lp && <p className="panel-hint">You’ve put in <b className="mono">{fmtUsdc(toUsdc(lp.deposited), 2)}</b> USDC for <b className="mono">{fmtShares(toUsdc(lp.shares))}</b> shares.</p>}
           <TxDetails name="fund" args={[['amount', units.toString()], ['min_lp_out', min.toString()]]} />
-          <p className="panel-hint"><Icon as={Info} /> Vault shares take the other side of every trade and earn 80% of trading fees, so they can gain or lose value. Early backers pay less per share. If the target isn’t reached in time, you withdraw exactly what you paid.</p>
+          <div className="panel-hint fund-facts">
+            <Icon as={Info} />
+            <div>
+              <p><b>What you’re buying: vault shares.</b> Once trading opens, the vault takes the other side of every trade and keeps {fmtPct(lpShare)} of the trading fee ({fmtPct(m.feeRate * lpShare, 1)} of each trade) for its backers.</p>
+              <p>Shares can end up worth more or less than you paid: if traders are right more often than the fees cover, the vault pays out more than it takes in.</p>
+              <p>The price per share rises as the vault fills, so earlier backers pay less. Deposits can’t be withdrawn while funding is open; if the target isn’t reached by {fmtDate(m.fundingEndsAt)}, every backer withdraws exactly what they paid.</p>
+            </div>
+          </div>
           {showCurveLink && <Link to={`/markets/${m.id}/funding`} className="panel-link">See the whole funding curve <Icon as={ArrowRight} /></Link>}
         </>
       )}

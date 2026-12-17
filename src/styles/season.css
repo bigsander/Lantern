@@ -35,6 +35,8 @@
 }
 .season-chip svg { width: 13px; height: 13px; }
 @media (min-width: 1200px) { :root[data-season='winter'] .season-chip { display: inline-flex; } }
+/* With a wallet connected the balance chip takes that room: the label steps aside so the header never overflows. */
+.header-inner:has(.balance-chip) .season-chip { display: none !important; }
 
 /* Home hero: a soft warm light behind the lantern, with snow drifting around it (behind the card). */
 :root[data-season='winter'] .hero-stage { position: relative; isolation: isolate; }

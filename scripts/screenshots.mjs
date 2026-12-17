@@ -5,6 +5,7 @@
 //
 // Uses the installed Google Chrome through Playwright (PW_CHANNEL=msedge for Edge). Every request outside
 // the local server is blocked, so nothing reaches Solana. Files: <out-dir>/<width>-<route>.png
+// WIDTHS=360,375,390,768,1024,1440,1920 picks other widths (default 375,768,1440).
 /* global document -- used only inside page.evaluate(), which runs in the browser */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -33,7 +34,7 @@ const ROUTES = [
   ['how-it-works', '/how-it-works'],
   ['not-found', '/no-such-page'],
 ];
-const SIZES = [[375, 812], [768, 1024], [1440, 900]];
+const SIZES = (process.env.WIDTHS ?? '375,768,1440').split(',').map(Number).map((w) => [w, w < 768 ? 812 : w < 1440 ? 1024 : 900]);
 
 const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || 'chrome' });
 for (const [w, h] of SIZES) {

@@ -351,6 +351,11 @@ a.market-card:active { transform: scale(0.99); transition-duration: 100ms; }
 .funding-labels b { color: var(--text); font-weight: 600; }
 .funding-track { height: 8px; border-radius: var(--radius-full); background: var(--surface-2); overflow: hidden; }
 .funding-track span { display: block; height: 100%; border-radius: var(--radius-full); background: var(--fund); }
+/* Any deposit shows at least a sliver; the label carries the exact figure. */
+.funding-track span.has-value { min-width: 3px; transition: width var(--dur-3) var(--ease); }
+@media (prefers-reduced-motion: reduce) { .funding-track span.has-value { transition: none; } }
+.funding-meta { display: flex; flex-wrap: wrap; gap: var(--sp-4) var(--sp-16); margin: var(--sp-8) 0 0; color: var(--text-2); font-size: var(--fs-14); }
+.funding-meta b { color: var(--text); font-family: var(--font-display); font-weight: 600; }
 .market-card .odds-track { height: 8px; }
 
 /* Featured card (Markets): two columns, the question on the left, the numbers on the right. */

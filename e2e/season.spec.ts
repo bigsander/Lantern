@@ -36,3 +36,17 @@ test('no snow with reduced motion, and the page still fits the screen', async ({
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(0);
 });
+
+test('with a wallet connected the header still fits at laptop width', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'laptop widths only');
+  for (const width of [1200, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/markets?state=connected');
+    await expect(page.locator('.balance-chip')).toBeVisible();
+    const fit = await page.evaluate(() => {
+      const h = document.querySelector('.header-inner')!;
+      return { page: document.documentElement.scrollWidth - document.documentElement.clientWidth, header: h.scrollWidth - h.clientWidth };
+    });
+    expect(fit, `at ${width}px`).toEqual({ page: 0, header: 0 });
+  }
+});

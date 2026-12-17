@@ -26,6 +26,8 @@ export type AnalyticsEvent =
   | 'Market shared'
   | 'Rank shared'
   | 'Search used'
+  | 'Filter changed'
+  | 'Market saved'
   | 'Returning visitor';
 
 type Props = Record<string, string>;

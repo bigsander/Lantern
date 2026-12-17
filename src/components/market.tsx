@@ -38,17 +38,40 @@ export function OddsBar({ yes, size = 'md', outcome }: { yes: number; size?: 'md
   );
 }
 
-export function FundingProgress({ raised, target, size = 'md' }: { raised: number; target: number; size?: 'md' | 'lg' }) {
-  const pct = Math.min(100, (raised / target) * 100);
+/**
+ * "% funded" without rounding a real deposit away: under 1% reads "<1%", under 10% gets one decimal
+ * (3.4%), otherwise whole percent. The bar uses the exact ratio.
+ */
+export function fmtFunded(ratio: number): string {
+  if (ratio > 0 && ratio < 0.01) return '<1%';
+  return ratio > 0 && ratio < 0.1 ? fmtPct(ratio, 1) : fmtPct(Math.min(ratio, 1));
+}
+
+/**
+ * Raised of target as a bar. The large size (shown under the big "% funded" figure) adds what's left
+ * and, while funding is open, the time left. Any deposit shows at least a sliver, so it never looks empty.
+ */
+export function FundingProgress({ raised, target, size = 'md', endsAt }: { raised: number; target: number; size?: 'md' | 'lg'; endsAt?: string }) {
+  const ratio = target > 0 ? raised / target : 0;
+  const pct = Math.min(100, ratio * 100);
+  const funded = fmtFunded(ratio);
+  const left = Math.max(0, target - raised);
   return (
     <div className={`funding funding-${size}`}>
       <div className="funding-labels">
         <span><b className="mono">{fmtUsdc(raised)}</b> raised</span>
         <span>of <b className="mono">{fmtUsdc(target)}</b> USDC</span>
       </div>
-      <div className="funding-track" role="progressbar" aria-valuemin={0} aria-valuemax={target} aria-valuenow={raised} aria-label="Vault funding">
-        <span style={{ width: `${pct}%` }} />
+      <div className="funding-track" role="progressbar" aria-valuemin={0} aria-valuemax={target} aria-valuenow={raised} aria-label="Vault funding"
+        aria-valuetext={`${funded} funded: ${fmtUsdc(raised)} of ${fmtUsdc(target)} USDC`}>
+        <span style={{ width: `${pct}%` }} className={raised > 0 ? 'has-value' : undefined} />
       </div>
+      {size === 'lg' && (
+        <p className="funding-meta">
+          <span><b className="mono">{fmtUsdc(left)}</b> USDC to go</span>
+          {endsAt && <span>Ends <RelTime iso={endsAt} /></span>}
+        </p>
+      )}
     </div>
   );
 }
@@ -122,7 +145,7 @@ export function MarketCard({ m, preview = false, featured = false }: { m: Market
         <>
           <div className="card-figure">
             <div>
-              <span className="figure-big mono">{m.stage === 'cancelled' ? 'Not funded' : fmtPct(m.fundingRaised / m.fundingTarget)}</span>
+              <span className="figure-big mono">{m.stage === 'cancelled' ? 'Not funded' : fmtFunded(m.fundingRaised / m.fundingTarget)}</span>
               <span className="figure-label">{m.stage === 'cancelled' ? 'backers can withdraw in full' : 'funded'}</span>
             </div>
             {m.stage === 'funding' && (
