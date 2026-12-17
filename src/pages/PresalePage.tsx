@@ -1,0 +1,452 @@
+import { useCallback, useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { Link } from 'react-router';
+import { toast } from 'sonner';
+import { AlertTriangle, Copy, ExternalLink, Info, RefreshCw } from 'lucide-react';
+import { EXPLORER_ACCOUNT_URL, EXPLORER_NAME, EXPLORER_TX_URL, IS_DEVNET, ON_CHAIN, PREVIEW_TOOLS } from '../config';
+import {
+  HARD_CAP_SOL, MAX_CONTRIBUTION_SOL, MIN_CONTRIBUTION_SOL, PRESALE_END_ISO, PRESALE_MODEL, PRESALE_START_ISO, PRESALE_WALLET_ADDRESS,
+  TOKENS_PER_SOL, TOTAL_PRESALE_TOKENS,
+} from '../config/presale';
+import {
+  allocationTokens, checkContribution, configProblems, FIXED_RATE_MAX_TOKENS, formatSol, HARD_CAP_LAMPORTS, isPresaleAddressSet,
+  parseSol, PRESALE_END_MS, PRESALE_START_MS, presaleStatus, type PresaleStatus,
+} from '../lib/presale';
+import {
+  contributionOf, forgetPresaleReads, isValidAddress, PresaleSendError, readPresaleAccount, sendContribution,
+  type Contribution, type PresaleAccount, type SendStage,
+} from '../lib/presaleChain';
+import { LANTERN_SYMBOL, LANTERN_TIERS, EARLY_LP_MIN_BALANCE, rebateShare } from '../config/lanternToken';
+import { fmtTokens } from '../components/LanternUtility';
+import { useLanternWallet } from '../wallet/WalletContext';
+import { WalletAction } from '../components/ui';
+import { Icon } from '../components/Icon';
+import { Address } from '../components/Address';
+import { QrCode } from '../components/QrCode';
+import { RelTime } from '../components/RelTime';
+import { TxLink } from '../components/TxLink';
+import { copyWithToast } from '../lib/clipboard';
+import { describeWalletError } from '../lib/walletErrors';
+import { track } from '../lib/analytics';
+import { usePageMeta } from '../lib/pageMeta';
+import { fmtDate, fmtPct } from '../lib/format';
+import { refreshNow } from '../protocol/store';
+
+/**
+ * $LANTERN presale. Settings: src/config/presale.ts. Contributions are plain SOL transfers to the
+ * presale wallet; every figure here is read from Solana (nothing is estimated except allocations).
+ */
+
+const QUICK = ['0.5', '1', '2', '5'];
+const fixedRate = PRESALE_MODEL === 'fixed_rate';
+const STATUS_LABEL: Record<PresaleStatus, string> = { live: 'Live', upcoming: 'Upcoming', ended: 'Ended' };
+
+type Load<T> = { status: 'idle' | 'loading' | 'ok' | 'error'; value?: T; error?: string };
+
+function useNow(ms: number) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), ms);
+    return () => clearInterval(t);
+  }, [ms]);
+  return now;
+}
+
+/** The presale wallet's balance: on load, every 60 s while the tab is visible, and on Refresh. */
+function usePresaleAccount(enabled: boolean) {
+  const [state, setState] = useState<Load<PresaleAccount>>({ status: enabled ? 'loading' : 'idle' });
+  const load = useCallback((force = false) => {
+    if (!enabled) return;
+    setState((s) => ({ ...s, status: s.value ? s.status : 'loading' }));
+    readPresaleAccount(force).then(
+      (value) => setState({ status: 'ok', value }),
+      () => setState((s) => ({ ...s, status: 'error', error: 'Couldn’t read the presale wallet from Solana.' })),
+    );
+  }, [enabled]);
+  useEffect(() => {
+    load();
+    const t = setInterval(() => {
+      if (document.visibilityState === 'visible') load();
+    }, 60_000);
+    return () => clearInterval(t);
+  }, [load]);
+  return { ...state, reload: load };
+}
+
+/** SOL one wallet has sent to the presale wallet (null address: nothing to read). */
+function useContribution(address: string | null) {
+  const [state, setState] = useState<Load<Contribution> & { address?: string }>({ status: 'idle' });
+  const load = useCallback((force = false) => {
+    if (!address) return setState({ status: 'idle' });
+    setState((s) => ({ status: 'loading', address, value: s.address === address ? s.value : undefined }));
+    contributionOf(address, force).then(
+      (value) => setState({ status: 'ok', value, address }),
+      () => setState({ status: 'error', address, error: 'Couldn’t read this wallet’s transfers from Solana.' }),
+    );
+  }, [address]);
+  useEffect(() => load(), [load]);
+  return { ...state, reload: load };
+}
+
+function Countdown({ status, now }: { status: PresaleStatus; now: number }) {
+  const target = status === 'live' ? PRESALE_END_MS : status === 'upcoming' && Number.isFinite(PRESALE_START_MS) ? PRESALE_START_MS : NaN;
+  if (status === 'ended')
+    return <p className="presale-countdown"><span className="muted">Closed</span> <b>{Number.isFinite(PRESALE_END_MS) ? fmtDate(PRESALE_END_ISO) : ''}</b></p>;
+  if (!Number.isFinite(target)) return <p className="presale-countdown"><span className="muted">Opening soon</span></p>;
+  const left = Math.max(0, Math.floor((target - now) / 1000));
+  const parts: [number, string][] = [[Math.floor(left / 86_400), 'd'], [Math.floor((left % 86_400) / 3_600), 'h'], [Math.floor((left % 3_600) / 60), 'm'], [left % 60, 's']];
+  return (
+    <div className="presale-countdown">
+      <span className="muted">{status === 'live' ? 'Ends in' : 'Opens in'}</span>
+      <span className="countdown-parts" role="timer" aria-label={`${parts.map(([v, u]) => `${v}${u}`).join(' ')}`}>
+        {parts.map(([v, u]) => <span key={u}><b className="mono">{String(v).padStart(2, '0')}</b>{u}</span>)}
+      </span>
+      <span className="muted countdown-date">{fmtDate(status === 'live' ? PRESALE_END_ISO : PRESALE_START_ISO)}</span>
+    </div>
+  );
+}
+
+const STAGE_TEXT: Record<SendStage, string> = {
+  checking: 'Checking the transfer…',
+  signing: 'Approve the transfer in your wallet…',
+  sending: 'Sending…',
+  confirming: 'Confirming on Solana…',
+};
+const ERROR_TITLE: Record<PresaleSendError['kind'], string> = {
+  refused: 'Not sent',
+  rejected: 'Transaction declined',
+  wallet: 'Wallet error: not sent',
+  failed: 'Transfer failed',
+  expired: 'Transfer expired: not sent',
+  unknown: 'Not confirmed yet',
+};
+
+function SafetyBanner() {
+  return (
+    <div className="presale-safety" role="note">
+      <Icon as={AlertTriangle} size="md" />
+      <p>
+        <b>Send SOL only from a self-custody Solana wallet</b> (Phantom, Solflare, Backpack). Do <b>not</b> send SOL from an exchange
+        (Binance, Kraken, Coinbase…): exchange wallets can’t receive your {LANTERN_SYMBOL} distribution.
+      </p>
+    </div>
+  );
+}
+
+function Metric({ label, children }: { label: string; children: ReactNode }) {
+  return <div><dt>{label}</dt><dd>{children}</dd></div>;
+}
+
+export default function PresalePage() {
+  usePageMeta('/presale');
+  const w = useLanternWallet();
+  const now = useNow(1000);
+  const problems = useMemo(configProblems, []);
+  const addressSet = isPresaleAddressSet();
+  // On-chain builds read the presale wallet; the preview ledger has no chain to read.
+  const reads = ON_CHAIN && addressSet;
+  // A presale that can't take contributions (setup incomplete) never shows as live.
+  const status: PresaleStatus = problems.length ? (presaleStatus(now) === 'ended' ? 'ended' : 'upcoming') : presaleStatus(now);
+
+  const account = usePresaleAccount(reads);
+  const connected = w.status === 'connected' && w.address ? w.address : null;
+  const mine = useContribution(reads ? connected : null);
+  const raised = account.value?.lamports ?? null;
+  const pct = raised == null ? 0 : Math.min(100, Number((raised * 10_000n) / HARD_CAP_LAMPORTS) / 100);
+
+  return (
+    <div className="container page presale-page">
+      <header className="presale-head">
+        <div>
+          <h1>
+            {LANTERN_SYMBOL} Presale <span className={`presale-badge is-${status}`}>{status === 'live' && <span className="live-dot" aria-hidden />}{STATUS_LABEL[status]}</span>
+          </h1>
+          <p className="lede">
+            Send SOL from your own wallet. Every contribution is a public transfer on Solana, and {LANTERN_SYMBOL} goes to the wallet that sent it.
+          </p>
+        </div>
+        <Countdown status={status} now={now} />
+      </header>
+
+      {PREVIEW_TOOLS && problems.length > 0 && (
+        <div className="presale-setup" role="note">
+          <p><b>Setup before going live</b> (shown in dev and preview builds only). Sending stays off until each is fixed in <code>src/config/presale.ts</code>:</p>
+          <ul>{problems.map((p) => <li key={p}>{p}</li>)}</ul>
+        </div>
+      )}
+      {!ON_CHAIN && (
+        <p className="panel-hint presale-note"><Icon as={Info} /> <span>Preview build: nothing is read from Solana and nothing can be sent. The live site and devnet builds read the presale wallet.</span></p>
+      )}
+      {IS_DEVNET && (
+        <p className="panel-hint presale-note"><Icon as={Info} /> <span>Devnet build: contributions here are devnet SOL, with no value.</span></p>
+      )}
+
+      <section className="card presale-progress" aria-labelledby="raised-title">
+        <div className="presale-progress-head">
+          <h2 id="raised-title" className="section-title">Raised</h2>
+          {reads && (
+            <span className="presale-updated">
+              {account.value && <span className="muted">Updated <RelTime iso={new Date(account.value.at).toISOString()} /></span>}
+              <button type="button" className="icon-btn" aria-label="Refresh the amount raised" onClick={() => account.reload(true)} disabled={account.status === 'loading'}>
+                <Icon as={RefreshCw} />
+              </button>
+            </span>
+          )}
+        </div>
+        <p className="presale-raised">
+          <b className="mono">{raised == null ? (account.status === 'loading' ? '…' : '–') : formatSol(raised, 3)}</b> SOL
+          <span className="muted"> of {formatSol(HARD_CAP_LAMPORTS)} SOL hard cap</span>
+          <span className="presale-pct mono">{raised == null ? '' : fmtPct(pct / 100, pct > 0 && pct < 10 ? 1 : 0)}</span>
+        </p>
+        <div className="funding-track presale-track" role="progressbar" aria-label="SOL raised of the hard cap" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}>
+          <span style={{ width: `${pct}%` }} />
+        </div>
+        <p className="field-hint">
+          {account.status === 'error' ? account.error
+            : reads ? 'The presale wallet’s SOL balance, read from Solana.'
+            : addressSet ? 'Read from Solana on the live site.' : 'Shown once the presale wallet is published.'}
+        </p>
+        <dl className="presale-metrics">
+          <Metric label="Rate">{fixedRate ? <>1 SOL = <b className="mono">{fmtTokens(TOKENS_PER_SOL)}</b> {LANTERN_SYMBOL}</> : <>Pro rata: <b className="mono">{fmtTokens(TOTAL_PRESALE_TOKENS)}</b> {LANTERN_SYMBOL} shared</>}</Metric>
+          <Metric label="Per contribution">min <b className="mono">{MIN_CONTRIBUTION_SOL}</b> SOL</Metric>
+          <Metric label="Per wallet">max <b className="mono">{MAX_CONTRIBUTION_SOL}</b> SOL</Metric>
+          <Metric label="Hard cap"><b className="mono">{fmtTokens(HARD_CAP_SOL)}</b> SOL{fixedRate && <span className="muted"> · {fmtTokens(FIXED_RATE_MAX_TOKENS)} {LANTERN_SYMBOL}</span>}</Metric>
+          <Metric label="Presale wallet">
+            {addressSet ? (
+              <span className="presale-wallet-ref">
+                <Address address={PRESALE_WALLET_ADDRESS} kind="Presale wallet address" />
+                <a href={EXPLORER_ACCOUNT_URL(PRESALE_WALLET_ADDRESS)} target="_blank" rel="noopener noreferrer">Verify on {EXPLORER_NAME} <Icon as={ExternalLink} /></a>
+              </span>
+            ) : <span className="muted">Not published yet</span>}
+          </Metric>
+        </dl>
+      </section>
+
+      <div className="presale-grid">
+        <ContributeBox status={status} problems={problems.length > 0} account={account} mine={mine} raised={raised} />
+        <div className="presale-side">
+          <YourContribution connected={connected} reads={reads} mine={mine} raised={raised} />
+          <section className="card" aria-labelledby="dist-title">
+            <h2 id="dist-title" className="section-title">How distribution works</h2>
+            <ol className="facts">
+              <li><b>Send SOL</b> from Phantom, Solflare or another self-custody wallet while the presale is live.</li>
+              <li><b>Every contribution is recorded on Solana</b> as a transfer to the presale wallet. When the presale closes, a snapshot adds up the SOL each wallet sent.</li>
+              <li><b>{LANTERN_SYMBOL} goes to the exact wallet that sent the SOL</b> at TGE (the token launch), {fixedRate ? `at ${fmtTokens(TOKENS_PER_SOL)} per SOL` : 'split by each wallet’s share of all SOL sent'}.</li>
+            </ol>
+          </section>
+          <section className="card" aria-labelledby="util-title">
+            <h2 id="util-title" className="section-title">What {LANTERN_SYMBOL} is for</h2>
+            <ul className="presale-utility">
+              <li><b>Weekly USDC fee rebate</b>: up to {fmtPct(rebateShare(LANTERN_TIERS[LANTERN_TIERS.length - 1]))} of the protocol’s fee on your own trades, by holding tier. <span className="tag tag-accent">At launch</span></li>
+              <li><b>Early LP access</b>: wallets holding {fmtTokens(EARLY_LP_MIN_BALANCE)}+ are marked Early LP on vaults being funded; a holder-only window is planned. <span className="tag tag-accent">Badge at launch</span></li>
+              <li><b>Lower trading fees</b> through staking tiers. <span className="tag tag-muted">Planned</span></li>
+              <li><b>LP boost</b>: part of the protocol’s fees paid on top to LPs who also stake. <span className="tag tag-muted">Planned</span></li>
+            </ul>
+            <p className="field-hint">Rebates come from the protocol’s share of trading fees, paid in USDC. Lantern markets themselves run 100% in USDC. <Link to="/vault">More on {LANTERN_SYMBOL}</Link></p>
+          </section>
+        </div>
+      </div>
+
+      <p className="presale-risk">
+        <Icon as={Info} />
+        <span>
+          Contributions go to a wallet controlled by the Lantern team. Nothing on-chain enforces the rate, the caps or the distribution: the team sends {LANTERN_SYMBOL} to each
+          contributing wallet from the snapshot. Tokens can lose all their value and nothing here is a promise of profit. Only send what you can afford to lose, and check
+          that taking part is allowed where you live.
+        </span>
+      </p>
+    </div>
+  );
+}
+
+function ContributeBox({ status, problems, account, mine, raised }: {
+  status: PresaleStatus; problems: boolean; account: ReturnType<typeof usePresaleAccount>; mine: ReturnType<typeof useContribution>; raised: bigint | null;
+}) {
+  const w = useLanternWallet();
+  const [method, setMethod] = useState<'wallet' | 'manual'>('wallet');
+  const [amount, setAmount] = useState('');
+  const [stage, setStage] = useState<SendStage | null>(null);
+  const [result, setResult] = useState<{ ok: boolean; title: string; text: string; signature: string | null } | null>(null);
+  const amountId = useId();
+  const addressSet = isPresaleAddressSet();
+
+  const lamports = parseSol(amount);
+  const walletLamports = ON_CHAIN && w.sol != null ? BigInt(Math.floor(w.sol * 1e9)) : null;
+  const contributed = mine.value?.lamports ?? 0n;
+  const check = checkContribution(lamports, { contributed, raised, walletLamports });
+  const estimate = lamports > 0n ? allocationTokens(lamports, fixedRate ? 0n : (raised ?? 0n) + lamports) : 0;
+
+  const blocked =
+    !ON_CHAIN ? 'Sending is off in the preview build'
+    : !addressSet || problems ? 'The presale isn’t open yet'
+    : status === 'upcoming' ? 'The presale hasn’t opened yet'
+    : status === 'ended' ? 'The presale has ended'
+    : account.status === 'error' ? 'Couldn’t read the presale wallet'
+    : !account.value ? 'Checking the presale wallet…'
+    : !account.value.isWallet ? 'The presale address isn’t a wallet'
+    : w.status === 'connected' && mine.status === 'loading' ? 'Checking your earlier contributions…'
+    : check.error;
+
+  const send = async () => {
+    if (stage) return;
+    setResult(null);
+    track('Transaction started', { action: 'presale' });
+    const id = toast.loading('Confirm in your wallet', { description: `Send ${formatSol(lamports)} SOL to the ${LANTERN_SYMBOL} presale` });
+    const view = (sig: string) => ({ label: `View on ${EXPLORER_NAME}`, onClick: () => window.open(EXPLORER_TX_URL(sig), '_blank', 'noopener,noreferrer') });
+    try {
+      const signature = await sendContribution(lamports, setStage);
+      const text = `${formatSol(lamports)} SOL sent to the presale wallet. Your estimated allocation updates in a moment.`;
+      toast.success('Contribution confirmed', { id, description: text, action: view(signature) });
+      setResult({ ok: true, title: 'Contribution confirmed', text, signature });
+      track('Transaction confirmed', { action: 'presale' });
+      setAmount('');
+    } catch (e) {
+      const err = e instanceof PresaleSendError ? e : null;
+      const f = err ? { title: ERROR_TITLE[err.kind], description: err.message } : describeWalletError(e, 'transaction');
+      toast.error(f.title, { id, description: f.description, action: err?.signature ? view(err.signature) : undefined });
+      setResult({ ok: false, title: f.title, text: f.description, signature: err?.signature ?? null });
+      track('Transaction failed', { action: 'presale', reason: f.title });
+    } finally {
+      setStage(null);
+      forgetPresaleReads(w.address ?? undefined);
+      account.reload(true);
+      mine.reload(true);
+      refreshNow().catch(() => {});
+    }
+  };
+
+  return (
+    <section className="panel presale-buy" aria-labelledby="buy-title">
+      <h2 id="buy-title" className="panel-title">Contribute</h2>
+      <SafetyBanner />
+      <div className="segmented segmented-md" role="group" aria-label="How to send">
+        <button type="button" className="segmented-btn" aria-pressed={method === 'wallet'} onClick={() => setMethod('wallet')}>Send from wallet</button>
+        <button type="button" className="segmented-btn" aria-pressed={method === 'manual'} onClick={() => setMethod('manual')}>Send manually</button>
+      </div>
+
+      {method === 'wallet' ? (
+        <>
+          <div className="field">
+            <div className="field-row">
+              <label htmlFor={amountId}>Amount</label>
+              {w.status === 'connected' && w.sol != null && <span className="field-hint">Balance <b className="mono">{w.sol.toLocaleString('en-US', { maximumFractionDigits: 4 })}</b> SOL</span>}
+            </div>
+            <div className="amount-input">
+              <input id={amountId} inputMode="decimal" autoComplete="off" placeholder="0" value={amount} disabled={!!stage}
+                onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1'))} />
+              <span className="amount-unit">SOL</span>
+            </div>
+            <div className="quick-amounts" role="group" aria-label="Quick amounts">
+              {QUICK.map((q) => (
+                <button key={q} type="button" className="btn btn-secondary btn-sm" aria-pressed={amount === q} disabled={!!stage} onClick={() => setAmount(q)}>{q} SOL</button>
+              ))}
+            </div>
+          </div>
+          <dl className="quote">
+            <div><dt>You send</dt><dd className="mono">{lamports > 0n ? `${formatSol(lamports)} SOL` : '–'}</dd></div>
+            <div><dt>Estimated {LANTERN_SYMBOL} at TGE</dt><dd className="mono">{estimate > 0 ? fmtTokens(estimate) : '–'}</dd></div>
+            <div><dt>Limits</dt><dd>{MIN_CONTRIBUTION_SOL}–{MAX_CONTRIBUTION_SOL} SOL per wallet</dd></div>
+          </dl>
+          {!fixedRate && <p className="field-hint">Pro rata: the estimate assumes no one else sends more; the final share depends on the total raised.</p>}
+          <WalletAction label="Send SOL to Presale" onClick={send} disabledReason={blocked} busy={!!stage} />
+          {stage && <p className="panel-hint" role="status"><span className="spinner" aria-hidden /> {STAGE_TEXT[stage]}</p>}
+          {!stage && result && (
+            <p className={`panel-hint${result.ok ? '' : ' panel-hint-warn'}`} role="status">
+              <span><b>{result.title}.</b> {result.text}{result.signature && <> <a href={EXPLORER_TX_URL(result.signature)} target="_blank" rel="noopener noreferrer">View on {EXPLORER_NAME} <Icon as={ExternalLink} /></a></>}</span>
+            </p>
+          )}
+          {w.status === 'connected' && contributed > 0n && !stage && (
+            <p className="field-hint">This wallet has sent {formatSol(contributed)} SOL so far; it can send up to {formatSol(check.maxLamports)} SOL more.</p>
+          )}
+        </>
+      ) : (
+        <div className="presale-manual">
+          {addressSet ? (
+            <>
+              <p className="field-hint">Send SOL to this address from a self-custody wallet. The same limits apply ({MIN_CONTRIBUTION_SOL}–{MAX_CONTRIBUTION_SOL} SOL per wallet), and {LANTERN_SYMBOL} goes to the wallet you send from.</p>
+              <div className="presale-address">
+                <code className="mono">{PRESALE_WALLET_ADDRESS}</code>
+                <button type="button" className="btn btn-secondary btn-sm" onClick={() => copyWithToast(PRESALE_WALLET_ADDRESS, 'Presale address')}>
+                  <Icon as={Copy} /> Copy address
+                </button>
+              </div>
+              <div className="presale-qr"><QrCode value={PRESALE_WALLET_ADDRESS} label={`QR code of the presale address ${PRESALE_WALLET_ADDRESS}`} /></div>
+              <p className="field-hint">Check the address on your wallet’s confirmation screen before you send. After sending, look it up under Your contribution.</p>
+            </>
+          ) : (
+            <p className="muted">The presale address appears here once it’s published.</p>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function ContributionResult({ c, raised }: { c: Contribution; raised: bigint | null }) {
+  const tokens = allocationTokens(c.lamports, fixedRate ? 0n : raised ?? c.lamports);
+  return (
+    <>
+      <dl className="quote">
+        <div><dt>SOL sent</dt><dd className="mono">{formatSol(c.lamports)} SOL</dd></div>
+        <div><dt>Estimated {LANTERN_SYMBOL}</dt><dd className="mono">{c.lamports > 0n ? fmtTokens(tokens) : '–'}</dd></div>
+      </dl>
+      {c.txs.length > 0 && (
+        <ol className="activity-list presale-txs">
+          {c.txs.map((t) => (
+            <li key={t.signature} className="activity-row">
+              <span className="activity-what">{formatSol(t.lamports)} SOL</span>
+              <span className="activity-meta">{t.time && <RelTime iso={new Date(t.time * 1000).toISOString()} />}<TxLink sig={t.signature} /></span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {!c.complete && <p className="field-hint">This wallet has a long history, so only its recent transactions were checked: the total may be higher.</p>}
+      {!fixedRate && c.lamports > 0n && <p className="field-hint">Pro rata: the estimate uses the amount raised so far and changes as others contribute.</p>}
+    </>
+  );
+}
+
+function YourContribution({ connected, reads, mine, raised }: {
+  connected: string | null; reads: boolean; mine: ReturnType<typeof useContribution>; raised: bigint | null;
+}) {
+  const w = useLanternWallet();
+  const [input, setInput] = useState('');
+  const [lookup, setLookup] = useState<string | null>(null);
+  const other = useContribution(reads ? lookup : null);
+  const inputId = useId();
+  const invalid = input.trim() !== '' && !isValidAddress(input.trim());
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    const a = input.trim();
+    if (a && isValidAddress(a)) setLookup(a);
+  };
+  return (
+    <section className="card presale-mine" aria-labelledby="mine-title">
+      <h2 id="mine-title" className="section-title">Your contribution</h2>
+      {!reads ? (
+        <p className="muted">Contributions are read from Solana once the presale wallet is published{ON_CHAIN ? '' : ', on the live site'}.</p>
+      ) : connected ? (
+        mine.status === 'error' ? <p className="panel-hint panel-hint-warn">{mine.error} <button type="button" className="link-btn" onClick={() => mine.reload(true)}>Try again</button></p>
+        : mine.value ? <ContributionResult c={mine.value} raised={raised} />
+        : <p className="panel-hint" role="status"><span className="spinner" aria-hidden /> Reading your transfers to the presale wallet…</p>
+      ) : (
+        <p className="muted">
+          <button type="button" className="link-btn" onClick={() => w.openModal('connect')}>Connect your wallet</button> to see what it has sent, or check any address below.
+        </p>
+      )}
+      {reads && (
+        <form className="field presale-lookup" onSubmit={submit}>
+          <label htmlFor={inputId}>Check any wallet address</label>
+          <div className="presale-lookup-row">
+            <input id={inputId} className="mono" autoComplete="off" spellCheck={false} placeholder="Wallet address" value={input}
+              onChange={(e) => setInput(e.target.value)} aria-invalid={invalid || undefined} />
+            <button type="submit" className="btn btn-secondary" disabled={!input.trim() || invalid || other.status === 'loading'}>Check</button>
+          </div>
+          {invalid && <p className="field-error">That isn’t a Solana address.</p>}
+          {lookup && other.status === 'loading' && <p className="panel-hint" role="status"><span className="spinner" aria-hidden /> Reading transfers…</p>}
+          {lookup && other.status === 'error' && <p className="panel-hint panel-hint-warn">{other.error}</p>}
+          {lookup && other.value && other.address === lookup && <ContributionResult c={other.value} raised={raised} />}
+        </form>
+      )}
+    </section>
+  );
+}

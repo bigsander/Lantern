@@ -11,6 +11,7 @@ import { LanternWalletProvider } from './wallet/WalletContext';
 import { AppShell } from './components/shell';
 import LandingPage from './pages/LandingPage';
 import { initAnalytics } from './lib/analytics';
+import { PRESALE_ENABLED } from './config/presale';
 
 // After a redeploy, a tab that's still open points at the previous build's page files, which are gone,
 // so opening another page would fail and leave a blank screen. Vite reports the failed import here:
@@ -39,6 +40,7 @@ const LeaderboardPage = lazy(() => import('./pages/LeaderboardPage'));
 const HowItWorksPage = lazy(() => import('./pages/StaticPages').then((m) => ({ default: m.HowItWorksPage })));
 const NotFoundPage = lazy(() => import('./pages/StaticPages').then((m) => ({ default: m.NotFoundPage })));
 const TermsPage = lazy(() => import('./pages/StaticPages').then((m) => ({ default: m.TermsPage })));
+const PresalePage = lazy(() => import('./pages/PresalePage'));
 const PrivacyPage = lazy(() => import('./pages/StaticPages').then((m) => ({ default: m.PrivacyPage })));
 
 // Product analytics, if a provider is configured (src/lib/analytics.ts); nothing loads otherwise.
@@ -58,6 +60,7 @@ createRoot(document.getElementById('root')!).render(
             <Route path="propose" element={<ProposePage />} />
             <Route path="portfolio" element={<PortfolioPage />} />
             <Route path="leaderboard" element={<LeaderboardPage />} />
+            {PRESALE_ENABLED && <Route path="presale" element={<PresalePage />} />}
             <Route path="how-it-works" element={<HowItWorksPage />} />
             <Route path="terms" element={<TermsPage />} />
             <Route path="privacy" element={<PrivacyPage />} />
