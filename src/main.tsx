@@ -6,11 +6,14 @@ import './styles/tokens.css';
 import './styles/base.css';
 import './styles/components.css';
 import './styles/pages.css';
+// Winter edition, active only between the dates in src/config/season.ts. Remove this line to drop it.
+import './styles/season.css';
 import { Toaster } from './components/Toaster';
 import { LanternWalletProvider } from './wallet/WalletContext';
 import { AppShell } from './components/shell';
 import LandingPage from './pages/LandingPage';
 import { initAnalytics } from './lib/analytics';
+import { applySeason } from './lib/season';
 
 // After a redeploy, a tab that's still open points at the previous build's page files, which are gone,
 // so opening another page would fail and leave a blank screen. Vite reports the failed import here:
@@ -43,6 +46,7 @@ const PrivacyPage = lazy(() => import('./pages/StaticPages').then((m) => ({ defa
 
 // Product analytics, if a provider is configured (src/lib/analytics.ts); nothing loads otherwise.
 initAnalytics();
+applySeason();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

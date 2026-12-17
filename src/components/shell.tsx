@@ -1,6 +1,6 @@
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { Suspense, useEffect, useState } from 'react';
-import { AlertTriangle, ExternalLink, WifiOff, Wallet } from 'lucide-react';
+import { AlertTriangle, ExternalLink, Snowflake, WifiOff, Wallet } from 'lucide-react';
 import { useLanternWallet } from '../wallet/WalletContext';
 import { CLUSTER_LABEL, DEVNET_EXPLORER_ACCOUNT_URL, DEVNET_PROGRAM_ID, EXPLORER_ACCOUNT_URL, IS_DEVNET, IS_MAINNET, PROGRAM_ID, USDC_LABEL } from '../config';
 import { fmtUsdc, shortAddress } from '../lib/format';
@@ -11,6 +11,8 @@ import { TokenBanner } from './TokenRebate';
 import { LanternUtilityButton } from './LanternUtility';
 import { PRIVACY, TERMS } from '../content/legal';
 import { SOCIAL_LINKS } from '../content/social';
+import { SEASON } from '../config/season';
+import { SEASON_ACTIVE } from '../lib/season';
 
 /** Lantern logo (mark + outlined wordmark), drawn in currentColor. Pass `label` where no text names it. */
 export function LanternLogo({ height = 22, label }: { height?: number; label?: string }) {
@@ -97,6 +99,7 @@ export function AppHeader() {
               Devnet beta
             </Link>
           )}
+          {SEASON_ACTIVE && <span className="season-chip"><Icon as={Snowflake} /> {SEASON.label}</span>}
         </div>
         <MainNav />
         <div className="header-actions">

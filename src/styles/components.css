@@ -124,6 +124,14 @@
 .token-banner { background: var(--bg-raised); color: var(--text-2); }
 .token-banner svg { color: var(--text-2); flex-shrink: 0; }
 .token-banner .icon-btn { margin-right: calc(-1 * var(--sp-8)); }
+.token-banner .net-banner-inner { padding-top: var(--sp-4); padding-bottom: var(--sp-4); }
+/* The close button keeps its 44px target without making the banner taller. */
+.token-banner .icon-btn { margin-top: calc(-1 * var(--sp-8)); margin-bottom: calc(-1 * var(--sp-8)); }
+.token-banner p { min-width: 0; }
+.banner-link { margin-left: var(--sp-4); font-weight: 700; white-space: nowrap; }
+.banner-short { display: none; }
+@media (max-width: 1099px) { .banner-long { display: none; } .banner-short { display: inline; } }
+@media (max-width: 719px) { .token-banner .net-banner-inner { flex-wrap: nowrap; } .token-banner .net-banner-inner > svg { display: none; } }
 .token-steps { margin: var(--sp-12) 0 0; font-size: var(--fs-14); }
 .token-ca { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-16); }
 .token-ca a { display: inline-flex; align-items: center; gap: var(--sp-4); font-size: var(--fs-14); }
@@ -235,8 +243,9 @@ body:has(.mobile-action-bar) .site-footer { padding-bottom: var(--sp-32); }
 @media (max-width: 1023px), (pointer: coarse) { .filter-tab { min-height: 44px; } }
 @media (max-width: 719px) {
   .filter-tabs { gap: var(--sp-8); margin-bottom: var(--sp-16); }
-  .filter-tab { padding: 0 var(--sp-12); }
+  .filter-tab { padding: 0 var(--sp-12); flex-shrink: 0; }
 }
+.filter-tab { transition: background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease); }
 
 /* ---------- Badges & tags ---------- */
 .stage-badge { display: inline-flex; align-items: center; height: 24px; padding: 0 var(--sp-12); border-radius: var(--radius-full); font-size: var(--fs-12); font-weight: 700; white-space: nowrap; }
@@ -255,23 +264,32 @@ body:has(.mobile-action-bar) .site-footer { padding-bottom: var(--sp-32); }
 @media (max-width: 639px) { .market-grid { grid-template-columns: minmax(0, 1fr); gap: var(--sp-12); } }
 
 .market-card {
-  /* A faint wash in the top-right corner, tinted by category (atmosphere, not an action colour). */
-  --wash: transparent;
+  position: relative; isolation: isolate;
   display: flex; flex-direction: column; gap: var(--sp-16); min-height: 262px; padding: var(--sp-16) var(--sp-16) var(--sp-16);
   background-color: var(--surface);
-  background-image: radial-gradient(ellipse 45% 55% at 100% 0%, var(--wash), transparent);
+  /* A faint sheen from the top edge and a 1px inner highlight: depth without colour (Yes/No keep teal and rose to themselves). */
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent 38%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
   border: 1px solid var(--line); border-radius: var(--radius);
   color: var(--text); text-decoration: none;
-  transition: border-color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease);
+  transition: border-color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease), box-shadow var(--dur-2) var(--ease), transform var(--dur-2) var(--ease);
 }
-.market-card[data-cat='Crypto'], .market-card[data-cat='Solana'] { --wash: var(--accent-soft); }
-.market-card[data-cat='Sports'] { --wash: var(--yes-soft); }
-.market-card[data-cat='Culture'] { --wash: var(--no-soft); }
-.market-card[data-cat='Tech'] { --wash: rgba(125, 211, 252, 0.14); }
-.market-card[data-cat='Lantern'] { --wash: rgba(255, 181, 71, 0.07); }
-/* Real links only (not previews or skeletons); colour and shadow only, so nothing moves. */
-a.market-card:hover { border-color: var(--hairline); background-color: #171d2a; box-shadow: 0 0 24px rgba(255, 181, 71, 0.16); color: var(--text); }
-.hero-card a.market-card:hover { box-shadow: var(--shadow-raised), 0 0 24px rgba(255, 181, 71, 0.16); }
+a.market-card:active { transform: scale(0.99); transition-duration: 100ms; }
+/* Hover only where there's a mouse (no stuck hover on phones): a hairline, a 1px lift, a soft shadow,
+   and a faint warm light that follows the pointer (--mx/--my, set by trackSpotlight). */
+@media (hover: hover) and (pointer: fine) {
+  a.market-card::before {
+    content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; opacity: 0;
+    background: radial-gradient(280px circle at var(--mx, 50%) var(--my, 0%), rgba(255, 181, 71, 0.07), transparent 70%);
+    transition: opacity var(--dur-2) var(--ease);
+  }
+  a.market-card:hover { border-color: var(--hairline); background-color: #161c28; transform: translateY(-1px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 18px 32px -22px rgba(0, 0, 0, 0.9); color: var(--text); }
+  a.market-card:hover::before { opacity: 1; }
+  .hero-card a.market-card:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), var(--shadow-raised); }
+}
+@media (prefers-reduced-motion: reduce) { a.market-card:hover, a.market-card:active { transform: none; } }
+/* Figures on cards and bars read as finance, not code: Space Grotesk with tabular digits. Mono stays for addresses. */
+.market-card .mono, .funding-labels .mono, .odds-labels .mono { font-family: var(--font-display); font-weight: 600; }
 .market-card:focus-visible { outline-offset: 3px; }
 .market-card.is-preview { min-height: 0; background-color: var(--bg-raised); }
 /* Devnet fixtures stay listed, dimmed, with a Test chip. */

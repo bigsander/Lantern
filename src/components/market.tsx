@@ -1,3 +1,4 @@
+import type { PointerEvent } from 'react';
 import { Link } from 'react-router';
 import { Users, Clock } from 'lucide-react';
 import type { Market, OutcomeLabel } from '../data/types';
@@ -7,6 +8,19 @@ import { Sparkline } from './charts';
 import { Skeleton, StageBadge } from './ui';
 import { Icon } from './Icon';
 import { RelTime } from './RelTime';
+
+/**
+ * Put on a container of market cards (onPointerMove): moves the hovered card's soft light to the
+ * pointer through two CSS variables. Mouse only; nothing re-renders.
+ */
+export function trackSpotlight(e: PointerEvent<HTMLElement>) {
+  if (e.pointerType !== 'mouse') return;
+  const card = (e.target as HTMLElement).closest<HTMLElement>('a.market-card');
+  if (!card) return;
+  const r = card.getBoundingClientRect();
+  card.style.setProperty('--mx', `${Math.round(e.clientX - r.left)}px`);
+  card.style.setProperty('--my', `${Math.round(e.clientY - r.top)}px`);
+}
 
 export function OddsBar({ yes, size = 'md', outcome }: { yes: number; size?: 'md' | 'lg'; outcome?: OutcomeLabel }) {
   const pct = Math.round(yes * 100);

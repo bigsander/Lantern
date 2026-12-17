@@ -11,10 +11,12 @@ import { EmptyState, ErrorState, FilterTabs, PageIntro, SearchBar, StatRow } fro
 import { Select } from '../components/Select';
 import { Icon } from '../components/Icon';
 import { usePageMeta } from '../lib/pageMeta';
-import { MarketCard, MarketCardSkeleton, isDevnetFixture } from '../components/market';
+import { MarketCard, MarketCardSkeleton, isDevnetFixture, trackSpotlight } from '../components/market';
 import { LanternMilestones } from '../components/LanternMilestones';
 import { SinceLastVisit } from '../components/SinceLastVisit';
-import { useWatchlist } from '../lib/watchlist';
+import { previousVisit, useWatchlist } from '../lib/watchlist';
+import { SEASON_ACTIVE } from '../lib/season';
+import { Snowfall } from '../components/Snowfall';
 
 type SortKey = 'trending' | 'closing' | 'newest' | 'funded' | 'volume';
 const SORTS: { value: SortKey; label: string }[] = [
@@ -60,8 +62,9 @@ function pickFrom(real: Market[]): Market | undefined {
 
 const STRIP_KEY = 'lantern.howto.dismissed';
 
+/** The three steps, for first-time visitors only (and until hidden): returning visitors go straight to markets. */
 function HowItWorksStrip() {
-  const [hidden, setHidden] = useState(() => localStorage.getItem(STRIP_KEY) === '1');
+  const [hidden, setHidden] = useState(() => previousVisit != null || localStorage.getItem(STRIP_KEY) === '1');
   if (hidden) return null;
   return (
     <section className="howto-strip" aria-label="How Lantern works">
@@ -117,24 +120,29 @@ export default function MarketsPage() {
   const sampleCount = all.filter((m) => m.sample).length;
 
   return (
-    <div className="container page">
+    <div className={`container page${SEASON_ACTIVE ? ' has-snow' : ''}`}>
+      <Snowfall variant="band" />
       <PageIntro title="Markets" lede="Back a question you care about, or trade the ones already funded. Every price is in USDC." />
-      {fixtureCount > 0 && fixtureCount < all.length && <p className="page-note mono">Devnet test markets are dimmed.</p>}
-      {sampleCount > 0 && <p className="page-note mono">Markets marked Sample show how Lantern works. They aren’t on-chain and aren’t counted in the totals.</p>}
+      {fixtureCount > 0 && fixtureCount < all.length && <p className="page-note">Devnet test markets are dimmed.</p>}
+      {sampleCount > 0 && <p className="page-note">Markets marked Sample show how Lantern works. They aren’t on-chain and aren’t counted in the totals.</p>}
       <SinceLastVisit />
-      <LanternMilestones markets={all} loading={markets.status === 'loading'} />
       <HowItWorksStrip />
 
-      <StatRow
-        label="Lantern at a glance"
-        loading={stats.status === 'loading'}
-        items={[
-          { label: 'Trading', value: stats.data?.live ?? '–' },
-          { label: 'Funding', value: stats.data?.funding ?? '–' },
-          { label: 'In vaults', value: stats.data ? fmtCompact(stats.data.vaultTotal) : '–', unit: 'USDC' },
-          { label: '24h volume', value: stats.data ? fmtCompact(stats.data.volume24h) : '–', unit: 'USDC' },
-        ]}
-      />
+      {/* Figures and $LANTERN milestones share one compact row, so markets start higher on the page. */}
+      <div className="markets-overview">
+        <StatRow
+          label="Lantern at a glance"
+          loading={stats.status === 'loading'}
+          mobileCols={2}
+          items={[
+            { label: 'Trading', value: stats.data?.live ?? '–' },
+            { label: 'Funding', value: stats.data?.funding ?? '–' },
+            { label: 'In vaults', value: stats.data ? fmtCompact(stats.data.vaultTotal) : '–', unit: 'USDC' },
+            { label: '24h volume', value: stats.data ? fmtCompact(stats.data.volume24h) : '–', unit: 'USDC' },
+          ]}
+        />
+        <LanternMilestones markets={all} loading={markets.status === 'loading'} />
+      </div>
 
       <div className="filters">
         <SearchBar value={query} onChange={setQuery} placeholder="Search markets" label="Search markets" />
@@ -144,14 +152,16 @@ export default function MarketsPage() {
         </div>
       </div>
 
-      <FilterTabs label="Market stage" options={stageOptions} value={stage} onChange={setStage} />
-      {(watchedCount > 0 || watchOnly) && (
-        <div className="filter-tabs watch-filter">
-          <button type="button" className="filter-tab" aria-pressed={watchOnly} onClick={() => setWatchOnly((v) => !v)}>
-            <Icon as={Star} /> Watching <span className="filter-count">{watchedCount}</span>
-          </button>
-        </div>
-      )}
+      <div className="filter-bar">
+        <FilterTabs label="Market stage" options={stageOptions} value={stage} onChange={setStage} />
+        {(watchedCount > 0 || watchOnly) && (
+          <div className="filter-tabs watch-filter">
+            <button type="button" className="filter-tab" aria-pressed={watchOnly} onClick={() => setWatchOnly((v) => !v)}>
+              <Icon as={Star} /> Watching <span className="filter-count">{watchedCount}</span>
+            </button>
+          </div>
+        )}
+      </div>
 
       <h2 className="sr-only">Market list</h2>
       {markets.status === 'loading' && (
@@ -188,14 +198,14 @@ export default function MarketsPage() {
       )}
 
       {featured && (
-        <section className="featured-row" aria-labelledby="featured-title">
+        <section className="featured-row" aria-labelledby="featured-title" onPointerMove={trackSpotlight}>
           <h2 id="featured-title" className="sr-only">Featured market</h2>
           <MarketCard m={featured} featured />
         </section>
       )}
 
       {gridMarkets.length > 0 && (
-        <div className="market-grid">
+        <div className="market-grid" onPointerMove={trackSpotlight}>
           {gridMarkets.map((m) => <MarketCard key={m.id} m={m} />)}
         </div>
       )}
