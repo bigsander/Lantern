@@ -7,6 +7,7 @@ import { expect, test, TRADING_MARKET } from './fixtures';
 const PAGES = [
   '/', '/markets', TRADING_MARKET, `${TRADING_MARKET}?state=connected`, '/vault', '/propose',
   '/portfolio', '/portfolio?state=connected', '/leaderboard', '/how-it-works', '/no-such-page',
+  '/wallet/E4229j6hfuhSNgvLcnqwLpXBZaEReLc5TQCuDbvphHHV', '/wallet/not-a-wallet',
 ];
 
 // A control with no name shows in the snapshot as its role alone, e.g. `- button [pressed]:`.

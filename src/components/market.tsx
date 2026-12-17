@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { Users, Clock } from 'lucide-react';
 import type { Market, OutcomeLabel } from '../data/types';
 import { IS_DEVNET } from '../config';
-import { fmtCents, fmtCompact, fmtCount, fmtPct, fmtUsdc, noWidow } from '../lib/format';
+import { fmtCents, fmtCompact, fmtCount, fmtPct, fmtUsdc, noWidow, nowMs } from '../lib/format';
 import { Sparkline } from './charts';
 import { Skeleton, StageBadge } from './ui';
 import { Icon } from './Icon';
@@ -83,8 +83,25 @@ function YesRing({ yes }: { yes: number }) {
   );
 }
 
+const DAY_MS = 86_400_000;
+/**
+ * Small facts for discovery, from the market's own on-chain dates: "New" for markets proposed in the last
+ * 3 days, "Ends soon" when trading or funding ends within 2 days. Never on sample markets: their dates
+ * are illustrations, not activity.
+ */
+function timeChip(m: Market): 'new' | 'soon' | null {
+  if (m.sample) return null;
+  const now = nowMs();
+  const end = m.stage === 'trading' ? Date.parse(m.closesAt) : m.stage === 'funding' ? Date.parse(m.fundingEndsAt) : NaN;
+  if (end > now && end - now < 2 * DAY_MS) return 'soon';
+  const created = Date.parse(m.createdAt);
+  if ((m.stage === 'funding' || m.stage === 'trading') && now - created >= 0 && now - created < 3 * DAY_MS) return 'new';
+  return null;
+}
+
 export function MarketCard({ m, preview = false, featured = false }: { m: Market; preview?: boolean; featured?: boolean }) {
   const test = isDevnetFixture(m.question);
+  const chip = preview ? null : timeChip(m);
   const size = featured ? 'lg' : 'md';
   const spark = featured ? { width: 220, height: 56 } : { width: 128, height: 40 };
   const body = (
@@ -94,6 +111,8 @@ export function MarketCard({ m, preview = false, featured = false }: { m: Market
           <span className="card-cat">{m.category}</span>
           {test && <span className="test-chip">Test</span>}
           {m.sample && <span className="test-chip" title="Shown to illustrate how Lantern works: not on-chain">Sample</span>}
+          {chip === 'new' && <span className="time-chip is-new">New</span>}
+          {chip === 'soon' && <span className="time-chip is-soon"><Icon as={Clock} /> Ends soon</span>}
         </span>
         <StageBadge stage={m.stage} />
       </div>

@@ -44,6 +44,7 @@ npm run typecheck      # TypeScript, no build
 npm run lint           # ESLint (eslint.config.js): app, server, api, scripts, keeper, tests; `-- --fix` for safe fixes
 npm run test:protocol  # math + ledger tests (Node 22.6+; writes/checks tests/protocol/vectors.json)
 npm run test:e2e       # browser tests (e2e/, Playwright) on the preview ledger, desktop + phone size; see below
+npm run screens -- ../lantern-screens/after   # full-page screenshots of every route at 375, 768 and 1440 px (needs a running dev server)
 npm run devnet:smoke   # real devnet transactions through the app's client (needs the deployer keypair; see below)
 npm run devnet:lifecycle  # every instruction on devnet: three short markets settled, cancelled and disputed (~4 min)
 npm run devnet:leaderboard  # checks leaderboard volume, shares and P/L against the chain itself
@@ -112,7 +113,7 @@ Off unless a provider is set at build time (Vercel → Settings → Environment 
 | Plausible | `VITE_ANALYTICS=plausible`, `VITE_ANALYTICS_DOMAIN=lanternmarkets.fun` | Paid (a few euros a month), EU-hosted; or self-hosted. Cookieless, same kind of data. |
 | Vercel Web Analytics | `VITE_ANALYTICS=vercel`, and switch Web Analytics on in the Vercel project | Page views on every plan; custom events need a paid plan. Cookieless. |
 
-Events (attempts and results are separate, so the funnel shows where people stop): `Market viewed` (market, stage), `Wallet connect opened`, `Wallet connected` (wallet app name, only for connections someone started), `Transaction started` / `Transaction confirmed` / `Transaction failed` (action such as buy, fund, propose, redeem; market; for failures the error's title), `Market shared` and `Rank shared` (X, copy, or the phone's share sheet). Every event also carries the network. No wallet address, amount or form text is ever sent. Page views come from the provider's script. In `npm run dev`, events are kept in `window.__lanternEvents` to check the wiring. If you switch analytics on, say so in your privacy notice (`src/content/legal.ts`).
+Events (attempts and results are separate, so the funnel shows where people stop): `Market viewed` (market, stage), `Wallet connect opened`, `Wallet connected` (wallet app name, only for connections someone started), `Transaction started` / `Transaction confirmed` / `Transaction failed` (action such as buy, fund, propose, redeem; market; for failures the error's title), `Market shared` and `Rank shared` (X, copy, or the phone's share sheet), `Search used` (that a search happened, never what was typed) and `Returning visitor` (roughly how long since the last visit). Every event also carries the network. No wallet address, amount or form text is ever sent. Page views come from the provider's script. In `npm run dev`, events are kept in `window.__lanternEvents` to check the wiring. If you switch analytics on, say so in your privacy notice (`src/content/legal.ts`).
 
 ## $LANTERN and the weekly fee rebate
 
@@ -190,12 +191,13 @@ Notes:
 | Route | Page |
 |---|---|
 | `/` | Landing |
-| `/markets` | Markets (app home): stats, search, category + sort, stage tabs, card grid |
-| `/markets/:id` | Market detail: price or curve chart, trade/fund/resolution panel, collateral breakdown, lifecycle |
+| `/markets` | Markets (app home): stats + milestones, search (`/` to focus), category, sort, stage tabs, card grid; every filter is in the address (`?q=`, `cat`, `sort`, `stage`, `watching=1`) |
+| `/markets/:id` | Market detail: price or curve chart, trade/fund/resolution panel, how it resolves (rules, Yes/No/Invalid, source, resolver, key dates), activity, collateral breakdown, lifecycle |
 | `/markets/:id/funding` | Funding curve: full curve, your deposits on it, the math with this market's numbers, deposit list |
 | `/vault` | Vaults: totals, every vault, your LP stakes, how backing works, $LANTERN (planned) |
-| `/propose` | Propose a market: form + live preview and cost panel |
-| `/portfolio` | Positions, vault stakes, your proposals |
+| `/propose` | Propose a market: three numbered steps, live preview, clarity checks and cost panel |
+| `/portfolio` | Ready to collect, positions, vault stakes, your proposals, results, history |
+| `/wallet/:address` | A wallet's public profile: ranks, positions, results, proposals, history (linked from the leaderboard and market activity) |
 | `/leaderboard` | Ranked by volume, profit or vault funding |
 | `/how-it-works` | Propose, fund, trade, resolve, settle, contract address, risks |
 

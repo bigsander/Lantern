@@ -71,7 +71,8 @@ function WatchButton({ id }: { id: string }) {
   const { has, toggle } = useWatchlist();
   const on = has(id);
   return (
-    <button type="button" className="btn btn-ghost btn-sm watch-btn" aria-pressed={on} onClick={() => toggle(id)}>
+    <button type="button" className="btn btn-ghost btn-sm watch-btn" aria-pressed={on} onClick={() => toggle(id)}
+      title="Find it again under Watching on Markets. Saved in this browser only.">
       <Icon as={Star} /> {on ? 'Watching' : 'Watch'}
     </button>
   );
@@ -216,6 +217,62 @@ function Lifecycle({ m }: { m: Market }) {
   );
 }
 
+/**
+ * How the market resolves, in a fixed order: the rules as written, what Yes / No / Invalid mean, the
+ * source, who resolves it and the dates that matter. Only facts from the market account and the
+ * protocol's rules; the rules text itself is the proposer's, shown as written.
+ */
+function Resolution({ m }: { m: Market }) {
+  const council = m.resolver === (ON_CHAIN && !m.sample ? RESOLVER_COUNCIL_ADDRESS : RESOLVER_COUNCIL);
+  const bond = Number(m.acct.challengeBond) / 1e6;
+  return (
+    <section className="rules" aria-labelledby="rules-title">
+      <h2 id="rules-title" className="section-title">How this resolves</h2>
+      <dl className="rules-list">
+        <div className="rules-wide">
+          <dt>Rules, as written by the proposer</dt>
+          <dd className="rules-text">{m.rules || 'This market’s rules text hasn’t loaded, or it was proposed without the rules memo this app reads. Its SHA-256 hash is on the market account either way.'}</dd>
+          {m.rules && ON_CHAIN && !m.sample && <dd className="rules-note">Matches the fingerprint (SHA-256) stored on the market account: the rules can’t change after the market is proposed.</dd>}
+        </div>
+        <div className="rules-wide">
+          <dt>Yes, No or Invalid</dt>
+          <dd>
+            <b className="text-yes">Yes</b> if the rules above are met, <b className="text-no">No</b> if they aren’t. <b>Invalid</b> if the question can’t be answered
+            fairly: every Yes and every No share then pays 0.5 USDC.
+          </dd>
+        </div>
+        <div>
+          <dt>Official source</dt>
+          <dd>
+            {!m.resolutionSource ? <span className="muted">Not given</span> : /^https?:\/\//.test(m.resolutionSource) ? (
+              <a href={m.resolutionSource} target="_blank" rel="noopener noreferrer" className="rules-link">
+                {m.resolutionSource.replace(/^https?:\/\//, '')} <Icon as={ExternalLink} />
+              </a>
+            ) : m.resolutionSource}
+          </dd>
+        </div>
+        <div>
+          <dt>Resolver</dt>
+          <dd>
+            {council ? 'Lantern resolver council ' : m.resolver === m.proposer ? 'The market’s proposer ' : ''}
+            <Address address={m.resolver} kind="Resolver address" /> · <Link to="/how-it-works#control">Who controls what</Link>
+          </dd>
+        </div>
+        <div className="rules-wide">
+          <dt>Key dates</dt>
+          <dd>
+            <ul className="rules-dates">
+              <li><span className="muted">Trading closes</span> {fmtDate(m.closesAt)}</li>
+              <li><span className="muted">Outcome proposed by</span> {fmtDate(m.resolveBy)}, then {fmtDuration(m.acct.challengePeriod)} for anyone to challenge with a {fmtUsdc(bond)} USDC bond</li>
+              <li><span className="muted">If the resolver stays silent</span> anyone can settle the market as Invalid after that date</li>
+            </ul>
+          </dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
+
 function DetailSkeleton() {
   return (
     <div className="detail-layout" aria-busy="true" aria-label="Loading market">
@@ -350,28 +407,10 @@ export default function MarketDetailPage() {
         <div className="detail-body">
           <ChartCard m={m} />
           <StatGrid m={m} />
+          <Resolution m={m} />
           <MarketActivity key={m.id} m={m} />
           <CollateralCard m={m} />
           <Lifecycle m={m} />
-          <section className="rules" aria-labelledby="rules-title">
-            <h2 id="rules-title" className="section-title">How this resolves</h2>
-            <p>{m.rules || 'This market’s rules text hasn’t loaded, or it was proposed without the rules memo this app reads. Its SHA-256 hash is on the market account either way.'}</p>
-            <p className="rules-source">
-              Source:{' '}
-              {!m.resolutionSource ? <span className="rules-source-text">Not given</span> : /^https?:\/\//.test(m.resolutionSource) ? (
-                <a href={m.resolutionSource} target="_blank" rel="noopener noreferrer">
-                  {m.resolutionSource.replace(/^https?:\/\//, '')} <Icon as={ExternalLink} />
-                </a>
-              ) : (
-                <span className="rules-source-text">{m.resolutionSource}</span>
-              )}
-            </p>
-            <p className="rules-source">
-              Resolver:{' '}
-              {m.resolver === (ON_CHAIN && !m.sample ? RESOLVER_COUNCIL_ADDRESS : RESOLVER_COUNCIL) ? 'Lantern resolver council ' : m.resolver === m.proposer ? 'the market’s proposer ' : ''}
-              <Address address={m.resolver} kind="Resolver address" /> · <Link to="/how-it-works#control">Who controls what</Link>
-            </p>
-          </section>
           {/* Share links go through /m/<number>, which reads the market from the chain: on-chain markets only. */}
           {!m.sample && <ShareButtons m={m} />}
         </div>

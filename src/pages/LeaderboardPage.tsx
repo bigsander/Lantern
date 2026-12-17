@@ -102,7 +102,7 @@ export default function LeaderboardPage() {
       <tr key={r.address} id={`rank-${r.address}`}
         className={[isMine && 'is-mine', r.address === shared && 'is-shared', r.rank <= 3 && `top-rank top-${r.rank}`].filter(Boolean).join(' ') || undefined}>
         <td className="rank mono">{r.rank <= 3 ? <span className="rank-badge">{r.rank}</span> : r.rank}</td>
-        <td><Address address={r.address} kind="Wallet address" />{isMine && <span className="tag tag-accent">You</span>}</td>
+        <td><Address address={r.address} kind="Wallet address" to={`/wallet/${r.address}`} />{isMine && <span className="tag tag-accent">You</span>}</td>
         {columns.map((k, i) => (
           <td key={k} className={`num mono ${i === 0 ? 'col-metric' : 'col-extra'} ${cols[k].cls?.(r) ?? ''}`}>{cols[k].cell(r)}</td>
         ))}

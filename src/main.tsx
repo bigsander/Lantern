@@ -12,7 +12,8 @@ import { Toaster } from './components/Toaster';
 import { LanternWalletProvider } from './wallet/WalletContext';
 import { AppShell } from './components/shell';
 import LandingPage from './pages/LandingPage';
-import { initAnalytics } from './lib/analytics';
+import { initAnalytics, track } from './lib/analytics';
+import { previousVisit } from './lib/watchlist';
 import { applySeason } from './lib/season';
 
 // After a redeploy, a tab that's still open points at the previous build's page files, which are gone,
@@ -39,6 +40,7 @@ const VaultPage = lazy(() => import('./pages/VaultPage'));
 const ProposePage = lazy(() => import('./pages/ProposePage'));
 const PortfolioPage = lazy(() => import('./pages/PortfolioPage'));
 const LeaderboardPage = lazy(() => import('./pages/LeaderboardPage'));
+const WalletPage = lazy(() => import('./pages/WalletPage'));
 const HowItWorksPage = lazy(() => import('./pages/StaticPages').then((m) => ({ default: m.HowItWorksPage })));
 const NotFoundPage = lazy(() => import('./pages/StaticPages').then((m) => ({ default: m.NotFoundPage })));
 const TermsPage = lazy(() => import('./pages/StaticPages').then((m) => ({ default: m.TermsPage })));
@@ -46,6 +48,11 @@ const PrivacyPage = lazy(() => import('./pages/StaticPages').then((m) => ({ defa
 
 // Product analytics, if a provider is configured (src/lib/analytics.ts); nothing loads otherwise.
 initAnalytics();
+// One event per visit from a browser that has been here before (how long ago, roughly; nothing else).
+if (previousVisit) {
+  const days = (Date.now() / 1000 - previousVisit) / 86_400;
+  track('Returning visitor', { gap: days < 1 ? 'under 1 day' : days < 7 ? '1-7 days' : days < 30 ? '1-4 weeks' : 'over 4 weeks' });
+}
 applySeason();
 
 createRoot(document.getElementById('root')!).render(
@@ -62,6 +69,7 @@ createRoot(document.getElementById('root')!).render(
             <Route path="propose" element={<ProposePage />} />
             <Route path="portfolio" element={<PortfolioPage />} />
             <Route path="leaderboard" element={<LeaderboardPage />} />
+            <Route path="wallet/:address" element={<WalletPage />} />
             <Route path="how-it-works" element={<HowItWorksPage />} />
             <Route path="terms" element={<TermsPage />} />
             <Route path="privacy" element={<PrivacyPage />} />

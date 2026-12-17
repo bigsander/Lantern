@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react';
-import { Link } from 'react-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useSearchParams } from 'react-router';
 import { PlusCircle, SearchX, Sprout, Star, X } from 'lucide-react';
 import { api } from '../data/api';
 import { CATEGORIES, STAGES, STAGE_LABEL, type Category, type Market, type Stage } from '../data/types';
@@ -16,6 +16,7 @@ import { LanternMilestones } from '../components/LanternMilestones';
 import { SinceLastVisit } from '../components/SinceLastVisit';
 import { previousVisit, useWatchlist } from '../lib/watchlist';
 import { SEASON_ACTIVE } from '../lib/season';
+import { track } from '../lib/analytics';
 import { Snowfall } from '../components/Snowfall';
 import { TrustRow } from '../components/TrustRow';
 
@@ -63,6 +64,39 @@ function pickFrom(real: Market[]): Market | undefined {
 
 const STRIP_KEY = 'lantern.howto.dismissed';
 
+/**
+ * Analytics: one "Search used" per page view, a second after someone starts typing. Only the fact of a
+ * search is sent, never what was typed.
+ */
+function useSearchTracking(query: string) {
+  const [sent, setSent] = useState(false);
+  useEffect(() => {
+    if (sent || !query.trim()) return;
+    const t = setTimeout(() => {
+      track('Search used');
+      setSent(true);
+    }, 1000);
+    return () => clearTimeout(t);
+  }, [query, sent]);
+}
+
+/** "/" jumps to the search box (unless you're already typing somewhere). */
+function useSearchShortcut() {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      const typing = t && (t.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(t.tagName));
+      if (e.key !== '/' || typing || e.metaKey || e.ctrlKey || e.altKey) return;
+      const input = document.querySelector<HTMLInputElement>('.filters .search input');
+      if (!input) return;
+      e.preventDefault();
+      input.focus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+}
+
 /** The three steps, for first-time visitors only (and until hidden): returning visitors go straight to markets. */
 function HowItWorksStrip() {
   const [hidden, setHidden] = useState(() => previousVisit != null || localStorage.getItem(STRIP_KEY) === '1');
@@ -89,12 +123,50 @@ export default function MarketsPage() {
   const live = useLedgerVersion();
   const markets = useAsync(api.listMarkets, [devKey], live);
   const stats = useAsync(api.getStats, [devKey], live);
-  const [query, setQuery] = useState('');
-  const [category, setCategory] = useState<Category | 'all'>('all');
-  const [sort, setSort] = useState<SortKey>('trending');
-  const [stage, setStage] = useState<Stage | 'all'>('all');
+  // Search, category, sort, stage and the watching filter live in the address (?q=…&cat=…&sort=…&stage=…&watching=1),
+  // so a filtered view can be shared, reloaded or reached with Back. Filtering is local: no extra RPC calls.
+  const [params, setParams] = useSearchParams();
+  // The search box keeps its own state (typing never waits on navigation) and is written to ?q= a
+  // moment after typing stops; a change from Back/Forward or a shared link is picked up the other way.
+  const urlQuery = params.get('q') ?? '';
+  const [query, setQueryState] = useState(urlQuery);
+  const written = useRef(urlQuery);
+  useEffect(() => {
+    if (urlQuery !== written.current) {
+      written.current = urlQuery;
+      setQueryState(urlQuery);
+    }
+  }, [urlQuery]);
+  const category = (CATEGORIES as readonly string[]).includes(params.get('cat') ?? '') ? (params.get('cat') as Category) : 'all';
+  const sort = SORTS.some((s) => s.value === params.get('sort')) ? (params.get('sort') as SortKey) : 'trending';
+  const stage = (STAGES as readonly string[]).includes(params.get('stage') ?? '') ? (params.get('stage') as Stage) : 'all';
+  const watchOnly = params.get('watching') === '1';
+  // Built from the live address, so two quick changes never undo each other.
+  const setParam = useCallback((key: string, value: string | null) => {
+    const next = new URLSearchParams(window.location.search);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    if (key === 'q') written.current = value ?? '';
+    setParams(next, { replace: true });
+  }, [setParams]);
+  useEffect(() => {
+    if (query === written.current) return;
+    const t = setTimeout(() => setParam('q', query || null), 250);
+    return () => clearTimeout(t);
+  }, [query, setParam]);
+  const setQuery = setQueryState;
+  const setCategory = (v: Category | 'all') => setParam('cat', v === 'all' ? null : v);
+  const setSort = (v: SortKey) => setParam('sort', v === 'trending' ? null : v);
+  const setStage = (v: Stage | 'all') => setParam('stage', v === 'all' ? null : v);
+  const setWatchOnly = (v: boolean) => setParam('watching', v ? '1' : null);
+  const clearFilters = () => {
+    written.current = '';
+    setQueryState('');
+    setParams(new URLSearchParams(), { replace: true });
+  };
   const watch = useWatchlist();
-  const [watchOnly, setWatchOnly] = useState(false);
+  useSearchShortcut();
+  useSearchTracking(query);
 
   const all = useMemo(() => markets.data ?? [], [markets.data]);
   // Only categories that have markets, with how many; the one picked stays listed even if it empties.
@@ -157,7 +229,8 @@ export default function MarketsPage() {
         <FilterTabs label="Market stage" options={stageOptions} value={stage} onChange={setStage} />
         {(watchedCount > 0 || watchOnly) && (
           <div className="filter-tabs watch-filter">
-            <button type="button" className="filter-tab" aria-pressed={watchOnly} onClick={() => setWatchOnly((v) => !v)}>
+            <button type="button" className="filter-tab" aria-pressed={watchOnly} onClick={() => setWatchOnly(!watchOnly)}
+              title="Markets you starred with Watch. Saved in this browser only.">
               <Icon as={Star} /> Watching <span className="filter-count">{watchedCount}</span>
             </button>
           </div>
@@ -165,6 +238,9 @@ export default function MarketsPage() {
       </div>
 
       <h2 className="sr-only">Market list</h2>
+      {markets.status === 'success' && filtersActive && (
+        <p className="sr-only" role="status">{visible.length} market{visible.length === 1 ? '' : 's'} match{visible.length === 1 ? 'es' : ''}</p>
+      )}
       {markets.status === 'loading' && (
         <div className="market-grid" aria-busy="true" aria-label="Loading markets">
           {Array.from({ length: 6 }, (_, i) => <MarketCardSkeleton key={i} />)}
@@ -189,7 +265,7 @@ export default function MarketsPage() {
           title="Nothing matches"
           action={
             <>
-              {filtersActive && <button type="button" className="btn btn-secondary" onClick={() => { setQuery(''); setCategory('all'); setStage('all'); setWatchOnly(false); }}>Clear filters</button>}
+              {filtersActive && <button type="button" className="btn btn-secondary" onClick={clearFilters}>Clear filters</button>}
               <Link to="/propose" className="btn btn-ghost">Propose this market</Link>
             </>
           }

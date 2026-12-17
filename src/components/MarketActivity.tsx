@@ -36,7 +36,7 @@ export function MarketActivity({ m }: { m: Market }) {
                 <span className="activity-what">{d.what}</span>
                 {d.usdc != null && <span className="activity-usdc mono">{fmtUsdc(d.usdc, 2)} USDC{d.bond && ' bond'}</span>}
                 <span className="activity-meta">
-                  <Address address={e.who} kind="Wallet address" />
+                  <Address address={e.who} kind="Wallet address" to={`/wallet/${e.who}`} />
                   {e.who === w.address && <span className="tag tag-accent">You</span>}
                   <RelTime iso={new Date(e.ts * 1000).toISOString()} />
                   {e.sig && <TxLink sig={e.sig} />}

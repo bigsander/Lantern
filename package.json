@@ -16,6 +16,7 @@
     "lint": "eslint .",
     "test:protocol": "node --test \"tests/protocol/*.test.ts\"",
     "test:e2e": "playwright test",
+    "screens": "node scripts/screenshots.mjs",
     "devnet:smoke": "node scripts/devnet-smoke.ts",
     "devnet:lifecycle": "node scripts/devnet-lifecycle.ts",
     "devnet:leaderboard": "node scripts/devnet-leaderboard-check.ts",

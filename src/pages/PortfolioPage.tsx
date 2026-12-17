@@ -208,7 +208,11 @@ function Proposals({ p }: { p: Portfolio }) {
   );
 }
 
-function Connected({ address }: { address: string }) {
+/**
+ * One wallet's Lantern activity. `own`: the connected wallet's portfolio (with Ready to collect);
+ * otherwise the public view on /wallet/:address (the same on-chain facts, nothing to act on).
+ */
+export function PortfolioView({ address, own = true }: { address: string; own?: boolean }) {
   const dev = useDevStates();
   const live = useLedgerVersion();
   const res = useAsync(() => api.getPortfolio(address), [address, [...dev].join(',')], live);
@@ -218,8 +222,14 @@ function Connected({ address }: { address: string }) {
   const stakeValue = p?.stakes.reduce((a, x) => a + x.value, 0) ?? 0;
   const collect = p ? collectables(p) : [];
 
-  if (res.status === 'error') return <ErrorState title="Couldn’t load your portfolio" error={res.error} onRetry={res.reload} />;
+  if (res.status === 'error') return <ErrorState title={own ? 'Couldn’t load your portfolio' : 'Couldn’t load this wallet'} error={res.error} onRetry={res.reload} />;
   const isEmpty = p && !p.positions.length && !p.stakes.length && !p.proposals.length && !p.history.length;
+  if (isEmpty && !own)
+    return (
+      <EmptyState icon={<Icon as={Briefcase} size="lg" />} title="No Lantern activity yet" action={<Link to="/markets" className="btn btn-secondary">Browse markets</Link>}>
+        This wallet hasn’t traded, funded a vault or proposed a market on Lantern.
+      </EmptyState>
+    );
   if (isEmpty)
     return (
       <EmptyState icon={<Icon as={Briefcase} size="lg" />} title="Nothing here yet" action={<><Link to="/markets" className="btn btn-primary">Browse markets</Link><Link to="/propose" className="btn btn-secondary">Propose a market</Link></>}>
@@ -234,11 +244,11 @@ function Connected({ address }: { address: string }) {
         { label: 'Realized P/L', value: <span className={signClass(p?.realized ?? 0)}>{fmtSigned(p?.realized ?? 0)}</span>, unit: 'USDC' },
         { label: 'Unrealized P/L', value: <span className={signClass(p?.unrealized ?? 0)}>{fmtSigned(p?.unrealized ?? 0)}</span>, unit: 'USDC' },
       ]} />
-      <ReadyToCollect items={collect} />
+      {own && <ReadyToCollect items={collect} />}
       <FilterTabs label="Portfolio section" value={tab} onChange={setTab} options={[
         { value: 'positions', label: 'Positions', count: p?.positions.length },
         { value: 'stakes', label: 'Vault stakes', count: p?.stakes.length },
-        { value: 'proposals', label: 'My proposals', count: p?.proposals.length },
+        { value: 'proposals', label: own ? 'My proposals' : 'Proposals', count: p?.proposals.length },
         { value: 'results', label: 'Results', count: p?.results.length },
         { value: 'history', label: 'History', count: p?.history.length },
       ]} />
@@ -266,7 +276,7 @@ export default function PortfolioPage() {
           Your wallet is on another network, so Lantern can’t read your positions. Change the network in your wallet’s settings.
         </EmptyState>
       )}
-      {w.status === 'connected' && w.address && <Connected address={w.address} />}
+      {w.status === 'connected' && w.address && <PortfolioView address={w.address} />}
     </div>
   );
 }
