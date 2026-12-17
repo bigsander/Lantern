@@ -17,6 +17,7 @@ import { SinceLastVisit } from '../components/SinceLastVisit';
 import { previousVisit, useWatchlist } from '../lib/watchlist';
 import { SEASON_ACTIVE } from '../lib/season';
 import { Snowfall } from '../components/Snowfall';
+import { TrustRow } from '../components/TrustRow';
 
 type SortKey = 'trending' | 'closing' | 'newest' | 'funded' | 'volume';
 const SORTS: { value: SortKey; label: string }[] = [
@@ -209,6 +210,8 @@ export default function MarketsPage() {
           {gridMarkets.map((m) => <MarketCard key={m.id} m={m} />)}
         </div>
       )}
+
+      <TrustRow />
     </div>
   );
 }

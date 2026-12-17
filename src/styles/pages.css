@@ -381,3 +381,40 @@ a.milestone:hover { background: var(--surface-2); border-color: var(--muted); co
   }
   .filter-bar .filter-tabs:first-child::-webkit-scrollbar { display: none; }
 }
+
+/* ---------- Leaderboard: the top three, and the method on demand ---------- */
+.rank-badge {
+  display: inline-grid; place-items: center; width: 28px; height: 28px; margin: -4px 0;
+  border-radius: var(--radius-full); background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--line-strong);
+  color: var(--text); font: 700 var(--fs-14)/1 var(--font-display);
+}
+.leaderboard tr.top-1 .rank-badge { box-shadow: inset 0 0 0 1px var(--hairline), 0 0 12px var(--glow); }
+.leaderboard tr.top-rank td { color: var(--text); }
+.leaderboard tr.top-rank .col-metric { font-weight: 700; }
+/* Figures in the table read as finance (Space Grotesk, tabular digits); wallet addresses stay mono. */
+.leaderboard td.num.mono { font-family: var(--font-display); font-weight: 600; }
+.method-note { margin-top: var(--sp-16); }
+.method-note summary {
+  display: inline-flex; align-items: center; min-height: 44px; color: var(--text-2); font-weight: 600; font-size: var(--fs-14);
+  cursor: pointer; list-style-position: inside;
+}
+.method-note summary:hover { color: var(--text); }
+.method-note[open] summary { color: var(--text); }
+.method-note .footnote { margin-top: var(--sp-4); }
+
+/* ---------- Trust row (bottom of /markets) ---------- */
+.trust-row {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8) var(--sp-24); margin-top: var(--sp-32); padding: var(--sp-16) var(--sp-24);
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-raised);
+}
+.trust-title { display: inline-flex; align-items: center; gap: var(--sp-8); margin: 0; color: var(--text); font-weight: 700; font-size: var(--fs-14); }
+.trust-title svg { color: var(--text-2); }
+.trust-row ul { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8) var(--sp-24); margin: 0; padding: 0; list-style: none; font-size: var(--fs-14); }
+.trust-row li a { font-weight: 600; }
+.trust-program { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
+.trust-program a { display: inline-flex; align-items: center; gap: var(--sp-4); }
+@media (max-width: 719px) {
+  .trust-row { flex-direction: column; align-items: flex-start; padding: var(--sp-16); margin-top: var(--sp-24); }
+  .trust-row ul { flex-direction: column; align-items: flex-start; gap: var(--sp-4); }
+  .trust-row li a { display: inline-flex; align-items: center; min-height: 40px; }
+}

@@ -94,6 +94,11 @@
 .btn-no { background: var(--no); color: var(--no-ink); }
 .btn-account { background: var(--surface-2); color: var(--text); border-color: var(--line-strong); }
 .btn-account:hover { border-color: var(--muted); color: var(--text); }
+/* A transaction in flight: spinner instead of the green dot, and "Pending" where there's room. */
+.btn-account.is-pending { border-color: var(--hairline); }
+.btn-account .spinner { width: 12px; height: 12px; }
+.wallet-pending { color: var(--accent); font-size: var(--fs-12); font-weight: 700; }
+@media (max-width: 719px) { .wallet-pending { display: none; } }
 .btn:disabled { background: var(--surface-2); color: var(--muted); border-color: var(--line); cursor: not-allowed; }
 .btn[aria-busy="true"]:disabled { color: var(--text-2); }
 @media (max-width: 719px) { .btn-sm { min-height: 44px; } }

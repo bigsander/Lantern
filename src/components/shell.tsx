@@ -1,5 +1,5 @@
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, ExternalLink, Snowflake, WifiOff, Wallet } from 'lucide-react';
 import { useLanternWallet } from '../wallet/WalletContext';
 import { CLUSTER_LABEL, DEVNET_EXPLORER_ACCOUNT_URL, DEVNET_PROGRAM_ID, EXPLORER_ACCOUNT_URL, IS_DEVNET, IS_MAINNET, PROGRAM_ID, USDC_LABEL } from '../config';
@@ -13,6 +13,7 @@ import { PRIVACY, TERMS } from '../content/legal';
 import { SOCIAL_LINKS } from '../content/social';
 import { SEASON } from '../config/season';
 import { SEASON_ACTIVE } from '../lib/season';
+import { useTxPending } from '../lib/txActivity';
 
 /** Lantern logo (mark + outlined wordmark), drawn in currentColor. Pass `label` where no text names it. */
 export function LanternLogo({ height = 22, label }: { height?: number; label?: string }) {
@@ -49,6 +50,7 @@ export function MainNav() {
 
 export function WalletButton({ block = false }: { block?: boolean }) {
   const w = useLanternWallet();
+  const pending = useTxPending();
   const cls = `btn ${block ? 'btn-block ' : ''}`;
   if (w.status === 'disconnected')
     return (
@@ -69,8 +71,11 @@ export function WalletButton({ block = false }: { block?: boolean }) {
       </button>
     );
   return (
-    <button type="button" className={cls + 'btn-account'} onClick={() => w.openModal('account')} aria-label={`Wallet ${w.address}. Open wallet details`}>
-      <span className="status-dot" aria-hidden /> <span className="mono">{shortAddress(w.address ?? '')}</span>
+    <button type="button" className={cls + 'btn-account' + (pending ? ' is-pending' : '')} onClick={() => w.openModal('account')} aria-busy={pending || undefined}
+      aria-label={`Wallet ${w.address}${pending ? ', transaction in progress' : ''}. Open wallet details`}
+      title={pending ? 'A transaction is in progress: approve it in your wallet if it asks.' : undefined}>
+      {pending ? <span className="spinner" aria-hidden /> : <span className="status-dot" aria-hidden />} <span className="mono">{shortAddress(w.address ?? '')}</span>
+      {pending && <span className="wallet-pending" aria-hidden>Pending</span>}
     </button>
   );
 }
@@ -169,6 +174,8 @@ export function SiteFooter() {
           <Link to="/markets">Markets</Link>
           <Link to="/propose">Propose a market</Link>
           <Link to="/leaderboard">Leaderboard</Link>
+          <Link to="/how-it-works#control">Who controls what</Link>
+          <Link to="/how-it-works#risks">Risks</Link>
           {/* Shown once their text exists in src/content/legal.ts. */}
           {TERMS && <Link to="/terms">Terms of use</Link>}
           {PRIVACY && <Link to="/privacy">Privacy</Link>}
@@ -236,7 +243,27 @@ function ScrollToTop() {
   return null;
 }
 
+/**
+ * A short fade when the page changes (not on first load, not for #anchors, not with reduced motion):
+ * opacity only, 180 ms ease-out, so it never shifts layout or fixed elements.
+ */
+function useRouteFade() {
+  const ref = useRef<HTMLElement>(null);
+  const { pathname } = useLocation();
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    ref.current?.animate?.([{ opacity: 0.35 }, { opacity: 1 }], { duration: 180, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
+  }, [pathname]);
+  return ref;
+}
+
 export function AppShell() {
+  const mainRef = useRouteFade();
   return (
     <>
       <a href="#main" className="skip-link">Skip to content</a>
@@ -244,7 +271,7 @@ export function AppShell() {
       <AppHeader />
       <NetworkBanner />
       <TokenBanner />
-      <main id="main" tabIndex={-1}>
+      <main id="main" tabIndex={-1} ref={mainRef}>
         <Suspense fallback={<PageFallback />}>
           <Outlet />
         </Suspense>
