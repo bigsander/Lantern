@@ -15,6 +15,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test:protocol": "node --test \"tests/protocol/*.test.ts\"",
+    "test:alerts": "node --test \"tests/alerts/*.test.mjs\"",
     "test:e2e": "playwright test",
     "screens": "node scripts/screenshots.mjs",
     "brand:assets": "node scripts/brand-assets.mjs",

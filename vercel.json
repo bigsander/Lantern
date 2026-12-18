@@ -6,6 +6,9 @@
   "functions": {
     "api/**/*.mjs": {
       "includeFiles": "{server/**,idl/lantern.json,deployments/*.json,src/brand/logo.ts,src/meta.json}"
+    },
+    "api/**/*.ts": {
+      "includeFiles": "{server/**,idl/lantern.json,deployments/*.json}"
     }
   },
   "rewrites": [

@@ -10,7 +10,7 @@ import { BRAND_AMBER, FLAME_PATH, LOGO_HEIGHT, LOGO_WIDTH, MARK_PATH, WORDMARK_P
 import { TokenBanner } from './TokenRebate';
 import { LanternUtilityButton } from './LanternUtility';
 import { PRIVACY, TERMS } from '../content/legal';
-import { SOCIAL_LINKS } from '../content/social';
+import { SocialLinks } from './SocialLinks';
 import { SEASON } from '../config/season';
 import { SEASON_ACTIVE } from '../lib/season';
 import { useTxPending } from '../lib/txActivity';
@@ -174,6 +174,7 @@ export function SiteFooter() {
       <div className="container footer-inner">
         <div className="footer-brand">
           <LanternLogo height={28} label="Lantern" />
+          <SocialLinks />
         </div>
         <nav className="footer-links" aria-label="Footer">
           <Link to="/how-it-works">How it works</Link>
@@ -185,10 +186,6 @@ export function SiteFooter() {
           {/* Shown once their text exists in src/content/legal.ts. */}
           {TERMS && <Link to="/terms">Terms of use</Link>}
           {PRIVACY && <Link to="/privacy">Privacy</Link>}
-          {/* Lantern's own accounts, once listed in src/content/social.ts. */}
-          {SOCIAL_LINKS.map((s) => (
-            <a key={s.url} href={s.url} target="_blank" rel="noopener noreferrer me">{s.label} <Icon as={ExternalLink} /></a>
-          ))}
         </nav>
         {PROGRAM_ID ? (
           <p className="footer-program">

@@ -103,6 +103,20 @@ Link previews don't run JavaScript, so market links get their card from the serv
 - **Rendering:** satori lays the card out as SVG and resvg turns it into PNG (about 45 KB, 0.2 s once warm). satori can't read woff2, so `server/fonts` holds TTF copies of the site's own fonts, made by `node scripts/card-fonts.mjs` (rerun it only if the fonts change). Questions get smaller type as they get longer and are clamped to 3 or 4 lines, so the odds bar always stays in frame.
 - **Absolute URLs:** previews need them. The server uses `SITE_URL` if set, else the request's host. The static pages' share tags use `SITE_URL`, else Vercel's production domain.
 
+## Telegram alerts
+
+`/api/telegram-webhook` posts to the Lantern Telegram group when something happens on-chain. It keeps no database: Helius calls it with each confirmed transaction, and everything an alert needs comes from that transaction and the accounts it touched.
+
+- **New market proposed:** the question, the vault target, where vault shares start, the Yes price trading opens at, when funding ends, and a link to back it.
+- **Almost funded (75% and 90%)** and **Vault funded: trading is live (100%):** one alert per line crossed. The `Funded` event carries the vault total after the deposit and the deposit itself, so "before" is total − deposit: an alert fires when before < line ≤ after. If one deposit crosses two lines, only the higher one is posted. Prices come from the same curve as the app, at that event's total.
+
+**Set up:**
+
+1. In Vercel → Settings → Environment Variables (Production), set `HELIUS_WEBHOOK_SECRET` (a long random string you make up), `TELEGRAM_BOT_TOKEN` (from @BotFather), `TELEGRAM_CHAT_ID` (the group's id, `-100…`) and, to post in one topic, `TELEGRAM_THREAD_ID`. The bot must be a member of the group, allowed to post in that topic. Redeploy.
+2. In the Helius dashboard → Webhooks → New webhook: URL `https://lanternmarkets.fun/api/telegram-webhook`, type **Enhanced**, network **mainnet**, transaction types **Any**, account addresses: the Lantern program, `BkyvEtoqaE78fG3hpSiMbUf6rBka7ZkTw6GHkQBjXkgY`. Under Authentication header, put the same value as `HELIUS_WEBHOOK_SECRET`.
+
+**How it behaves:** without the right `Authorization` header it answers 401 and posts nothing. Failed transactions are skipped. Helius's payload has no program logs, so the function reads the transaction and the market account from the server-side mainnet RPC (`HELIUS_RPC_URL` if set, else `LANTERN_MAINNET_RPC`, else the app's RPC). A repeat delivery of the same transaction is skipped while the function instance is warm; after a cold start a Helius retry could post twice, which is the cost of keeping no storage. Messages use Telegram's HTML mode, with questions escaped and link previews off. Code: `server/alerts/` (pure formatting and threshold maths in `format.mjs`, the alerts in `markets.mjs`, the request handling in `webhook.mjs`); tests: `npm run test:alerts`.
+
 ## Analytics
 
 Off unless a provider is set at build time (Vercel → Settings → Environment Variables, then redeploy). [src/lib/analytics.ts](src/lib/analytics.ts) loads the provider's script and sends the events below; nothing else is tracked, and browsers that send Do Not Track load nothing.

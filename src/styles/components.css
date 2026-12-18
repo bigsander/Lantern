@@ -146,7 +146,16 @@
 
 .site-footer { border-top: 1px solid var(--line); padding: var(--sp-32) 0 var(--sp-32); margin-top: var(--sp-24); }
 .footer-inner { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-8) var(--sp-32); align-items: center; }
-.footer-brand { display: inline-flex; align-items: center; color: var(--text); }
+.footer-brand { display: inline-flex; align-items: center; gap: var(--sp-16); color: var(--text); }
+/* Lantern's X and Telegram: quiet icons beside the logo, brighter on hover, 40px targets. */
+.social-links { display: inline-flex; align-items: center; gap: var(--sp-4); margin: 0; padding: 0; list-style: none; }
+.social-links a {
+  display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-full);
+  color: var(--muted); transition: color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease);
+}
+.social-links a:hover { color: var(--text); background: var(--surface); }
+.social-links a:focus-visible { color: var(--text); }
+@media (pointer: coarse) { .social-links a { width: 44px; height: 44px; } }
 .footer-links { display: flex; flex-wrap: wrap; gap: 0 var(--sp-24); justify-self: end; }
 .footer-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--text-2); text-decoration: none; font-weight: 600; font-size: var(--fs-14); }
 .footer-links a:hover { color: var(--text); }
