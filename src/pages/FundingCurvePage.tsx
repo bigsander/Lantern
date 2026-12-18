@@ -1,10 +1,13 @@
+import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { ChevronLeft, FileQuestion } from 'lucide-react';
 import { api } from '../data/api';
 import type { Market } from '../data/types';
 import { useAsync } from '../lib/useAsync';
 import { useDevStates } from '../lib/devState';
-import { fmtPct, fmtShares, fmtUsdc, noWidow } from '../lib/format';
+import { fmtDate, fmtPct, fmtShares, fmtUsdc, noWidow } from '../lib/format';
+import { FundingProgress, fmtFunded } from '../components/market';
+import { TxLink } from '../components/TxLink';
 import { CurveChart, curvePriceAt } from '../components/charts';
 import { FundPanel } from '../components/panels';
 import { EmptyState, ErrorState, SampleMarketActions, Skeleton, StageBadge } from '../components/ui';
@@ -17,6 +20,9 @@ import { toUsdc } from '../protocol/indexer';
 import { useLanternWallet } from '../wallet/WalletContext';
 import meta from '../meta.json';
 
+/** Deposits listed before "Show all". */
+const DEPOSITS_SHOWN = 20;
+
 /** Every deposit on this market's curve, oldest first, with where it landed. */
 function deposits(m: Market) {
   let raised = 0;
@@ -25,28 +31,46 @@ function deposits(m: Market) {
     .map((e) => {
       const usdc = toUsdc(e.usdc ?? 0n);
       const shares = toUsdc(e.shares ?? 0n);
-      const row = { ts: e.ts, who: e.who, usdc, shares, from: raised, to: raised + usdc };
+      const row = { ts: e.ts, who: e.who, usdc, shares, from: raised, to: raised + usdc, sig: e.sig };
       raised += usdc;
       return row;
     });
 }
 
+/**
+ * How the curve prices shares: a plain summary first, the formulas (unchanged, with this market's
+ * numbers) one click away. Every figure comes from the market account or the existing curve helpers.
+ */
 function Formula({ m }: { m: Market }) {
   const T = m.fundingTarget;
   const S = m.supplyAtTarget;
   const D = T - S;
   const k = curvePriceAt(T, S, T);
+  const s = m.lpSupply;
   return (
     <section className="card formula" aria-labelledby="formula-title">
-      <h2 id="formula-title" className="section-title">The math, with this market’s numbers</h2>
-      <p className="muted">Price rises in a straight line with the number of vault shares sold, from 1 USDC for the first share to {k.toFixed(2)} USDC for the last.</p>
-      <dl className="formula-list">
-        <div><dt>Shares at the target</dt><dd><code>S = 2·T / (1 + k)</code> = 2 × {fmtUsdc(T)} / {(1 + k).toFixed(0)} = <b className="mono">{fmtShares(S)}</b></dd></div>
-        <div><dt>USDC raised at supply s</dt><dd><code>C(s) = s + D·s² / S²</code>, with D = T − S = <b className="mono">{fmtUsdc(D, 2)}</b></dd></div>
-        <div><dt>Price of the next share</dt><dd><code>p(s) = 1 + 2·D·s / S²</code> = <b className="mono">{m.sharePrice.toFixed(4)}</b> USDC now</dd></div>
-        <div><dt>Check</dt><dd><code>C(S) = S + D = T</code>: the last deposit always lands exactly on {fmtUsdc(T)} USDC, and trading opens in the same transaction.</dd></div>
-      </dl>
+      <h2 id="formula-title" className="section-title">How the share price works</h2>
+      <p className="formula-summary">
+        Early backers get shares at a lower price. As the vault fills, the price rises steadily: from 1 USDC for the first share
+        to {k.toFixed(2)} USDC for the last. Right now the next share costs <b className="mono">{m.sharePrice.toFixed(3)}</b> USDC.
+      </p>
       <p className="muted">Every vault share has the same claim at settlement, so backers who come early own more of the vault per USDC. Deposits can’t be withdrawn while funding is open, which is why buying ahead of someone can’t be flipped back to them for a profit.</p>
+      <details className="formula-details">
+        <summary>Show the math, with this market’s numbers</summary>
+        <dl className="formula-vars" aria-label="What the letters mean">
+          <div><dt><code>T</code></dt><dd>the vault target: {fmtUsdc(T)} USDC</dd></div>
+          <div><dt><code>k</code></dt><dd>the price of the last share: {k.toFixed(2)} USDC (the first costs 1)</dd></div>
+          <div><dt><code>S</code></dt><dd>how many shares exist once the target is reached</dd></div>
+          <div><dt><code>s</code></dt><dd>shares sold so far: {fmtShares(s)}</dd></div>
+          <div><dt><code>D</code></dt><dd>the extra USDC the rising price raises over 1 USDC a share: <code>T − S</code></dd></div>
+        </dl>
+        <dl className="formula-list">
+          <div><dt>Shares at the target</dt><dd><code>S = 2·T / (1 + k)</code> = 2 × {fmtUsdc(T)} / {(1 + k).toFixed(0)} = <b className="mono">{fmtShares(S)}</b></dd></div>
+          <div><dt>USDC raised at supply s</dt><dd><code>C(s) = s + D·s² / S²</code>, with D = T − S = <b className="mono">{fmtUsdc(D, 2)}</b></dd></div>
+          <div><dt>Price of the next share</dt><dd><code>p(s) = 1 + 2·D·s / S²</code> = <b className="mono">{m.sharePrice.toFixed(4)}</b> USDC now</dd></div>
+          <div><dt>Check</dt><dd><code>C(S) = S + D = T</code>: the last deposit always lands exactly on {fmtUsdc(T)} USDC, and trading opens in the same transaction.</dd></div>
+        </dl>
+      </details>
     </section>
   );
 }
@@ -56,6 +80,7 @@ export default function FundingCurvePage() {
   const dev = useDevStates();
   const live = useLedgerVersion();
   const w = useLanternWallet();
+  const [showAll, setShowAll] = useState(false);
   const res = useAsync(() => api.getMarket(id), [id, [...dev].join(',')], live);
   const loaded = res.status === 'success' ? res.data : null;
   usePageMeta(
@@ -80,6 +105,8 @@ export default function FundingCurvePage() {
     );
 
   const rows = deposits(m);
+  const depositors = new Set(rows.map((r) => r.who)).size;
+  const totalDeposited = rows.reduce((a, r) => a + r.usdc, 0);
   const mine = w.address ? rows.filter((r) => r.who === w.address) : [];
   const sold = m.lpSupply;
   const avg = sold ? m.fundingRaised / sold : 1;
@@ -95,6 +122,12 @@ export default function FundingCurvePage() {
           <h1 className="detail-title">{noWidow(m.question)}</h1>
           <p className="detail-meta">{m.stage === 'funding' ? <>Funding ends <RelTime iso={m.fundingEndsAt} /></> : m.stage === 'cancelled' ? 'Funding ended without reaching the target' : 'Fully funded: trading opened when the last share was sold'}</p>
         </div>
+        {(m.stage === 'funding' || m.stage === 'cancelled') && (
+          <div className="detail-odds">
+            <div className="big-figure"><span className="mono">{fmtFunded(m.fundingRaised / m.fundingTarget)}</span> funded</div>
+            <FundingProgress raised={m.fundingRaised} target={m.fundingTarget} size="lg" endsAt={m.stage === 'funding' ? m.fundingEndsAt : undefined} />
+          </div>
+        )}
         <aside className="detail-panel" aria-label="Fund">
           {m.stage === 'funding' ? <SampleMarketActions m={m}><FundPanel m={m} showCurveLink={false} /></SampleMarketActions> : (
             <section className="panel">
@@ -120,24 +153,43 @@ export default function FundingCurvePage() {
           </dl>
           <Formula m={m} />
           <section className="card" aria-labelledby="backers-title">
-            <h2 id="backers-title" className="section-title">Deposits</h2>
+            <div className="deposits-head">
+              <h2 id="backers-title" className="section-title">Deposits</h2>
+              {rows.length > 0 && (
+                <p className="deposits-sum">
+                  <b className="mono">{rows.length}</b> deposit{rows.length === 1 ? '' : 's'} from <b className="mono">{depositors}</b> wallet{depositors === 1 ? '' : 's'},{' '}
+                  <b className="mono">{fmtUsdc(totalDeposited, 2)}</b> USDC in all
+                </p>
+              )}
+            </div>
             {rows.length ? (
-              <div className="table-wrap">
-                <table className="data-table">
-                  <thead><tr><th scope="col">When</th><th scope="col">Backer</th><th scope="col" className="num">USDC</th><th scope="col" className="num">Shares</th><th scope="col" className="num">Price paid</th></tr></thead>
-                  <tbody>
-                    {rows.slice(-20).reverse().map((r) => (
-                      <tr key={`${r.ts}-${r.who}-${r.from}`} className={r.who === w.address ? 'is-mine' : undefined}>
-                        <td data-label="When"><RelTime iso={new Date(r.ts * 1000).toISOString()} /></td>
-                        <td data-label="Backer"><Address address={r.who} kind="Backer address" /></td>
-                        <td data-label="USDC" className="num mono">{fmtUsdc(r.usdc, 2)}</td>
-                        <td data-label="Shares" className="num mono">{fmtShares(r.shares)}</td>
-                        <td data-label="Price paid" className="num mono">{(r.usdc / r.shares).toFixed(3)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <>
+                <div className="table-wrap">
+                  <table className="data-table deposits-table">
+                    <thead><tr><th scope="col">When</th><th scope="col">Backer</th><th scope="col" className="num">USDC</th><th scope="col" className="num">Shares</th><th scope="col" className="num">Price paid</th><th scope="col"><span className="sr-only">Transaction</span></th></tr></thead>
+                    <tbody>
+                      {(showAll ? rows : rows.slice(-DEPOSITS_SHOWN)).slice().reverse().map((r) => {
+                        const iso = new Date(r.ts * 1000).toISOString();
+                        return (
+                          <tr key={`${r.ts}-${r.who}-${r.from}`} className={r.who === w.address ? 'is-mine' : undefined}>
+                            <td data-label="When"><span title={fmtDate(iso)}><RelTime iso={iso} /></span></td>
+                            <td data-label="Backer"><Address address={r.who} kind="Backer address" to={`/wallet/${r.who}`} />{r.who === w.address && <span className="tag tag-accent">You</span>}</td>
+                            <td data-label="USDC" className="num mono">{fmtUsdc(r.usdc, 2)}</td>
+                            <td data-label="Shares" className="num mono">{fmtShares(r.shares)}</td>
+                            <td data-label="Price paid" className="num mono">{(r.usdc / r.shares).toFixed(3)}</td>
+                            <td data-label="Transaction" className="deposit-tx">{r.sig ? <TxLink sig={r.sig} /> : <span className="muted" aria-label="No transaction link">–</span>}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                {rows.length > DEPOSITS_SHOWN && (
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => setShowAll((v) => !v)}>
+                    {showAll ? `Show the latest ${DEPOSITS_SHOWN}` : `Show all ${rows.length} deposits`}
+                  </button>
+                )}
+              </>
             ) : <p className="muted">No deposits yet. The first backer pays 1.000 USDC per share.</p>}
           </section>
         </div>

@@ -1,0 +1,69 @@
+/*
+ * Winter edition (src/config/season.ts). Every rule only applies while <html data-season="winter">,
+ * which the app sets between the configured dates. Delete this file's import in src/main.tsx to
+ * remove the theme entirely. Nothing here touches prices, odds, charts, trading or transactions.
+ *
+ * Colours: champagne gold for hairlines and the label, warm white for snow, and pine only as a faint
+ * light behind the top of the page, never on text, labels or data (green stays Yes/gains only).
+ */
+:root[data-season='winter'] {
+  --season-gold: #e7d3a4;
+  --season-gold-line: rgba(231, 211, 164, 0.28);
+  --season-snow: #f7f2e8;
+  --season-pine: rgba(24, 78, 58, 0.22);
+}
+
+/* Faint pine light at the top edge of every page. */
+:root[data-season='winter'] body {
+  background-image: radial-gradient(1100px 420px at 50% -160px, var(--season-pine), transparent 70%);
+  background-repeat: no-repeat;
+}
+:root[data-season='winter'] .app-header { border-bottom-color: rgba(231, 211, 164, 0.12); }
+
+/* The logo's breathing glow, a little warmer and wider (the logo itself is unchanged). */
+@keyframes lantern-breath-winter {
+  0%, 100% { opacity: 0.94; filter: drop-shadow(0 0 5px rgba(255, 200, 120, 0.2)); }
+  50% { opacity: 1; filter: drop-shadow(0 0 14px rgba(255, 200, 120, 0.46)); }
+}
+:root[data-season='winter'] .brand .lantern-logo { animation-name: lantern-breath-winter; }
+
+/* "Winter edition" beside the logo, on wide screens only (the header stays uncluttered elsewhere). */
+.season-chip {
+  display: none; align-items: center; gap: 6px; height: 26px; padding: 0 var(--sp-12);
+  border: 1px solid var(--season-gold-line); border-radius: var(--radius-full);
+  color: var(--season-gold); font: 600 var(--fs-12)/1 var(--font-ui); letter-spacing: 0.02em; white-space: nowrap;
+}
+.season-chip svg { width: 13px; height: 13px; }
+@media (min-width: 1200px) { :root[data-season='winter'] .season-chip { display: inline-flex; } }
+/* With a wallet connected the balance chip takes that room: the label steps aside so the header never overflows. */
+.header-inner:has(.balance-chip) .season-chip { display: none !important; }
+
+/* Home hero: a soft warm light behind the lantern, with snow drifting around it (behind the card). */
+:root[data-season='winter'] .hero-stage { position: relative; isolation: isolate; }
+:root[data-season='winter'] .hero-stage::before {
+  content: ''; position: absolute; inset: 0 8% 18%; z-index: -2; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(255, 214, 150, 0.09), transparent);
+}
+
+/* Markets: snow in a band at the top of the page, fading out before the market list. */
+:root[data-season='winter'] .page.has-snow { position: relative; isolation: isolate; }
+
+/* ---------- Snow ---------- */
+.snowfall { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; contain: strict; }
+.snowfall span {
+  position: absolute; top: -8px; left: var(--x); width: var(--s); height: var(--s);
+  border-radius: 50%; background: var(--season-snow); opacity: var(--o);
+  box-shadow: 0 0 6px rgba(247, 242, 232, 0.45);
+  animation: snow-fall var(--d) linear var(--delay) infinite;
+}
+@keyframes snow-fall {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(var(--drift), var(--fall), 0); }
+}
+.snowfall-hero { --fall: 560px; }
+.snowfall-band { --fall: 300px; bottom: auto; height: 300px; mask-image: linear-gradient(#000 40%, transparent); }
+@media (max-width: 719px) {
+  .snowfall-hero { --fall: 420px; }
+  .snowfall-band { --fall: 220px; height: 220px; }
+}
+@media (prefers-reduced-motion: reduce) { .snowfall { display: none; } }

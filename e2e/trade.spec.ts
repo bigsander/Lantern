@@ -12,10 +12,14 @@ test('the demo wallet buys Yes shares', async ({ page }) => {
   await panel.getByLabel('Amount').fill('10');
   await expect(panel.getByText('Shares', { exact: true })).toBeVisible();
   await panel.getByRole('button', { name: 'Buy Yes' }).click();
+  // The header's wallet button shows the transaction in flight, then goes back to normal.
+  const walletButton = page.getByRole('banner').getByRole('button', { name: /^Wallet / });
+  await expect(walletButton).toHaveAttribute('aria-busy', 'true');
 
   await expect(page.getByRole('region', { name: /Notifications/ }).getByText(/Bought [\d.,]+ Yes shares for 10\.00 USDC/)).toBeVisible();
   // The trade shows up in the market's activity, marked as yours.
   await expect(page.locator('.activity-row').first()).toContainText('You');
+  await expect(walletButton).not.toHaveAttribute('aria-busy', 'true');
 });
 
 test('a declined signature is reported, not shown as a trade', async ({ page }) => {

@@ -44,6 +44,7 @@ npm run typecheck      # TypeScript, no build
 npm run lint           # ESLint (eslint.config.js): app, server, api, scripts, keeper, tests; `-- --fix` for safe fixes
 npm run test:protocol  # math + ledger tests (Node 22.6+; writes/checks tests/protocol/vectors.json)
 npm run test:e2e       # browser tests (e2e/, Playwright) on the preview ledger, desktop + phone size; see below
+npm run screens -- ../lantern-screens/after   # full-page screenshots of every route at 375, 768 and 1440 px (needs a running dev server)
 npm run devnet:smoke   # real devnet transactions through the app's client (needs the deployer keypair; see below)
 npm run devnet:lifecycle  # every instruction on devnet: three short markets settled, cancelled and disputed (~4 min)
 npm run devnet:leaderboard  # checks leaderboard volume, shares and P/L against the chain itself
@@ -102,6 +103,20 @@ Link previews don't run JavaScript, so market links get their card from the serv
 - **Rendering:** satori lays the card out as SVG and resvg turns it into PNG (about 45 KB, 0.2 s once warm). satori can't read woff2, so `server/fonts` holds TTF copies of the site's own fonts, made by `node scripts/card-fonts.mjs` (rerun it only if the fonts change). Questions get smaller type as they get longer and are clamped to 3 or 4 lines, so the odds bar always stays in frame.
 - **Absolute URLs:** previews need them. The server uses `SITE_URL` if set, else the request's host. The static pages' share tags use `SITE_URL`, else Vercel's production domain.
 
+## Telegram alerts
+
+`/api/telegram-webhook` posts to the Lantern Telegram group when something happens on-chain. It keeps no database: Helius calls it with each confirmed transaction, and everything an alert needs comes from that transaction and the accounts it touched.
+
+- **New market proposed:** the question, the vault target, where vault shares start, the Yes price trading opens at, when funding ends, and a link to back it.
+- **Almost funded (75% and 90%)** and **Vault funded: trading is live (100%):** one alert per line crossed. The `Funded` event carries the vault total after the deposit and the deposit itself, so "before" is total − deposit: an alert fires when before < line ≤ after. If one deposit crosses two lines, only the higher one is posted. Prices come from the same curve as the app, at that event's total.
+
+**Set up:**
+
+1. In Vercel → Settings → Environment Variables (Production), set `HELIUS_WEBHOOK_SECRET` (a long random string you make up), `TELEGRAM_BOT_TOKEN` (from @BotFather), `TELEGRAM_CHAT_ID` (the group's id, `-100…`) and, to post in one topic, `TELEGRAM_THREAD_ID`. The bot must be a member of the group, allowed to post in that topic. Redeploy.
+2. In the Helius dashboard → Webhooks → New webhook: URL `https://lanternmarkets.fun/api/telegram-webhook`, type **Enhanced**, network **mainnet**, transaction types **Any**, account addresses: the Lantern program, `BkyvEtoqaE78fG3hpSiMbUf6rBka7ZkTw6GHkQBjXkgY`. Under Authentication header, put the same value as `HELIUS_WEBHOOK_SECRET`.
+
+**How it behaves:** without the right `Authorization` header it answers 401 and posts nothing. Failed transactions are skipped. Helius's payload has no program logs, so the function reads the transaction and the market account from the server-side mainnet RPC (`HELIUS_RPC_URL` if set, else `LANTERN_MAINNET_RPC`, else the app's RPC). A repeat delivery of the same transaction is skipped while the function instance is warm; after a cold start a Helius retry could post twice, which is the cost of keeping no storage. Messages use Telegram's HTML mode, with questions escaped and link previews off. Code: `server/alerts/` (pure formatting and threshold maths in `format.mjs`, the alerts in `markets.mjs`, the request handling in `webhook.mjs`); tests: `npm run test:alerts`.
+
 ## Analytics
 
 Off unless a provider is set at build time (Vercel → Settings → Environment Variables, then redeploy). [src/lib/analytics.ts](src/lib/analytics.ts) loads the provider's script and sends the events below; nothing else is tracked, and browsers that send Do Not Track load nothing.
@@ -112,7 +127,7 @@ Off unless a provider is set at build time (Vercel → Settings → Environment 
 | Plausible | `VITE_ANALYTICS=plausible`, `VITE_ANALYTICS_DOMAIN=lanternmarkets.fun` | Paid (a few euros a month), EU-hosted; or self-hosted. Cookieless, same kind of data. |
 | Vercel Web Analytics | `VITE_ANALYTICS=vercel`, and switch Web Analytics on in the Vercel project | Page views on every plan; custom events need a paid plan. Cookieless. |
 
-Events (attempts and results are separate, so the funnel shows where people stop): `Market viewed` (market, stage), `Wallet connect opened`, `Wallet connected` (wallet app name, only for connections someone started), `Transaction started` / `Transaction confirmed` / `Transaction failed` (action such as buy, fund, propose, redeem; market; for failures the error's title), `Market shared` and `Rank shared` (X, copy, or the phone's share sheet). Every event also carries the network. No wallet address, amount or form text is ever sent. Page views come from the provider's script. In `npm run dev`, events are kept in `window.__lanternEvents` to check the wiring. If you switch analytics on, say so in your privacy notice (`src/content/legal.ts`).
+Events (attempts and results are separate, so the funnel shows where people stop): `Market viewed` (market, stage), `Wallet connect opened`, `Wallet connected` (wallet app name, only for connections someone started), `Transaction started` / `Transaction confirmed` / `Transaction failed` (action such as buy, fund, propose, redeem; market; for failures the error's title), `Market shared` and `Rank shared` (X, copy, or the phone's share sheet), `Search used` (that a search happened, never what was typed), `Filter changed` (which filter and its value: category, stage, sort or watching), `Market saved` (Watch pressed) and `Returning visitor` (roughly how long since the last visit). Every event also carries the network. No wallet address, amount or form text is ever sent. Page views come from the provider's script. In `npm run dev`, events are kept in `window.__lanternEvents` to check the wiring. If you switch analytics on, say so in your privacy notice (`src/content/legal.ts`).
 
 ## $LANTERN and the weekly fee rebate
 
@@ -190,12 +205,13 @@ Notes:
 | Route | Page |
 |---|---|
 | `/` | Landing |
-| `/markets` | Markets (app home): stats, search, category + sort, stage tabs, card grid |
-| `/markets/:id` | Market detail: price or curve chart, trade/fund/resolution panel, collateral breakdown, lifecycle |
+| `/markets` | Markets (app home): stats + milestones, category tabs, search (`/` to focus; every word must start a word in the question, category, rules or source), sort, stage tabs, active-filter chips, card grid. Filters live in the address (`?q=`, `cat`, `sort`, `stage`, `watching=1`): a click is a Back step, typing isn't. Sorts: Trending = USDC traded or deposited in the last 24 h; Ending soon = next deadline (funding end while funding, else trading close); Newest = proposal time; Most funded = share of the target; Most traded = all-time volume |
+| `/markets/:id` | Market detail: price or curve chart, trade/fund/resolution panel (quick amounts, profit if it wins, fee split), stat explanations, how it resolves (status from on-chain events with explorer link, rules, Yes/No/Invalid, source, resolver, after settlement, key dates), activity, collateral breakdown, lifecycle, related open markets in the same category |
 | `/markets/:id/funding` | Funding curve: full curve, your deposits on it, the math with this market's numbers, deposit list |
 | `/vault` | Vaults: totals, every vault, your LP stakes, how backing works, $LANTERN (planned) |
-| `/propose` | Propose a market: form + live preview and cost panel |
-| `/portfolio` | Positions, vault stakes, your proposals |
+| `/propose` | Propose a market: three numbered steps, live preview, clarity checks and cost panel |
+| `/portfolio` | Ready to collect, positions, vault stakes, your proposals, results, history |
+| `/wallet/:address` | A wallet's public profile: ranks, positions, results, proposals, history (linked from the leaderboard and market activity) |
 | `/leaderboard` | Ranked by volume, profit or vault funding |
 | `/how-it-works` | Propose, fund, trade, resolve, settle, contract address, risks |
 
@@ -260,7 +276,7 @@ e2e/                     Playwright browser tests on the preview ledger (npm run
 
 Starter identity, easy to swap in `src/styles/tokens.css`: dark night background, amber accent for actions only (buttons, links, focus, selection), teal for Yes, rose for No, neutral grey for funding. Fonts are Space Grotesk (headings), Manrope (UI) and JetBrains Mono (numbers), self-hosted as Latin-only woff2 files in `public/fonts` (licences alongside), with the three most-used weights preloaded.
 
-Design tokens: one type scale (`--fs-*`), one spacing scale (`--sp-4` to `--sp-64`), one radius (`--radius`, plus `--radius-inner` for nested elements and `--radius-full` for pills), two shadows (`--shadow-raised`, `--shadow-overlay`), and motion tokens (`--dur-1..3` = 150/200/300ms, `--ease`). Use them; don't add raw values. The logo (Counterparty mark + outlined wordmark) lives in `src/brand/logo.ts` and `public/favicon.svg`; the full kit is in `../logo`.
+Design tokens: one type scale (`--fs-*`), one spacing scale (`--sp-4` to `--sp-64`), one radius (`--radius`, plus `--radius-inner` for nested elements and `--radius-full` for pills), two shadows (`--shadow-raised`, `--shadow-overlay`), and motion tokens (`--dur-1..3` = 150/200/300ms, `--ease`). Use them; don't add raw values. The logo (lantern mark with an amber flame + outlined "Lantern" wordmark) lives as vector paths in `src/brand/logo.ts`; the header, footer and share cards draw it from there. `npm run brand:assets` regenerates every brand file in `public/` from those paths: `favicon.svg`, `favicon.ico`, `favicon-32x32.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `logo-mark.svg`, `logo-full.svg` and the `og-image.png` link preview.
 
 ## Conventions
 

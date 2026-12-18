@@ -32,10 +32,13 @@ export function TokenBanner() {
         <div className="net-banner token-banner" role="region" aria-label={`${LANTERN_SYMBOL} token`}>
           <div className="container net-banner-inner">
             <Icon as={Coins} />
+            {/* One line on desktop; on smaller screens a shorter sentence, so the banner never takes over the screen. */}
             <p>
-              <strong>{LANTERN_SYMBOL} {LANTERN_MINT ? 'is live.' : 'is coming.'}</strong> Trading stays 100% USDC. {REBATE_PITCH}
+              <strong>{LANTERN_SYMBOL} {LANTERN_MINT ? 'is live.' : 'is coming.'}</strong>{' '}
+              <span className="banner-long">{REBATE_PITCH}</span>
+              <span className="banner-short">Holders get a weekly USDC fee rebate.</span>{' '}
+              <button type="button" className="link-btn banner-link" onClick={() => setOpen(true)}>How it works</button>
             </p>
-            <button type="button" className="btn btn-sm btn-secondary" onClick={() => setOpen(true)}>How it works</button>
             <button type="button" className="icon-btn" aria-label={`Hide the ${LANTERN_SYMBOL} banner`} onClick={dismiss}><Icon as={X} /></button>
           </div>
         </div>

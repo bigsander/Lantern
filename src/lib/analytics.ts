@@ -24,7 +24,11 @@ export type AnalyticsEvent =
   | 'Transaction confirmed'
   | 'Transaction failed'
   | 'Market shared'
-  | 'Rank shared';
+  | 'Rank shared'
+  | 'Search used'
+  | 'Filter changed'
+  | 'Market saved'
+  | 'Returning visitor';
 
 type Props = Record<string, string>;
 type Provider = 'umami' | 'plausible' | 'vercel';

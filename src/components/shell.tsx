@@ -1,26 +1,35 @@
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
-import { Suspense, useEffect, useState } from 'react';
-import { AlertTriangle, ExternalLink, WifiOff, Wallet } from 'lucide-react';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { AlertTriangle, ExternalLink, Snowflake, WifiOff, Wallet } from 'lucide-react';
 import { useLanternWallet } from '../wallet/WalletContext';
 import { CLUSTER_LABEL, DEVNET_EXPLORER_ACCOUNT_URL, DEVNET_PROGRAM_ID, EXPLORER_ACCOUNT_URL, IS_DEVNET, IS_MAINNET, PROGRAM_ID, USDC_LABEL } from '../config';
 import { fmtUsdc, shortAddress } from '../lib/format';
 import { Icon } from './Icon';
 import { Address } from './Address';
-import { LOGO_PATH, LOGO_WIDTH } from '../brand/logo';
+import { BRAND_AMBER, FLAME_PATH, LOGO_HEIGHT, LOGO_WIDTH, MARK_PATH, WORDMARK_PATH, WORDMARK_STROKE } from '../brand/logo';
 import { TokenBanner } from './TokenRebate';
 import { LanternUtilityButton } from './LanternUtility';
 import { PRIVACY, TERMS } from '../content/legal';
-import { SOCIAL_LINKS } from '../content/social';
+import { SocialLinks } from './SocialLinks';
+import { SEASON } from '../config/season';
+import { SEASON_ACTIVE } from '../lib/season';
+import { useTxPending } from '../lib/txActivity';
 
-/** Lantern logo (mark + outlined wordmark), drawn in currentColor. Pass `label` where no text names it. */
-export function LanternLogo({ height = 22, label }: { height?: number; label?: string }) {
+/**
+ * The Lantern logo: the lantern mark with its amber flame, and the "Lantern" wordmark, in currentColor
+ * (white on Lantern's dark background). Transparent, so no box shows around it. Pass `label` where no
+ * text names it.
+ */
+export function LanternLogo({ height = 30, label }: { height?: number; label?: string }) {
   return (
     <svg
-      viewBox={`0 0 ${LOGO_WIDTH} 48`} height={height} width={Math.round((height * LOGO_WIDTH) / 48)}
+      viewBox={`0 0 ${LOGO_WIDTH} ${LOGO_HEIGHT}`} height={height} width={Math.round((height * LOGO_WIDTH) / LOGO_HEIGHT)}
       className="lantern-logo" fill="currentColor"
       {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
     >
-      <path fillRule="evenodd" d={LOGO_PATH} />
+      <path d={MARK_PATH} />
+      <path d={FLAME_PATH} fill={BRAND_AMBER} />
+      <path d={WORDMARK_PATH} stroke="currentColor" strokeWidth={WORDMARK_STROKE} strokeLinejoin="miter" />
     </svg>
   );
 }
@@ -47,6 +56,7 @@ export function MainNav() {
 
 export function WalletButton({ block = false }: { block?: boolean }) {
   const w = useLanternWallet();
+  const pending = useTxPending();
   const cls = `btn ${block ? 'btn-block ' : ''}`;
   if (w.status === 'disconnected')
     return (
@@ -67,8 +77,11 @@ export function WalletButton({ block = false }: { block?: boolean }) {
       </button>
     );
   return (
-    <button type="button" className={cls + 'btn-account'} onClick={() => w.openModal('account')} aria-label={`Wallet ${w.address}. Open wallet details`}>
-      <span className="status-dot" aria-hidden /> <span className="mono">{shortAddress(w.address ?? '')}</span>
+    <button type="button" className={cls + 'btn-account' + (pending ? ' is-pending' : '')} onClick={() => w.openModal('account')} aria-busy={pending || undefined}
+      aria-label={`Wallet ${w.address}${pending ? ', transaction in progress' : ''}. Open wallet details`}
+      title={pending ? 'A transaction is in progress: approve it in your wallet if it asks.' : undefined}>
+      {pending ? <span className="spinner" aria-hidden /> : <span className="status-dot" aria-hidden />} <span className="mono">{shortAddress(w.address ?? '')}</span>
+      {pending && <span className="wallet-pending" aria-hidden>Pending</span>}
     </button>
   );
 }
@@ -90,13 +103,14 @@ export function AppHeader() {
       <div className="container header-inner">
         <div className="brand-wrap">
           <Link to="/" className="brand" aria-label="Lantern home">
-            <LanternLogo height={22} />
+            <LanternLogo height={30} />
           </Link>
           {IS_DEVNET && (
             <Link to="/how-it-works#devnet" className="beta-badge" title="Devnet beta: Lantern runs on Solana devnet with test USDC, no real money. How to try it">
               Devnet beta
             </Link>
           )}
+          {SEASON_ACTIVE && <span className="season-chip"><Icon as={Snowflake} /> {SEASON.label}</span>}
         </div>
         <MainNav />
         <div className="header-actions">
@@ -159,20 +173,19 @@ export function SiteFooter() {
     <footer className="site-footer">
       <div className="container footer-inner">
         <div className="footer-brand">
-          <LanternLogo height={20} label="Lantern" />
+          <LanternLogo height={28} label="Lantern" />
+          <SocialLinks />
         </div>
         <nav className="footer-links" aria-label="Footer">
           <Link to="/how-it-works">How it works</Link>
           <Link to="/markets">Markets</Link>
           <Link to="/propose">Propose a market</Link>
           <Link to="/leaderboard">Leaderboard</Link>
+          <Link to="/how-it-works#control">Who controls what</Link>
+          <Link to="/how-it-works#risks">Risks</Link>
           {/* Shown once their text exists in src/content/legal.ts. */}
           {TERMS && <Link to="/terms">Terms of use</Link>}
           {PRIVACY && <Link to="/privacy">Privacy</Link>}
-          {/* Lantern's own accounts, once listed in src/content/social.ts. */}
-          {SOCIAL_LINKS.map((s) => (
-            <a key={s.url} href={s.url} target="_blank" rel="noopener noreferrer me">{s.label} <Icon as={ExternalLink} /></a>
-          ))}
         </nav>
         {PROGRAM_ID ? (
           <p className="footer-program">
@@ -233,7 +246,27 @@ function ScrollToTop() {
   return null;
 }
 
+/**
+ * A short fade when the page changes (not on first load, not for #anchors, not with reduced motion):
+ * opacity only, 180 ms ease-out, so it never shifts layout or fixed elements.
+ */
+function useRouteFade() {
+  const ref = useRef<HTMLElement>(null);
+  const { pathname } = useLocation();
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    ref.current?.animate?.([{ opacity: 0.35 }, { opacity: 1 }], { duration: 180, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
+  }, [pathname]);
+  return ref;
+}
+
 export function AppShell() {
+  const mainRef = useRouteFade();
   return (
     <>
       <a href="#main" className="skip-link">Skip to content</a>
@@ -241,7 +274,7 @@ export function AppShell() {
       <AppHeader />
       <NetworkBanner />
       <TokenBanner />
-      <main id="main" tabIndex={-1}>
+      <main id="main" tabIndex={-1} ref={mainRef}>
         <Suspense fallback={<PageFallback />}>
           <Outlet />
         </Suspense>

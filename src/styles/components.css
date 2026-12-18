@@ -94,6 +94,11 @@
 .btn-no { background: var(--no); color: var(--no-ink); }
 .btn-account { background: var(--surface-2); color: var(--text); border-color: var(--line-strong); }
 .btn-account:hover { border-color: var(--muted); color: var(--text); }
+/* A transaction in flight: spinner instead of the green dot, and "Pending" where there's room. */
+.btn-account.is-pending { border-color: var(--hairline); }
+.btn-account .spinner { width: 12px; height: 12px; }
+.wallet-pending { color: var(--accent); font-size: var(--fs-12); font-weight: 700; }
+@media (max-width: 719px) { .wallet-pending { display: none; } }
 .btn:disabled { background: var(--surface-2); color: var(--muted); border-color: var(--line); cursor: not-allowed; }
 .btn[aria-busy="true"]:disabled { color: var(--text-2); }
 @media (max-width: 719px) { .btn-sm { min-height: 44px; } }
@@ -124,6 +129,14 @@
 .token-banner { background: var(--bg-raised); color: var(--text-2); }
 .token-banner svg { color: var(--text-2); flex-shrink: 0; }
 .token-banner .icon-btn { margin-right: calc(-1 * var(--sp-8)); }
+.token-banner .net-banner-inner { padding-top: var(--sp-4); padding-bottom: var(--sp-4); }
+/* The close button keeps its 44px target without making the banner taller. */
+.token-banner .icon-btn { margin-top: calc(-1 * var(--sp-8)); margin-bottom: calc(-1 * var(--sp-8)); }
+.token-banner p { min-width: 0; }
+.banner-link { margin-left: var(--sp-4); font-weight: 700; white-space: nowrap; }
+.banner-short { display: none; }
+@media (max-width: 1099px) { .banner-long { display: none; } .banner-short { display: inline; } }
+@media (max-width: 719px) { .token-banner .net-banner-inner { flex-wrap: nowrap; } .token-banner .net-banner-inner > svg { display: none; } }
 .token-steps { margin: var(--sp-12) 0 0; font-size: var(--fs-14); }
 .token-ca { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-16); }
 .token-ca a { display: inline-flex; align-items: center; gap: var(--sp-4); font-size: var(--fs-14); }
@@ -133,7 +146,16 @@
 
 .site-footer { border-top: 1px solid var(--line); padding: var(--sp-32) 0 var(--sp-32); margin-top: var(--sp-24); }
 .footer-inner { display: grid; grid-template-columns: auto 1fr; gap: var(--sp-8) var(--sp-32); align-items: center; }
-.footer-brand { display: inline-flex; align-items: center; color: var(--text); }
+.footer-brand { display: inline-flex; align-items: center; gap: var(--sp-16); color: var(--text); }
+/* Lantern's X and Telegram: quiet icons beside the logo, brighter on hover, 40px targets. */
+.social-links { display: inline-flex; align-items: center; gap: var(--sp-4); margin: 0; padding: 0; list-style: none; }
+.social-links a {
+  display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-full);
+  color: var(--muted); transition: color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease);
+}
+.social-links a:hover { color: var(--text); background: var(--surface); }
+.social-links a:focus-visible { color: var(--text); }
+@media (pointer: coarse) { .social-links a { width: 44px; height: 44px; } }
 .footer-links { display: flex; flex-wrap: wrap; gap: 0 var(--sp-24); justify-self: end; }
 .footer-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--text-2); text-decoration: none; font-weight: 600; font-size: var(--fs-14); }
 .footer-links a:hover { color: var(--text); }
@@ -235,8 +257,9 @@ body:has(.mobile-action-bar) .site-footer { padding-bottom: var(--sp-32); }
 @media (max-width: 1023px), (pointer: coarse) { .filter-tab { min-height: 44px; } }
 @media (max-width: 719px) {
   .filter-tabs { gap: var(--sp-8); margin-bottom: var(--sp-16); }
-  .filter-tab { padding: 0 var(--sp-12); }
+  .filter-tab { padding: 0 var(--sp-12); flex-shrink: 0; }
 }
+.filter-tab { transition: background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease); }
 
 /* ---------- Badges & tags ---------- */
 .stage-badge { display: inline-flex; align-items: center; height: 24px; padding: 0 var(--sp-12); border-radius: var(--radius-full); font-size: var(--fs-12); font-weight: 700; white-space: nowrap; }
@@ -255,23 +278,32 @@ body:has(.mobile-action-bar) .site-footer { padding-bottom: var(--sp-32); }
 @media (max-width: 639px) { .market-grid { grid-template-columns: minmax(0, 1fr); gap: var(--sp-12); } }
 
 .market-card {
-  /* A faint wash in the top-right corner, tinted by category (atmosphere, not an action colour). */
-  --wash: transparent;
+  position: relative; isolation: isolate;
   display: flex; flex-direction: column; gap: var(--sp-16); min-height: 262px; padding: var(--sp-16) var(--sp-16) var(--sp-16);
   background-color: var(--surface);
-  background-image: radial-gradient(ellipse 45% 55% at 100% 0%, var(--wash), transparent);
+  /* A faint sheen from the top edge and a 1px inner highlight: depth without colour (Yes/No keep teal and rose to themselves). */
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent 38%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
   border: 1px solid var(--line); border-radius: var(--radius);
   color: var(--text); text-decoration: none;
-  transition: border-color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease);
+  transition: border-color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease), box-shadow var(--dur-2) var(--ease), transform var(--dur-2) var(--ease);
 }
-.market-card[data-cat='Crypto'], .market-card[data-cat='Solana'] { --wash: var(--accent-soft); }
-.market-card[data-cat='Sports'] { --wash: var(--yes-soft); }
-.market-card[data-cat='Culture'] { --wash: var(--no-soft); }
-.market-card[data-cat='Tech'] { --wash: rgba(125, 211, 252, 0.14); }
-.market-card[data-cat='Lantern'] { --wash: rgba(255, 181, 71, 0.07); }
-/* Real links only (not previews or skeletons); colour and shadow only, so nothing moves. */
-a.market-card:hover { border-color: var(--hairline); background-color: #171d2a; box-shadow: 0 0 24px rgba(255, 181, 71, 0.16); color: var(--text); }
-.hero-card a.market-card:hover { box-shadow: var(--shadow-raised), 0 0 24px rgba(255, 181, 71, 0.16); }
+a.market-card:active { transform: scale(0.99); transition-duration: 100ms; }
+/* Hover only where there's a mouse (no stuck hover on phones): a hairline, a 1px lift, a soft shadow,
+   and a faint warm light that follows the pointer (--mx/--my, set by trackSpotlight). */
+@media (hover: hover) and (pointer: fine) {
+  a.market-card::before {
+    content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; opacity: 0;
+    background: radial-gradient(280px circle at var(--mx, 50%) var(--my, 0%), rgba(255, 181, 71, 0.07), transparent 70%);
+    transition: opacity var(--dur-2) var(--ease);
+  }
+  a.market-card:hover { border-color: var(--hairline); background-color: #161c28; transform: translateY(-1px); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 18px 32px -22px rgba(0, 0, 0, 0.9); color: var(--text); }
+  a.market-card:hover::before { opacity: 1; }
+  .hero-card a.market-card:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), var(--shadow-raised); }
+}
+@media (prefers-reduced-motion: reduce) { a.market-card:hover, a.market-card:active { transform: none; } }
+/* Figures on cards and bars read as finance, not code: Space Grotesk with tabular digits. Mono stays for addresses. */
+.market-card .mono, .funding-labels .mono, .odds-labels .mono { font-family: var(--font-display); font-weight: 600; }
 .market-card:focus-visible { outline-offset: 3px; }
 .market-card.is-preview { min-height: 0; background-color: var(--bg-raised); }
 /* Devnet fixtures stay listed, dimmed, with a Test chip. */
@@ -284,6 +316,14 @@ a.market-card:hover { border-color: var(--hairline); background-color: #171d2a; 
   border: 1px solid var(--line-strong); border-radius: var(--radius-full);
   color: var(--text-2); font: 700 var(--fs-12)/1 var(--font-ui); letter-spacing: 0.04em;
 }
+/* "New" and "Ends soon": quiet facts next to the category, not alerts. */
+.time-chip {
+  display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 var(--sp-8);
+  border-radius: var(--radius-full); font: 700 var(--fs-12)/1 var(--font-ui); letter-spacing: 0.02em; white-space: nowrap;
+}
+.time-chip svg { width: 12px; height: 12px; }
+.time-chip.is-new { background: var(--accent-soft); color: var(--accent); }
+.time-chip.is-soon { background: var(--surface-2); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
 .card-q {
   margin: 0; font: 600 var(--fs-18)/1.32 var(--font-display); letter-spacing: -0.01em; min-height: 2.64em;
   display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
@@ -320,6 +360,11 @@ a.market-card:hover { border-color: var(--hairline); background-color: #171d2a; 
 .funding-labels b { color: var(--text); font-weight: 600; }
 .funding-track { height: 8px; border-radius: var(--radius-full); background: var(--surface-2); overflow: hidden; }
 .funding-track span { display: block; height: 100%; border-radius: var(--radius-full); background: var(--fund); }
+/* Any deposit shows at least a sliver; the label carries the exact figure. */
+.funding-track span.has-value { min-width: 3px; transition: width var(--dur-3) var(--ease); }
+@media (prefers-reduced-motion: reduce) { .funding-track span.has-value { transition: none; } }
+.funding-meta { display: flex; flex-wrap: wrap; gap: var(--sp-4) var(--sp-16); margin: var(--sp-8) 0 0; color: var(--text-2); font-size: var(--fs-14); }
+.funding-meta b { color: var(--text); font-family: var(--font-display); font-weight: 600; }
 .market-card .odds-track { height: 8px; }
 
 /* Featured card (Markets): two columns, the question on the left, the numbers on the right. */

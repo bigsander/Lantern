@@ -39,7 +39,8 @@ function resolve() {
   const network = chosen === 'mainnet' || (!chosen && mainnetReady) ? 'mainnet' : 'devnet';
   const deployment = network === 'mainnet' ? mainnet : read('../deployments/devnet.json');
   const other = network === 'mainnet' ? /devnet|testnet/i : /mainnet/i;
-  const specific = network === 'mainnet' ? ['LANTERN_MAINNET_RPC', 'VITE_MAINNET_RPC_URL'] : ['LANTERN_DEVNET_RPC', 'VITE_DEVNET_RPC_URL'];
+  // HELIUS_RPC_URL: a server-side mainnet RPC (the Telegram alerts set it); it never reaches the browser.
+  const specific = network === 'mainnet' ? ['LANTERN_MAINNET_RPC', 'HELIUS_RPC_URL', 'VITE_MAINNET_RPC_URL'] : ['LANTERN_DEVNET_RPC', 'VITE_DEVNET_RPC_URL'];
   const generic = ['LANTERN_RPC', 'RPC_URL', 'VITE_RPC_URL'];
   const names = [...specific, 'LANTERN_APP_RPC', ...generic].filter((n) => setting(n));
   const invalid = names.filter((n) => !isHttpUrl(setting(n)));
@@ -162,5 +163,33 @@ function toView(a) {
     target,
     closeTs,
     fundingDeadline: Number(a.funding_deadline.toString()),
+    // Funding curve inputs (vault shares sold, shares at the target) and the opening Yes price.
+    lpSupply: USDC(a.lp_supply),
+    supplyAtTarget: USDC(a.supply_at_target),
+    yesPriceBps: Number(a.yes_price_bps.toString()),
   };
+}
+
+/** One market by account address, read now (no cache), or null if there's no market there. */
+export async function getMarketAt(address) {
+  const c = await chain();
+  const info = await c.connection.getAccountInfo(new c.PublicKey(address), 'confirmed');
+  return info ? toView(c.coder.decode('Market', info.data)) : null;
+}
+
+/** The program's id as a base58 string (for matching transactions). */
+export const programIdString = () => resolve().deployment.programId;
+
+/**
+ * The Lantern events a confirmed transaction emitted, from its logs (one getTransaction call):
+ * [{ name: 'Funded', data: {...} }, ...] with the IDL's field names; null if the RPC doesn't have it yet.
+ */
+export async function programEvents(signature) {
+  const c = await chain();
+  const tx = await c.connection.getTransaction(signature, { commitment: 'confirmed', maxSupportedTransactionVersion: 0 });
+  if (!tx) return null;
+  if (tx.meta?.err) return [];
+  const anchor = await import('@coral-xyz/anchor');
+  const parser = new anchor.EventParser(c.programId, new anchor.BorshCoder(read('../idl/lantern.json')));
+  return [...parser.parseLogs(tx.meta?.logMessages ?? [])].map((e) => ({ name: e.name.charAt(0).toUpperCase() + e.name.slice(1), data: e.data }));
 }

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Coins, ExternalLink, Info, Lock, RefreshCw, Sparkles } from 'lucide-react';
+import { Coins, ExternalLink, Info, RefreshCw, Sparkles } from 'lucide-react';
 import { PROTOCOL_FEE, TRADE_FEE } from '../config';
 import {
   EARLY_LP_MIN_BALANCE, LANTERN_CHART_URL, LANTERN_EXPLORER_URL, LANTERN_MINT, LANTERN_SYMBOL, LANTERN_TIERS,
@@ -172,37 +172,10 @@ export function LanternUtilityModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-function EarlyLpBadge() {
+export function EarlyLpBadge() {
   return (
     <span className="lp-badge" title={`You hold ${fmtTokens(EARLY_LP_MIN_BALANCE)}+ ${LANTERN_SYMBOL}`}>
       <Icon as={Sparkles} /> Early LP unlocked
     </span>
-  );
-}
-
-/**
- * Early LP status where vaults are funded: the badge for holders of EARLY_LP_MIN_BALANCE, otherwise a
- * quiet line saying how much $LANTERN it takes (or that the token is launching soon).
- */
-export function EarlyLpStatus() {
-  const b = useLanternBalance();
-  const [open, setOpen] = useState(false);
-  const details = (
-    <button type="button" className="link-btn" onClick={() => setOpen(true)}>{LANTERN_SYMBOL} utility</button>
-  );
-  let body;
-  if (b.status === 'ready' && isEarlyLp(b.balance)) body = <div className="lp-status"><EarlyLpBadge /></div>;
-  else if (b.status === 'ready')
-    body = <p className="panel-hint lp-status"><Icon as={Lock} /> <span>Hold {fmtTokens(EARLY_LP_MIN_BALANCE)} {LANTERN_SYMBOL} for Early LP access: {fmtTokens(EARLY_LP_MIN_BALANCE - b.balance)} more. {details}</span></p>;
-  else if (b.status === 'no-wallet' || b.status === 'mainnet-only')
-    body = <p className="panel-hint lp-status"><Icon as={Lock} /> <span>Early LP access for wallets holding {fmtTokens(EARLY_LP_MIN_BALANCE)}+ {LANTERN_SYMBOL}. {details}</span></p>;
-  else if (b.status === 'unlaunched')
-    body = <p className="panel-hint lp-status"><Icon as={Lock} /> <span>Early LP access for {LANTERN_SYMBOL} holders: token launching soon. {details}</span></p>;
-  else return null;
-  return (
-    <>
-      {body}
-      {open && <LanternUtilityModal onClose={() => setOpen(false)} />}
-    </>
   );
 }

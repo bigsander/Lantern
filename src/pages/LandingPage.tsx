@@ -14,6 +14,7 @@ import { SinceLastVisit } from '../components/SinceLastVisit';
 import { usePageMeta } from '../lib/pageMeta';
 import meta from '../meta.json';
 import { noWidow } from '../lib/format';
+import { Snowfall } from '../components/Snowfall';
 import { ChapterFund, ChapterPropose, ChapterTrade, HeroLantern } from '../components/LanternArt';
 
 const STEPS = [
@@ -75,6 +76,7 @@ export default function LandingPage() {
           <h1>{noWidow(meta.pitch)}</h1>
           <p className="lede">Buy Yes or No on real-world questions, all in USDC.</p>
           <div className="hero-stage">
+            <Snowfall variant="hero" />
             <HeroLantern className="hero-lantern" />
             {(hero || res.status === 'loading') && (
               <section className="hero-card" aria-labelledby="hero-card-title">

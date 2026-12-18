@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { Copy, Share, Trophy } from 'lucide-react';
 import { api, type LeaderSort } from '../data/api';
 import type { LeaderPeriod, LeaderRow } from '../data/types';
@@ -99,9 +99,10 @@ export default function LeaderboardPage() {
   const row = (r: LeaderRow) => {
     const isMine = w.address === r.address;
     return (
-      <tr key={r.address} id={`rank-${r.address}`} className={[isMine && 'is-mine', r.address === shared && 'is-shared'].filter(Boolean).join(' ') || undefined}>
-        <td className="rank mono">{r.rank}</td>
-        <td><Address address={r.address} kind="Wallet address" />{isMine && <span className="tag tag-accent">You</span>}</td>
+      <tr key={r.address} id={`rank-${r.address}`}
+        className={[isMine && 'is-mine', r.address === shared && 'is-shared', r.rank <= 3 && `top-rank top-${r.rank}`].filter(Boolean).join(' ') || undefined}>
+        <td className="rank mono">{r.rank <= 3 ? <span className="rank-badge">{r.rank}</span> : r.rank}</td>
+        <td><Address address={r.address} kind="Wallet address" to={`/wallet/${r.address}`} />{isMine && <span className="tag tag-accent">You</span>}</td>
         {columns.map((k, i) => (
           <td key={k} className={`num mono ${i === 0 ? 'col-metric' : 'col-extra'} ${cols[k].cls?.(r) ?? ''}`}>{cols[k].cell(r)}</td>
         ))}
@@ -153,7 +154,10 @@ export default function LeaderboardPage() {
       {res.status === 'error' && <ErrorState title="Couldn’t load the leaderboard" error={res.error} onRetry={res.reload} />}
       {res.status === 'success' && ranked.length === 0 && (pending === 0 ? (
         <EmptyState icon={<Icon as={Trophy} size="lg" />}
-          title={`${sort === 'funded' ? 'No vault deposits' : 'No trades'} ${allTime ? 'yet' : `in the last ${PERIOD_LABEL[period].toLowerCase()}`}`}>
+          title={`${sort === 'funded' ? 'No vault deposits' : 'No trades'} ${allTime ? 'yet' : `in the last ${PERIOD_LABEL[period].toLowerCase()}`}`}
+          action={sort === 'funded'
+            ? <Link to="/vault" className="btn btn-secondary">See vaults</Link>
+            : <Link to="/markets" className="btn btn-secondary">Explore markets</Link>}>
           {sort === 'funded'
             ? 'Backers appear here as soon as a deposit lands in a vault on-chain. Back a vault from Vaults.'
             : 'Traders appear here, ranked, as soon as a trade lands on-chain. Make one from Markets.'}
@@ -194,14 +198,17 @@ export default function LeaderboardPage() {
           </table>
         </div>
       )}
-      <p className="footnote">
+      <details className="method-note">
+        <summary>How rankings are calculated</summary>
+        <p className="footnote">
         All figures are in USDC, from Lantern’s on-chain events. Volume is the USDC value of every buy and sell, fees included. Profit / loss is
         realized plus unrealized. Realized P/L comes from shares sold, merged or redeemed, and from shares in settled markets, whose payout is final
         once a market settles. Unrealized P/L is shares in markets still open, at today’s price, minus what they cost (average cost). For 7 or 30 days,
         P/L counts only what was realized in that time. ROI is all-time P/L divided by the USDC spent on shares. Win rate counts the settled markets a
         wallet bought into where it got back more than it paid. Vaults funded is USDC deposited into vaults, less refunds. Shares moved between
         wallets outside Lantern aren’t followed, and protocol accounts are left out.
-      </p>
+        </p>
+      </details>
     </div>
   );
 }

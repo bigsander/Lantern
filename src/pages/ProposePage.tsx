@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { toast } from 'sonner';
-import { CheckCircle2, Info, LayoutTemplate } from 'lucide-react';
+import { CheckCircle2, Circle, Info, LayoutTemplate } from 'lucide-react';
 import { CATEGORIES, type Category, type Market } from '../data/types';
 import { IS_DEVNET, MAX_FUNDING_TARGET, MIN_FUNDING_TARGET, ON_CHAIN, PROPOSAL_BOND, RESOLVER_COUNCIL_ADDRESS, SIMULATED_TX } from '../config';
-import { fmtPct, fmtShares, fmtUsdc, nowMs } from '../lib/format';
+import { fmtDuration, fmtPct, fmtShares, fmtUsdc, nowMs } from '../lib/format';
 import { useTx } from '../lib/tx';
 import { useLanternWallet } from '../wallet/WalletContext';
 import { MarketCard } from '../components/market';
@@ -99,6 +99,36 @@ function validate(f: Form, balance: number | null) {
   else if (t && s > t) e.seed = 'Your seed can’t be more than the vault target. Lower it.';
   else if (balance != null && s + PROPOSAL_BOND > balance) e.seed = `You have ${fmtUsdc(balance, 2)} USDC; the bond plus your seed needs ${fmtUsdc(PROPOSAL_BOND + s, 2)}. Lower your seed.`;
   return e;
+}
+
+/**
+ * Quick, non-blocking checks for an unambiguous question, as the proposer types. Suggestions only: the
+ * form's own validation still decides what can be submitted.
+ */
+function ClarityChecks({ question, rules, source }: { question: string; rules: string; source: string }) {
+  const q = question.trim();
+  const r = rules.trim();
+  const dated = /\b(19|20)\d{2}\b|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b|\b(by|before|until|end of)\b/i;
+  const checks = [
+    { ok: q.endsWith('?') && !/\b(and|or)\b.*\?$/i.test(q.slice(q.indexOf(' '))), text: 'One yes/no question, ending with “?”' },
+    { ok: dated.test(q) || dated.test(r), text: 'Names a date or deadline' },
+    { ok: /\byes\b/i.test(r) && r.length >= 40, text: 'Rules say exactly what counts as Yes' },
+    { ok: /\b(utc|gmt|cet|est|pst|time ?zone)\b|\d{1,2}:\d{2}/i.test(r), text: 'Rules give a time and time zone' },
+    { ok: /^https:\/\/\S+\.\S+/.test(source.trim()), text: 'Source is a public link' },
+  ];
+  if (!q && !r) return null;
+  return (
+    <div className="clarity" aria-label="Clarity checks">
+      <p className="clarity-title">Clarity checks</p>
+      <ul>
+        {checks.map((c) => (
+          <li key={c.text} className={c.ok ? 'is-ok' : undefined}>
+            <Icon as={c.ok ? CheckCircle2 : Circle} /> <span>{c.text}</span><span className="sr-only">{c.ok ? ': done' : ': not yet'}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 function Field({ id, label, hint, error, children }: { id: string; label: string; hint?: string; error?: string; children: ReactNode }) {
@@ -245,6 +275,7 @@ export default function ProposePage() {
       {IS_DEVNET && <TestMarketPanel />}
       <div className="detail-layout propose-layout">
         <form className="detail-body propose-form card" noValidate onSubmit={(e) => { e.preventDefault(); submit(); }}>
+          <h2 className="form-step"><span aria-hidden>1</span> The question</h2>
           {LANTERN_MILESTONES.length > 0 && (
             <Field id="p-template" label={`Use a ${LANTERN_SYMBOL} milestone template`} hint="Fills in the question, rules, category and source. Edit anything before you propose.">
               <Select
@@ -283,6 +314,7 @@ export default function ProposePage() {
               />
             </Field>
           </div>
+          <h2 className="form-step"><span aria-hidden>2</span> How it resolves</h2>
           <Field id="p-source" label="Resolution source" hint="A public page that will show the answer." error={show('source')}>
             <input id="p-source" type="url" inputMode="url" value={f.source} onChange={set('source')} onBlur={blur('source')} placeholder="https://" {...aria('source')} />
           </Field>
@@ -290,6 +322,13 @@ export default function ProposePage() {
             hint={`Be exact: dates, time zone, thresholds, what happens in edge cases. It’s fixed once proposed.${ON_CHAIN ? ` It travels inside the transaction: ${Math.max(0, rulesRoom(f) - bytes(f.rules.trim()))} characters left.` : ''}`}>
             <textarea id="p-rules" rows={4} value={f.rules} onChange={set('rules')} onBlur={blur('rules')} {...aria('rules')} />
           </Field>
+          <Field id="p-resolver" label="Resolver" hint={f.resolver === 'me'
+            ? `You propose the outcome within ${fmtDuration(PARAMS.resolutionPeriod)} after trading closes, by your rules and source. If you don’t, anyone can settle the market as Invalid and your bond goes to the vault’s backers.`
+            : 'The Lantern resolver council proposes the outcome by your rules and source, so write them so anyone would reach the same answer.'}>
+            <Select<Resolver> id="p-resolver" value={f.resolver} onChange={(v) => setF((x) => ({ ...x, resolver: v }))}
+              options={[{ value: 'me', label: 'Me (this wallet)' }, { value: 'council', label: 'Lantern resolver council' }]} />
+          </Field>
+          <h2 className="form-step"><span aria-hidden>3</span> Vault and funding</h2>
           <div className="field-pair">
             <Field id="p-target" label="Vault target (USDC)" hint={`Trading opens when backers reach this. ${fmtUsdc(MIN_FUNDING_TARGET)}–${fmtUsdc(MAX_FUNDING_TARGET)}.`} error={show('target')}>
               <input id="p-target" inputMode="decimal" value={f.target} onChange={set('target')} onBlur={blur('target')} {...aria('target')} />
@@ -303,14 +342,10 @@ export default function ProposePage() {
               <Select id="p-fundingDays" value={f.fundingDays} onChange={(v) => setF((x) => ({ ...x, fundingDays: v }))}
                 options={[{ value: '3', label: '3 days' }, { value: '7', label: '7 days' }, { value: '14', label: '14 days' }]} />
             </Field>
-            <Field id="p-resolver" label="Resolver">
-              <Select<Resolver> id="p-resolver" value={f.resolver} onChange={(v) => setF((x) => ({ ...x, resolver: v }))}
-                options={[{ value: 'me', label: 'Me (this wallet)' }, { value: 'council', label: 'Lantern resolver council' }]} />
+            <Field id="p-seed" label="Your seed (USDC, optional)" hint="Fund the vault yourself at the lowest price, in the same transaction." error={show('seed')}>
+              <input id="p-seed" inputMode="decimal" value={f.seed} onChange={set('seed')} onBlur={blur('seed')} placeholder="0" {...aria('seed')} />
             </Field>
           </div>
-          <Field id="p-seed" label="Your seed (USDC, optional)" hint="Fund the vault yourself at the lowest price, in the same transaction." error={show('seed')}>
-            <input id="p-seed" inputMode="decimal" value={f.seed} onChange={set('seed')} onBlur={blur('seed')} placeholder="0" {...aria('seed')} />
-          </Field>
           <button type="submit" className="sr-only" tabIndex={-1}>Submit proposal</button>
         </form>
 
@@ -325,6 +360,7 @@ export default function ProposePage() {
                 <p>Start typing your question and its market card appears here, exactly as backers will see it.</p>
               </div>
             )}
+            <ClarityChecks question={f.question} rules={f.rules} source={f.source} />
             <dl className="quote">
               <div><dt>Proposal bond</dt><dd className="mono">{fmtUsdc(PROPOSAL_BOND, 2)} USDC</dd></div>
               <div><dt>Your seed</dt><dd className="mono">{fmtUsdc(seedQuote?.cost ?? 0, 2)} USDC</dd></div>

@@ -8,6 +8,7 @@ import { currentDevStates } from './devState';
 import { describeProgramError } from './programErrors';
 import { describeWalletError } from './walletErrors';
 import { track } from './analytics';
+import { txEnded, txStarted } from './txActivity';
 
 /**
  * Preview ledger: stand-in for the wallet's approval step.
@@ -56,6 +57,7 @@ export function useTx() {
     if (lock.current) return null;
     lock.current = true;
     setBusy(true);
+    txStarted();
     const props: Record<string, string> = market ? { action, market } : { action };
     track('Transaction started', props);
     const id = toast.loading('Confirm in your wallet', { description: label });
@@ -81,6 +83,7 @@ export function useTx() {
     } finally {
       lock.current = false;
       setBusy(false);
+      txEnded();
     }
   }, []);
 

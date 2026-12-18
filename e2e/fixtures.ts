@@ -8,6 +8,14 @@ import { test as base, expect } from '@playwright/test';
  */
 export const test = base.extend<{ guards: void }>({
   guards: [async ({ page }, use) => {
+    // The seasonal theme (snow…) is off unless a test switches it on (e2e/season.spec.ts).
+    await page.addInitScript(() => {
+      try {
+        localStorage.setItem('lantern.season', 'off');
+      } catch {
+        // No storage: the dates decide.
+      }
+    });
     const outside: string[] = [];
     const errors: string[] = [];
     await page.route((url) => !['localhost', '127.0.0.1'].includes(url.hostname), (route) => {

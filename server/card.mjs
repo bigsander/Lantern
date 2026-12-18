@@ -25,16 +25,18 @@ function loadFonts() {
   return fonts;
 }
 
-/** The logo's path and width, read from src/brand/logo.ts so there's one copy of it. */
+/** The logo (mark, amber flame, wordmark), read from src/brand/logo.ts so there's one copy of it. */
 let logo = null;
 function logoDataUri() {
   if (!logo) {
     const src = fs.readFileSync(new URL('../src/brand/logo.ts', import.meta.url), 'utf8');
-    const width = /LOGO_WIDTH = ([\d.]+)/.exec(src)?.[1];
-    const d = /LOGO_PATH = '([^']+)'/.exec(src)?.[1];
-    if (!width || !d) throw new Error('Couldn’t read the logo from src/brand/logo.ts');
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} 48"><path fill="${C.text}" fill-rule="evenodd" d="${d}"/></svg>`;
-    logo = { width: Number(width), uri: `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}` };
+    const num = (name) => Number(new RegExp(`${name} = ([\\d.]+)`).exec(src)?.[1]);
+    const str = (name) => new RegExp(`${name} = '([^']+)'`).exec(src)?.[1];
+    const [width, height, stroke] = [num('LOGO_WIDTH'), num('LOGO_HEIGHT'), num('WORDMARK_STROKE')];
+    const [mark, flame, word, amber] = [str('MARK_PATH'), str('FLAME_PATH'), str('WORDMARK_PATH'), str('BRAND_AMBER')];
+    if (!width || !height || !stroke || !mark || !flame || !word || !amber) throw new Error('Couldn’t read the logo from src/brand/logo.ts');
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}"><path fill="${C.text}" d="${mark}"/><path fill="${amber}" d="${flame}"/><path fill="${C.text}" stroke="${C.text}" stroke-width="${stroke}" stroke-linejoin="miter" d="${word}"/></svg>`;
+    logo = { ratio: width / height, uri: `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}` };
   }
   return logo;
 }
@@ -98,7 +100,7 @@ function tree(m) {
   // Bigger for short questions; clamped (with an ellipsis) so a long one can't push the odds out of frame.
   const size = q.length <= 50 ? 68 : q.length <= 95 ? 54 : 42;
   const lines = size === 42 ? 4 : 3;
-  const { width, uri } = logoDataUri();
+  const { ratio, uri } = logoDataUri();
   // satori adds padding outside a fixed size and resolves 100% widths against the full box, so the
   // frame uses margins and the rows stretch (the flex default) instead of width: 100%.
   return h('div', {
@@ -107,7 +109,7 @@ function tree(m) {
   },
   h('div', { flexGrow: 1, flexDirection: 'column', margin: '56px 72px 60px' },
   h('div', { justifyContent: 'space-between', alignItems: 'center' },
-    { type: 'img', props: { src: uri, width: Math.round((44 * width) / 48), height: 44 } },
+    { type: 'img', props: { src: uri, width: Math.round(52 * ratio), height: 52 } },
     h('div', { border: `2px solid ${C.line}`, borderRadius: 999, padding: '8px 22px', fontSize: 24, fontWeight: 600, color: C.text2 }, network() === 'devnet' ? 'USDC · Solana devnet' : 'USDC · Solana')),
   h('div', { flexGrow: 1, minHeight: 16 }),
   h('span', { fontSize: 24, fontWeight: 700, color: C.muted, letterSpacing: 3, textTransform: 'uppercase', marginBottom: 14 }, m.category),

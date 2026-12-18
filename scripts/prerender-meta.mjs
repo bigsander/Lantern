@@ -27,8 +27,8 @@ function render(route, { title, description }, { noindex = false } = {}) {
   html = setTag(html, /<meta name="twitter:title"[^>]*>/, title);
   html = setTag(html, /<meta name="twitter:description"[^>]*>/, description);
   if (site) {
-    html = setTag(html, /<meta property="og:image"[^>]*>/, `${site}/og.png`);
-    html = setTag(html, /<meta name="twitter:image"[^>]*>/, `${site}/og.png`);
+    html = setTag(html, /<meta property="og:image"[^>]*>/, `${site}/og-image.png`);
+    html = setTag(html, /<meta name="twitter:image"[^>]*>/, `${site}/og-image.png`);
     // The root index.html is also the fallback for dynamic routes (market pages), so it must not
     // claim a canonical URL; the app sets canonical/og:url for those pages at runtime.
     if (route && route !== '/') {

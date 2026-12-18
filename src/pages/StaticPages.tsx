@@ -34,14 +34,14 @@ export function HowItWorksPage() {
           transaction.
         </p>
         <p>If the target isn’t reached before funding ends, every backer withdraws exactly what they paid.</p>
-        <h2>3. Trade</h2>
+        <h2 id="trade">3. Trade</h2>
         <p>
           The vault turns each USDC into one Yes and one No and makes a market in them. A price of 40¢ means the market puts the chance at 40%. Every Yes + No pair
           is backed by 1 USDC, so each winning share pays exactly 1 USDC, and anyone can mint a pair for 1 USDC or merge one back. Each trade pays a{' '}
           {fmtPct(TRADE_FEE, 1)} fee: {fmtPct(TRADE_FEE * LP_FEE_SHARE, 1)} stays with the vault’s backers and {fmtPct(TRADE_FEE * (1 - LP_FEE_SHARE), 1)} goes to the
           protocol. Every order carries a limit, so it fails rather than fill more than 1% worse than quoted.
         </p>
-        <h2>4. Resolve</h2>
+        <h2 id="resolve">4. Resolve</h2>
         <p>
           After trading closes, the market’s resolver has 7 days to propose the outcome: Yes, No or Invalid. Anyone who disagrees can challenge within 48 hours by
           posting a {CHALLENGE_BOND} USDC bond. A disputed outcome goes to the arbitrator, who can only choose an outcome and can never move funds. If the resolver
@@ -104,7 +104,7 @@ export function HowItWorksPage() {
           today.
         </p>
         <ControlRoles />
-        <h2>Risks</h2>
+        <h2 id="risks">Risks</h2>
         <p>
           Traders can lose what they put in. Vault backers can lose too: if traders are right more often than the fees cover, the vault pays out more than it takes in.
           Until the program is audited and its upgrade authority is given up, an upgrade could change these rules. Prediction markets are regulated in many places.

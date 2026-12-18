@@ -4,6 +4,7 @@ import type { Market } from '../data/types';
 import { LANTERN_MILESTONES, shortUsd, type MilestoneTemplate } from '../config/lanternMilestones';
 import { LANTERN_SYMBOL } from '../config/lanternToken';
 import { fmtPct } from '../lib/format';
+import { fmtFunded } from './market';
 import { Icon } from './Icon';
 
 const norm = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
@@ -24,7 +25,7 @@ export function milestoneMarket(t: MilestoneTemplate, markets: Market[]): Market
 
 function marketState(m: Market): string {
   switch (m.stage) {
-    case 'funding': return `Funding ${fmtPct(Math.min(1, m.fundingRaised / m.fundingTarget))}`;
+    case 'funding': return `Funding ${fmtFunded(m.fundingRaised / m.fundingTarget)}`;
     case 'trading': return `${fmtPct(m.yesPrice)} Yes`;
     case 'resolving': return 'Resolving';
     case 'resolved': return m.outcome ? `Resolved ${m.outcome === 'yes' ? 'Yes' : m.outcome === 'no' ? 'No' : 'Invalid'}` : 'Resolved';
