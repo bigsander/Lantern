@@ -177,6 +177,12 @@ export async function getMarketAt(address) {
   return info ? toView(c.coder.decode('Market', info.data)) : null;
 }
 
+/** An account's SOL balance in lamports (bigint), read now. */
+export async function getLamports(address) {
+  const c = await chain();
+  return BigInt(await c.connection.getBalance(new c.PublicKey(address), 'confirmed'));
+}
+
 /** The program's id as a base58 string (for matching transactions). */
 export const programIdString = () => resolve().deployment.programId;
 

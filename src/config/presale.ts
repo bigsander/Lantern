@@ -21,6 +21,8 @@ export const PRESALE_ADDRESS_PLACEHOLDER = 'PASTE_YOUR_PRESALE_SOL_ADDRESS_HERE'
  * - Squads multisig: paste the **Vault** address from the Squads app (where you'd deposit SOL),
  *   NOT the multisig account address. The page refuses addresses that belong to a program.
  * - Mainnet address: the live site sends real SOL to it.
+ * - Telegram presale alerts: also add this address to the Helius webhook's account addresses
+ *   (README → Telegram alerts).
  */
 export const PRESALE_WALLET_ADDRESS: string = PRESALE_ADDRESS_PLACEHOLDER;
 

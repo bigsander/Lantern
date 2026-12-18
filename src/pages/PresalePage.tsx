@@ -22,6 +22,7 @@ import { WalletAction } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { Address } from '../components/Address';
 import { QrCode } from '../components/QrCode';
+import { SocialLinks } from '../components/SocialLinks';
 import { RelTime } from '../components/RelTime';
 import { TxLink } from '../components/TxLink';
 import { copyWithToast } from '../lib/clipboard';
@@ -232,6 +233,10 @@ export default function PresalePage() {
               <li><b>Every contribution is recorded on Solana</b> as a transfer to the presale wallet. When the presale closes, a snapshot adds up the SOL each wallet sent.</li>
               <li><b>{LANTERN_SYMBOL} goes to the exact wallet that sent the SOL</b> at TGE (the token launch), {fixedRate ? `at ${fmtTokens(TOKENS_PER_SOL)} per SOL` : 'split by each wallet’s share of all SOL sent'}.</li>
             </ol>
+            <div className="presale-follow">
+              <span>Presale and TGE updates</span>
+              <SocialLinks />
+            </div>
           </section>
           <section className="card" aria-labelledby="util-title">
             <h2 id="util-title" className="section-title">What {LANTERN_SYMBOL} is for</h2>
