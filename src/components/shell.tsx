@@ -6,7 +6,7 @@ import { CLUSTER_LABEL, DEVNET_EXPLORER_ACCOUNT_URL, DEVNET_PROGRAM_ID, EXPLORER
 import { fmtUsdc, shortAddress } from '../lib/format';
 import { Icon } from './Icon';
 import { Address } from './Address';
-import { LOGO_PATH, LOGO_WIDTH } from '../brand/logo';
+import { BRAND_AMBER, FLAME_PATH, LOGO_HEIGHT, LOGO_WIDTH, MARK_PATH, WORDMARK_PATH, WORDMARK_STROKE } from '../brand/logo';
 import { TokenBanner } from './TokenRebate';
 import { LanternUtilityButton } from './LanternUtility';
 import { PRIVACY, TERMS } from '../content/legal';
@@ -15,15 +15,21 @@ import { SEASON } from '../config/season';
 import { SEASON_ACTIVE } from '../lib/season';
 import { useTxPending } from '../lib/txActivity';
 
-/** Lantern logo (mark + outlined wordmark), drawn in currentColor. Pass `label` where no text names it. */
-export function LanternLogo({ height = 22, label }: { height?: number; label?: string }) {
+/**
+ * The Lantern logo: the lantern mark with its amber flame, and the "Lantern" wordmark, in currentColor
+ * (white on Lantern's dark background). Transparent, so no box shows around it. Pass `label` where no
+ * text names it.
+ */
+export function LanternLogo({ height = 30, label }: { height?: number; label?: string }) {
   return (
     <svg
-      viewBox={`0 0 ${LOGO_WIDTH} 48`} height={height} width={Math.round((height * LOGO_WIDTH) / 48)}
+      viewBox={`0 0 ${LOGO_WIDTH} ${LOGO_HEIGHT}`} height={height} width={Math.round((height * LOGO_WIDTH) / LOGO_HEIGHT)}
       className="lantern-logo" fill="currentColor"
       {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
     >
-      <path fillRule="evenodd" d={LOGO_PATH} />
+      <path d={MARK_PATH} />
+      <path d={FLAME_PATH} fill={BRAND_AMBER} />
+      <path d={WORDMARK_PATH} stroke="currentColor" strokeWidth={WORDMARK_STROKE} strokeLinejoin="miter" />
     </svg>
   );
 }
@@ -97,7 +103,7 @@ export function AppHeader() {
       <div className="container header-inner">
         <div className="brand-wrap">
           <Link to="/" className="brand" aria-label="Lantern home">
-            <LanternLogo height={22} />
+            <LanternLogo height={30} />
           </Link>
           {IS_DEVNET && (
             <Link to="/how-it-works#devnet" className="beta-badge" title="Devnet beta: Lantern runs on Solana devnet with test USDC, no real money. How to try it">
@@ -167,7 +173,7 @@ export function SiteFooter() {
     <footer className="site-footer">
       <div className="container footer-inner">
         <div className="footer-brand">
-          <LanternLogo height={20} label="Lantern" />
+          <LanternLogo height={28} label="Lantern" />
         </div>
         <nav className="footer-links" aria-label="Footer">
           <Link to="/how-it-works">How it works</Link>

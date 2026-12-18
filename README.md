@@ -262,7 +262,7 @@ e2e/                     Playwright browser tests on the preview ledger (npm run
 
 Starter identity, easy to swap in `src/styles/tokens.css`: dark night background, amber accent for actions only (buttons, links, focus, selection), teal for Yes, rose for No, neutral grey for funding. Fonts are Space Grotesk (headings), Manrope (UI) and JetBrains Mono (numbers), self-hosted as Latin-only woff2 files in `public/fonts` (licences alongside), with the three most-used weights preloaded.
 
-Design tokens: one type scale (`--fs-*`), one spacing scale (`--sp-4` to `--sp-64`), one radius (`--radius`, plus `--radius-inner` for nested elements and `--radius-full` for pills), two shadows (`--shadow-raised`, `--shadow-overlay`), and motion tokens (`--dur-1..3` = 150/200/300ms, `--ease`). Use them; don't add raw values. The logo (Counterparty mark + outlined wordmark) lives in `src/brand/logo.ts` and `public/favicon.svg`; the full kit is in `../logo`.
+Design tokens: one type scale (`--fs-*`), one spacing scale (`--sp-4` to `--sp-64`), one radius (`--radius`, plus `--radius-inner` for nested elements and `--radius-full` for pills), two shadows (`--shadow-raised`, `--shadow-overlay`), and motion tokens (`--dur-1..3` = 150/200/300ms, `--ease`). Use them; don't add raw values. The logo (lantern mark with an amber flame + outlined "Lantern" wordmark) lives as vector paths in `src/brand/logo.ts`; the header, footer and share cards draw it from there. `npm run brand:assets` regenerates every brand file in `public/` from those paths: `favicon.svg`, `favicon.ico`, `favicon-32x32.png`, `apple-touch-icon.png`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`, `logo-mark.svg`, `logo-full.svg` and the `og-image.png` link preview.
 
 ## Conventions
 

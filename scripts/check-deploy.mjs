@@ -56,7 +56,7 @@ else warn(`home page og:image is "${homeImage}" (relative, so X shows the home p
 
 console.log('\nStatic files');
 const script = tag(home.body, /<script type="module"[^>]*src="([^"]+)"/);
-for (const [path, want] of [[script, 'javascript'], ['/og.png', 'image/png'], ['/favicon.svg', 'image/svg+xml'], ['/robots.txt', 'text/plain']]) {
+for (const [path, want] of [[script, 'javascript'], ['/og-image.png', 'image/png'], ['/favicon.svg', 'image/svg+xml'], ['/favicon.ico', 'icon'], ['/robots.txt', 'text/plain']]) {
   if (!path) { bad('index.html has no module script'); continue; }
   const r = await get(path);
   if (r.status === 200 && r.type.includes(want)) ok(`${path} → ${r.type}`);

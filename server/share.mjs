@@ -33,6 +33,9 @@ export function describe(m) {
  */
 export const cardPath = (m) => `/api/card?id=${m.id}&v=${m.stage}-${Math.round(m.yesPrice * 100)}-${Math.round(m.volume)}`;
 
+/** Alt text for /og-image.png, the site-wide link preview (the dark-mode logo). */
+const LOGO_ALT = 'The Lantern logo: a lantern with an amber flame, beside the word Lantern.';
+
 /** Title, description, canonical and link-preview tags, shared by the share page and the crawler page. */
 function head({ title, ogTitle = title, description, canonical, image, imageAlt, status }) {
   return `    <meta charset="UTF-8" />
@@ -125,7 +128,7 @@ export async function crawlerPage(idOrSlug, origin) {
   if (!m) {
     const meta = {
       status: 404, title: 'Market not found · Lantern', description: 'There’s no Lantern market at this link.', canonical: `${origin}/markets`,
-      image: `${origin}/og.png`, imageAlt: 'Lantern: Yes/No prediction markets on Solana.',
+      image: `${origin}/og-image.png`, imageAlt: LOGO_ALT,
     };
     return { status: 404, html: `<!DOCTYPE html>\n<html lang="en">\n  <head>\n${head(meta)}\n  </head>\n  <body><p>There’s no market at this link. <a href="/markets">Browse markets</a></p></body>\n</html>\n` };
   }
@@ -146,7 +149,7 @@ export async function sharePage(idOrSlug, origin) {
       status: 404,
       html: page({
         status: 404, title: 'Market not found · Lantern', description: 'There’s no Lantern market at this link. Browse the markets that are live.',
-        canonical: `${origin}/markets`, image: `${origin}/og.png`, imageAlt: 'Lantern: Yes/No prediction markets on Solana.', redirect: '/markets',
+        canonical: `${origin}/markets`, image: `${origin}/og-image.png`, imageAlt: LOGO_ALT, redirect: '/markets',
       }),
     };
   const canonical = `${origin}/markets/${m.slug}`;
