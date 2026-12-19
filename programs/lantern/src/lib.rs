@@ -23,6 +23,20 @@ pub use state::*;
 // Matches target/deploy/lantern-keypair.json (anchor keys sync).
 declare_id!("BkyvEtoqaE78fG3hpSiMbUf6rBka7ZkTw6GHkQBjXkgY");
 
+// How to report a vulnerability, stored in the deployed program where explorers (Solscan, Solana
+// Explorer) and solana-verify find it. Full policy: SECURITY.md. Left out of CPI builds
+// (`no-entrypoint`) so a program that depends on this crate doesn't embed a second copy.
+#[cfg(not(feature = "no-entrypoint"))]
+solana_security_txt::security_txt! {
+    name: "Lantern",
+    project_url: "https://lanternmarkets.fun",
+    contacts: "link:https://github.com/bigsander/Lantern/security/advisories/new,twitter:LanternPreps",
+    policy: "https://github.com/bigsander/Lantern/blob/main/SECURITY.md",
+    preferred_languages: "en",
+    source_code: "https://github.com/bigsander/Lantern",
+    auditors: "None"
+}
+
 #[program]
 pub mod lantern {
     use super::*;
