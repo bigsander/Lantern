@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
-import { AlertTriangle, Copy, ExternalLink, Info, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Copy, ExternalLink, Info, Lock, RefreshCw, ShieldCheck } from 'lucide-react';
 import { EXPLORER_ACCOUNT_URL, EXPLORER_NAME, EXPLORER_TX_URL, IS_DEVNET, ON_CHAIN, PREVIEW_TOOLS } from '../config';
 import {
-  HARD_CAP_SOL, MAX_CONTRIBUTION_SOL, MIN_CONTRIBUTION_SOL, PRESALE_END_ISO, PRESALE_MODEL, PRESALE_START_ISO, PRESALE_WALLET_ADDRESS,
-  TOKENS_PER_SOL, TOTAL_PRESALE_TOKENS,
+  HARD_CAP_SOL, MAX_CONTRIBUTION_SOL, MIN_CONTRIBUTION_SOL, PRESALE_END_ISO, PRESALE_MODEL, PRESALE_MULTISIG_LABEL, PRESALE_SQUADS_URL,
+  PRESALE_START_ISO, PRESALE_WALLET_ADDRESS, TOKENS_PER_SOL, TOTAL_PRESALE_TOKENS,
 } from '../config/presale';
 import {
   allocationTokens, checkContribution, configProblems, FIXED_RATE_MAX_TOKENS, formatSol, HARD_CAP_LAMPORTS, isPresaleAddressSet,
@@ -29,7 +29,7 @@ import { copyWithToast } from '../lib/clipboard';
 import { describeWalletError } from '../lib/walletErrors';
 import { track } from '../lib/analytics';
 import { usePageMeta } from '../lib/pageMeta';
-import { fmtDate, fmtPct } from '../lib/format';
+import { fmtDate, fmtPct, shortAddress } from '../lib/format';
 import { refreshNow } from '../protocol/store';
 
 /**
@@ -126,9 +126,27 @@ function SafetyBanner() {
     <div className="presale-safety" role="note">
       <Icon as={AlertTriangle} size="md" />
       <p>
-        <b>Send SOL only from a self-custody Solana wallet</b> (Phantom, Solflare, Backpack). Do <b>not</b> send SOL from an exchange
-        (Binance, Kraken, Coinbase…): exchange wallets can’t receive your {LANTERN_SYMBOL} distribution.
+        <b>Send SOL ONLY from a self-custody Solana wallet</b> (Phantom, Solflare, Backpack). <b>NEVER</b> send from an exchange
+        (Binance, Kraken, Coinbase, OKX): {LANTERN_SYMBOL} is distributed directly back to the wallet address that sent the SOL, and an
+        exchange address can’t receive it for you.
       </p>
+    </div>
+  );
+}
+
+/**
+ * Who holds the presale SOL: the multisig badge, the vault address and links to verify both. While
+ * contributions are locked the address is shown without a copy button, so nobody sends early.
+ */
+function Custody({ locked }: { locked: boolean }) {
+  return (
+    <div className="presale-custody">
+      <span className="custody-badge"><Icon as={ShieldCheck} /> {PRESALE_MULTISIG_LABEL}</span>
+      {locked
+        ? <span className="mono custody-address" title={PRESALE_WALLET_ADDRESS}>{shortAddress(PRESALE_WALLET_ADDRESS)}</span>
+        : <Address address={PRESALE_WALLET_ADDRESS} kind="Presale vault address" />}
+      <a href={EXPLORER_ACCOUNT_URL(PRESALE_WALLET_ADDRESS)} target="_blank" rel="noopener noreferrer">{EXPLORER_NAME} <Icon as={ExternalLink} /></a>
+      {PRESALE_SQUADS_URL && <a href={PRESALE_SQUADS_URL} target="_blank" rel="noopener noreferrer">Squads multisig <Icon as={ExternalLink} /></a>}
     </div>
   );
 }
@@ -168,6 +186,24 @@ export default function PresalePage() {
         <Countdown status={status} now={now} />
       </header>
 
+      {status === 'upcoming' && (
+        <div className="presale-locked" role="status">
+          <Icon as={Lock} size="md" />
+          <div>
+            <p><b>Presale opening soon — contributions currently locked</b></p>
+            <p>
+              Nothing can be sent from this page until the presale opens{Number.isFinite(PRESALE_START_MS) ? <> on {fmtDate(PRESALE_START_ISO)}</> : null}.
+              Please don’t send SOL to the presale vault before then: only transfers made while the presale is live count, and anything else has to be refunded by hand.
+            </p>
+          </div>
+        </div>
+      )}
+      {status === 'ended' && (
+        <div className="presale-locked" role="status">
+          <Icon as={Lock} size="md" />
+          <div><p><b>Presale closed — contributions locked</b></p><p>SOL sent to the vault now isn’t a contribution and will have to be refunded by hand.</p></div>
+        </div>
+      )}
       {PREVIEW_TOOLS && problems.length > 0 && (
         <div className="presale-setup" role="note">
           <p><b>Setup before going live</b> (shown in dev and preview builds only). Sending stays off until each is fixed in <code>src/config/presale.ts</code>:</p>
@@ -203,35 +239,36 @@ export default function PresalePage() {
         </div>
         <p className="field-hint">
           {account.status === 'error' ? account.error
-            : reads ? 'The presale wallet’s SOL balance, read from Solana.'
+            : reads ? (status === 'live' ? 'The presale vault’s SOL balance, read from Solana.' : 'The presale vault’s SOL balance, read from Solana. Contributions only count while the presale is live.')
             : addressSet ? 'Read from Solana on the live site.' : 'Shown once the presale wallet is published.'}
         </p>
-        <dl className="presale-metrics">
-          <Metric label="Rate">{fixedRate ? <>1 SOL = <b className="mono">{fmtTokens(TOKENS_PER_SOL)}</b> {LANTERN_SYMBOL}</> : <>Pro rata: <b className="mono">{fmtTokens(TOTAL_PRESALE_TOKENS)}</b> {LANTERN_SYMBOL} shared</>}</Metric>
-          <Metric label="Per contribution">min <b className="mono">{MIN_CONTRIBUTION_SOL}</b> SOL</Metric>
-          <Metric label="Per wallet">max <b className="mono">{MAX_CONTRIBUTION_SOL}</b> SOL</Metric>
-          <Metric label="Hard cap"><b className="mono">{fmtTokens(HARD_CAP_SOL)}</b> SOL{fixedRate && <span className="muted"> · {fmtTokens(FIXED_RATE_MAX_TOKENS)} {LANTERN_SYMBOL}</span>}</Metric>
-          <Metric label="Presale wallet">
-            {addressSet ? (
-              <span className="presale-wallet-ref">
-                <Address address={PRESALE_WALLET_ADDRESS} kind="Presale wallet address" />
-                <a href={EXPLORER_ACCOUNT_URL(PRESALE_WALLET_ADDRESS)} target="_blank" rel="noopener noreferrer">Verify on {EXPLORER_NAME} <Icon as={ExternalLink} /></a>
-              </span>
-            ) : <span className="muted">Not published yet</span>}
-          </Metric>
-        </dl>
+        <div className="presale-wallet-row">
+          <span className="presale-wallet-label">Presale vault</span>
+          {addressSet ? <Custody locked={status !== 'live'} /> : <span className="muted">Not published yet</span>}
+        </div>
       </section>
 
       <div className="presale-grid">
         <ContributeBox status={status} problems={problems.length > 0} account={account} mine={mine} raised={raised} />
         <div className="presale-side">
           <YourContribution connected={connected} reads={reads} mine={mine} raised={raised} />
+          <section className="card" aria-labelledby="terms-title">
+            <h2 id="terms-title" className="section-title">Sale terms</h2>
+            <dl className="presale-terms">
+              <Metric label="Sale model">{fixedRate ? 'Fixed rate' : 'Pro rata'}</Metric>
+              <Metric label="Rate">{fixedRate ? <>1 SOL = <b className="mono">{fmtTokens(TOKENS_PER_SOL)}</b> {LANTERN_SYMBOL}</> : <>Shared by each wallet’s part of all eligible SOL</>}</Metric>
+              <Metric label="Hard cap"><b className="mono">{fmtTokens(HARD_CAP_SOL)}</b> SOL</Metric>
+              <Metric label="Presale allocation"><b className="mono">{fmtTokens(TOTAL_PRESALE_TOKENS)}</b> {LANTERN_SYMBOL}{fixedRate && FIXED_RATE_MAX_TOKENS === TOTAL_PRESALE_TOKENS && <span className="muted"> (hard cap × rate)</span>}</Metric>
+              <Metric label="Per wallet"><b className="mono">{MIN_CONTRIBUTION_SOL}</b> – <b className="mono">{MAX_CONTRIBUTION_SOL}</b> SOL</Metric>
+              <Metric label="Custody">{PRESALE_MULTISIG_LABEL}</Metric>
+            </dl>
+          </section>
           <section className="card" aria-labelledby="dist-title">
-            <h2 id="dist-title" className="section-title">How distribution works</h2>
+            <h2 id="dist-title" className="section-title">How it works</h2>
             <ol className="facts">
-              <li><b>Send SOL</b> from Phantom, Solflare or another self-custody wallet while the presale is live.</li>
-              <li><b>Every contribution is recorded on Solana</b> as a transfer to the presale wallet. When the presale closes, a snapshot adds up the SOL each wallet sent.</li>
-              <li><b>{LANTERN_SYMBOL} goes to the exact wallet that sent the SOL</b> at TGE (the token launch), {fixedRate ? `at ${fmtTokens(TOKENS_PER_SOL)} per SOL` : 'split by each wallet’s share of all SOL sent'}.</li>
+              <li><b>Send SOL directly to the presale vault</b>, a dedicated {PRESALE_MULTISIG_LABEL} vault, from Phantom, Solflare or another self-custody wallet while the presale is live.</li>
+              <li><b>A snapshot of the vault’s on-chain history</b>, taken when the presale closes or the hard cap fills, records every eligible sending wallet. SOL under the minimum, above a wallet’s maximum, past the hard cap or outside the presale window is listed for a refund to the wallet that sent it.</li>
+              <li><b>{LANTERN_SYMBOL} is distributed directly to the sending wallets</b> at TGE (the token launch), {fixedRate ? `at ${fmtTokens(TOKENS_PER_SOL)} per eligible SOL` : 'split by each wallet’s share of all eligible SOL'}.</li>
             </ol>
             <div className="presale-follow">
               <span>Presale and TGE updates</span>
@@ -254,7 +291,7 @@ export default function PresalePage() {
       <p className="presale-risk">
         <Icon as={Info} />
         <span>
-          Contributions go to a wallet controlled by the Lantern team. Nothing on-chain enforces the rate, the caps or the distribution: the team sends {LANTERN_SYMBOL} to each
+          Contributions go to a {PRESALE_MULTISIG_LABEL} vault controlled by the Lantern team. Nothing on-chain enforces the rate, the caps or the distribution: the team sends {LANTERN_SYMBOL} to each
           contributing wallet from the snapshot. Tokens can lose all their value and nothing here is a promise of profit. Only send what you can afford to lose, and check
           that taking part is allowed where you live.
         </span>
@@ -292,7 +329,8 @@ function ContributeBox({ status, problems, account, mine, raised }: {
     : check.error;
 
   const send = async () => {
-    if (stage) return;
+    // The button is disabled whenever `blocked` is set; this also stops any other path from sending.
+    if (stage || blocked || status !== 'live') return;
     setResult(null);
     track('Transaction started', { action: 'presale' });
     const id = toast.loading('Confirm in your wallet', { description: `Send ${formatSol(lamports)} SOL to the ${LANTERN_SYMBOL} presale` });
@@ -365,10 +403,15 @@ function ContributeBox({ status, problems, account, mine, raised }: {
         </>
       ) : (
         <div className="presale-manual">
-          {addressSet ? (
+          {addressSet && status !== 'live' ? (
+            <p className="presale-manual-locked">
+              <Icon as={Lock} /> <span>The address to send to, with its copy button and QR code, appears here while the presale is live. You can already verify the vault above on {EXPLORER_NAME} and Squads.</span>
+            </p>
+          ) : addressSet ? (
             <>
               <p className="field-hint">Send SOL to this address from a self-custody wallet. The same limits apply ({MIN_CONTRIBUTION_SOL}–{MAX_CONTRIBUTION_SOL} SOL per wallet), and {LANTERN_SYMBOL} goes to the wallet you send from.</p>
               <div className="presale-address">
+                <span className="custody-badge"><Icon as={ShieldCheck} /> {PRESALE_MULTISIG_LABEL}</span>
                 <code className="mono">{PRESALE_WALLET_ADDRESS}</code>
                 <button type="button" className="btn btn-secondary btn-sm" onClick={() => copyWithToast(PRESALE_WALLET_ADDRESS, 'Presale address')}>
                   <Icon as={Copy} /> Copy address

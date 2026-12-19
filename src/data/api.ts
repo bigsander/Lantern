@@ -3,6 +3,7 @@ import { currentDevStates } from '../lib/devState';
 import { ARBITRATOR, RESOLVER_COUNCIL, type Ledger, type MarketAcct } from '../protocol/ledger';
 import { fundedSince, fundingPrice, lpPositions, positions, priceHistory, toUsdc, traderCount, volumeSince, walletStats, yesPrice } from '../protocol/indexer';
 import { getLedger, ready, sampleLedger } from '../protocol/store';
+import { stageOf } from './stage';
 import type { Category, Collateral, LeaderPeriod, LeaderRow, Market, MarketResult, OutcomeLabel, Portfolio, ResolutionStep, Stage, Stats, VaultRow } from './types';
 
 /**
@@ -31,21 +32,7 @@ async function simulate<T>(value: (empty: boolean) => T, ms = 300): Promise<T> {
 const iso = (ts: number) => new Date(ts * 1000).toISOString();
 const outcomeLabel = (o: string): OutcomeLabel | undefined => (o === 'yes' || o === 'no' || o === 'invalid' ? o : undefined);
 
-export function stageOf(m: MarketAcct, now: number): Stage {
-  switch (m.state) {
-    case 'funding':
-      return 'funding';
-    case 'trading':
-      return now < m.closeTs ? 'trading' : 'resolving';
-    case 'resolving':
-    case 'disputed':
-      return 'resolving';
-    case 'settled':
-      return 'resolved';
-    case 'cancelled':
-      return 'cancelled';
-  }
-}
+export { stageOf };
 
 function resolutionOf(m: MarketAcct, now: number): ResolutionStep | null {
   if (m.state === 'trading' && now >= m.closeTs) return 'awaiting';

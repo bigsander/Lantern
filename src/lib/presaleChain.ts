@@ -8,7 +8,7 @@ import { PublicKey, SystemProgram, Transaction, VersionedTransaction, type Conne
 import { RPC_ENDPOINT } from '../config';
 import { connect } from '../protocol/devnet/rpc';
 import { getSigner } from '../wallet/signer';
-import { PRESALE_WALLET_ADDRESS, transfersTo, type ParsedTxLike } from './presale';
+import { MAX_TX_VERSION, PRESALE_WALLET_ADDRESS, transfersTo, type ParsedTxLike } from './presale';
 
 let conn: Connection | null = null;
 const connection = () => (conn ??= connect(RPC_ENDPOINT));
@@ -108,7 +108,7 @@ export async function contributionOf(wallet: string, force = false): Promise<Con
   }
   const txs: Contribution['txs'] = [];
   for (const signature of shared) {
-    const tx = await connection().getParsedTransaction(signature, { commitment: 'confirmed', maxSupportedTransactionVersion: 0 });
+    const tx = await connection().getParsedTransaction(signature, { commitment: 'confirmed', maxSupportedTransactionVersion: MAX_TX_VERSION });
     const lamports = tx ? transfersTo(tx as unknown as ParsedTxLike, PRESALE_WALLET_ADDRESS).get(wallet) ?? 0n : 0n;
     if (lamports > 0n) txs.push({ signature, lamports, time: tx?.blockTime ?? null });
   }

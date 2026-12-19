@@ -42,13 +42,18 @@ const ratio = (a, b) => (b > 0n ? Number((a * 1_000_000n) / b) / 1_000_000 : 0);
  * couldn't be read, in which case the progress line is left out rather than guessed.
  */
 export function presaleMessage({ sender, lamports, raised, signature }, p) {
-  const tokens = p.allocationTokens(lamports, raised ?? lamports);
+  // One transfer can't count for more than the per-wallet maximum: the estimate stops there and the
+  // rest is refundable (the snapshot also applies the sender's earlier transfers and the hard cap).
+  const over = p.maxLamports != null && lamports > p.maxLamports;
+  const counted = over ? p.maxLamports : lamports;
+  const tokens = p.allocationTokens(counted, raised ?? counted);
   const rate = p.model === 'fixed_rate' ? `at ${p.formatTokens(p.tokensPerSol)} per SOL` : 'at the current total (pro rata: it changes as more SOL comes in)';
   const lines = [
     '<b>New presale contribution</b>',
     `<b>${escapeHtml(p.formatSol(lamports, 4))} SOL</b> from ${escapeHtml(shortAddress(sender))}`,
     `Estimated allocation: ${escapeHtml(p.formatTokens(tokens))} $LANTERN ${rate}`,
   ];
+  if (over) lines.push(`Up to ${escapeHtml(p.formatSol(p.maxLamports, 4))} SOL per wallet counts; the rest is refundable.`);
   if (raised != null) {
     const r = ratio(raised, p.hardCapLamports);
     lines.push('', `${progressBar(r)}  ${escapeHtml(p.formatSol(raised, 2))} / ${escapeHtml(p.formatSol(p.hardCapLamports, 2))} SOL — ${fmtPercent(r)}`);
@@ -61,7 +66,7 @@ export function presaleMessage({ sender, lamports, raised, signature }, p) {
 }
 
 /**
- * deps: { wallet, minLamports, hardCapLamports, model, tokensPerSol, isLive(ms), allocationTokens,
+ * deps: { wallet, minLamports, maxLamports?, hardCapLamports, model, tokensPerSol, isLive(ms), allocationTokens,
  * formatSol, formatTokens, decodeBase58, getBalance(wallet) → lamports (bigint) }.
  * Only while the presale is live at the transaction's time: SOL arriving before it opens or after it
  * closes isn't a contribution, so it isn't announced as one.

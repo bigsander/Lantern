@@ -13,7 +13,8 @@ import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 
-const ALLOWED_ENV = new Set(['.env.example', '.env.preview', '.env.devnet']);
+// .env.local.example: the admin panel's template (placeholders only; its contents are still scanned below).
+const ALLOWED_ENV = new Set(['.env.example', '.env.preview', '.env.devnet', '.env.local.example']);
 const BINARY = /\.(png|jpe?g|gif|webp|ico|woff2?|ttf|otf|so|wasm|zip|gz|pdf)$/i;
 const MAX_BYTES = 5_000_000;
 

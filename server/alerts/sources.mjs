@@ -15,13 +15,17 @@ export async function presaleSource({ decodeBase58, getBalance }) {
   const lib = await import('../../src/lib/presale.ts');
   const cfg = await import('../../src/config/presale.ts');
   if (!lib.PRESALE_ENABLED || !lib.isPresaleAddressSet()) return null;
+  // Same rule as the page: settings that don't pass the checks never count as live, so nothing is announced.
+  const sound = lib.configProblems().length === 0;
+  if (!sound) console.warn('[alerts] presale alerts are paused: src/config/presale.ts has problems:', lib.configProblems().join('; '));
   const deps = {
     wallet: lib.PRESALE_WALLET_ADDRESS,
     minLamports: lib.MIN_LAMPORTS,
+    maxLamports: lib.MAX_LAMPORTS,
     hardCapLamports: lib.HARD_CAP_LAMPORTS,
     model: lib.PRESALE_MODEL,
     tokensPerSol: cfg.TOKENS_PER_SOL,
-    isLive: (ms) => lib.presaleStatus(ms) === 'live',
+    isLive: (ms) => sound && lib.presaleStatus(ms) === 'live',
     allocationTokens: (lamports, total) => lib.allocationTokens(lamports, total),
     formatSol: (lamports, decimals) => lib.formatSol(lamports, decimals),
     formatTokens: (n) => fmtNumber(Math.floor(n)),
