@@ -9,7 +9,10 @@ import {
   SOFT_CAP_SOL, SUPPLY_SPLIT_PCT, TOKENS_PER_SOL, TOTAL_PRESALE_TOKENS,
 } from '../../src/config/presale.ts';
 import { EARLY_LP_MIN_BALANCE, LANTERN_TIERS } from '../../src/config/lanternToken.ts';
-import { configProblems, HARD_CAP_LAMPORTS, mintPlan, mintPlanAt, PRESALE_PRICE_LAMPORTS, presaleStatusAt, SOFT_CAP_LAMPORTS } from '../../src/lib/presale.ts';
+import {
+  configProblems, HARD_CAP_LAMPORTS, mintPlan, mintPlanAt, nextPresaleChangeAt, PRESALE_PRICE_LAMPORTS, presaleStatusAt, shownPresaleStatus,
+  SOFT_CAP_LAMPORTS,
+} from '../../src/lib/presale.ts';
 
 const UNIT = 1_000_000n; // $LANTERN raw units at 6 decimals
 const SOL = 1_000_000_000n;
@@ -131,4 +134,25 @@ test('status over time: a live presale with a start time opens at the start, nev
   assert.equal(at('upcoming', '2026-12-20T00:00:00Z', NaN), 'upcoming', "'upcoming' without a start time stays shut");
   assert.equal(at('live', '2026-12-20T00:00:00Z', NaN), 'live', "'live' without a start time is open");
   assert.equal(at('ended', '2026-12-20T00:00:00Z'), 'ended');
+});
+
+test('what the site shows (page, header link, banner): live inside the window, never live with a setup problem', () => {
+  const t = (iso: string) => Date.parse(iso);
+  assert.equal(shownPresaleStatus(t('2026-12-19T18:59:59Z'), false), 'upcoming');
+  assert.equal(shownPresaleStatus(t('2026-12-20T12:00:00Z'), false), 'live');
+  assert.equal(shownPresaleStatus(t('2026-12-20T12:00:00Z'), true), 'upcoming', 'a setup problem keeps it from showing as live');
+  assert.equal(shownPresaleStatus(t('2026-12-31T17:00:00Z'), false), 'ended');
+  assert.equal(shownPresaleStatus(t('2026-12-31T17:00:00Z'), true), 'ended');
+  assert.equal(shownPresaleStatus(t('2026-12-20T12:00:00Z')), 'live', 'the current config has no setup problem');
+});
+
+test('the header and banner move on by themselves at the start and at the end', () => {
+  const start = Date.parse('2026-12-19T19:00:00Z');
+  const end = Date.parse('2026-12-31T17:00:00Z');
+  assert.equal(nextPresaleChangeAt(start - 1, start, end), start);
+  assert.equal(nextPresaleChangeAt(start, start, end), end, 'at the start, the next change is the end');
+  assert.equal(nextPresaleChangeAt(end - 1, start, end), end);
+  assert.equal(nextPresaleChangeAt(end, start, end), null, 'nothing after the end');
+  assert.equal(nextPresaleChangeAt(start - 1, NaN, end), end, 'no start time: only the end');
+  assert.equal(nextPresaleChangeAt(start - 1), start, 'the current config: opens 19 Dec 19:00 UTC');
 });

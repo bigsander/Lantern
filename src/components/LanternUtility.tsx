@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Coins, ExternalLink, Info, RefreshCw, Sparkles } from 'lucide-react';
+import { Link } from 'react-router';
+import { ArrowRight, Coins, ExternalLink, Info, RefreshCw, Sparkles } from 'lucide-react';
 import { PROTOCOL_FEE, TRADE_FEE } from '../config';
 import {
   EARLY_LP_MIN_BALANCE, LANTERN_CHART_URL, LANTERN_EXPLORER_URL, LANTERN_MINT, LANTERN_SYMBOL, LANTERN_TIERS,
@@ -7,6 +8,7 @@ import {
 } from '../config/lanternToken';
 import { fmtPct, fmtUsdc } from '../lib/format';
 import { useLanternBalance, type LanternBalance } from '../lib/useLanternBalance';
+import { usePresaleStatus } from '../lib/usePresaleStatus';
 import { useLanternWallet } from '../wallet/WalletContext';
 import { Address } from './Address';
 import { Icon } from './Icon';
@@ -51,6 +53,7 @@ export function LanternUtilityButton() {
 
 function Status({ b, onClose }: { b: LanternBalance; onClose: () => void }) {
   const w = useLanternWallet();
+  const presale = usePresaleStatus();
   if (b.status === 'unlaunched')
     return (
       <div className="lantern-status">
@@ -58,6 +61,14 @@ function Status({ b, onClose }: { b: LanternBalance; onClose: () => void }) {
         <p className="lantern-status-text">
           Your balance and tier show here once {LANTERN_SYMBOL} is live. Until then, any token calling itself {LANTERN_SYMBOL} isn’t ours.
         </p>
+        {/* This panel is about using the token; the way to get it before launch is the presale page. */}
+        {(presale === 'live' || presale === 'upcoming') && (
+          <p className="lantern-status-text lantern-presale">
+            {presale === 'live' && <span className="live-indicator" aria-hidden />}
+            {presale === 'live' ? `The ${LANTERN_SYMBOL} presale is live now.` : `The ${LANTERN_SYMBOL} presale opens soon.`}
+            <Link to="/presale" onClick={onClose}>{presale === 'live' ? 'Join the presale' : 'Presale details'} <Icon as={ArrowRight} /></Link>
+          </p>
+        )}
       </div>
     );
   if (b.status === 'mainnet-only')

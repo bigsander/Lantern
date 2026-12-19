@@ -14,6 +14,8 @@ import { SocialLinks } from './SocialLinks';
 import { SEASON } from '../config/season';
 import { SEASON_ACTIVE } from '../lib/season';
 import { useTxPending } from '../lib/txActivity';
+import { usePresaleStatus } from '../lib/usePresaleStatus';
+import { LANTERN_SYMBOL } from '../config/lanternToken';
 
 /**
  * The Lantern logo: the lantern mark with its amber flame, and the "Lantern" wordmark, in currentColor
@@ -42,14 +44,63 @@ const NAV = [
   { to: '/leaderboard', label: 'Leaderboard' },
 ];
 
+/**
+ * The main links, plus "Presale" while the presale is upcoming or live (with a green dot while it's
+ * live). On phones the row scrolls sideways when the links don't fit: Presale comes first there, the
+ * edges fade where there's more to see, and the current page's link is kept in view.
+ */
 export function MainNav() {
+  const presale = usePresaleStatus();
+  const showPresale = presale === 'live' || presale === 'upcoming';
+  const ref = useRef<HTMLElement>(null);
+  const [more, setMore] = useState({ before: false, after: false });
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    const nav = ref.current;
+    if (!nav) return;
+    const check = () => {
+      const before = nav.scrollLeft > 2;
+      const after = nav.scrollLeft + nav.clientWidth < nav.scrollWidth - 2;
+      setMore((m) => (m.before === before && m.after === after ? m : { before, after }));
+    };
+    check();
+    nav.addEventListener('scroll', check, { passive: true });
+    const resize = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(check);
+    resize?.observe(nav);
+    return () => {
+      nav.removeEventListener('scroll', check);
+      resize?.disconnect();
+    };
+  }, [showPresale]);
+
+  useEffect(() => {
+    const nav = ref.current;
+    const link = nav?.querySelector<HTMLElement>('.nav-link.is-active');
+    if (!nav || !link || nav.scrollWidth <= nav.clientWidth) return;
+    const box = nav.getBoundingClientRect();
+    const at = link.getBoundingClientRect();
+    if (at.left < box.left) nav.scrollLeft -= box.left - at.left + 16;
+    else if (at.right > box.right) nav.scrollLeft += at.right - box.right + 16;
+  }, [pathname, showPresale]);
+
   return (
-    <nav className="main-nav" aria-label="Main">
+    <nav ref={ref} className={`main-nav${showPresale ? ' has-presale' : ''}${more.before ? ' more-before' : ''}${more.after ? ' more-after' : ''}`} aria-label="Main">
       {NAV.map((n) => (
         <NavLink key={n.to} to={n.to} className={({ isActive }) => `nav-link${isActive ? ' is-active' : ''}`}>
           {n.label}
         </NavLink>
       ))}
+      {showPresale && (
+        <NavLink
+          to="/presale" className={({ isActive }) => `nav-link nav-presale${isActive ? ' is-active' : ''}`}
+          title={presale === 'live' ? `The ${LANTERN_SYMBOL} presale is live` : `The ${LANTERN_SYMBOL} presale opens soon`}
+        >
+          {presale === 'live' && <span className="live-indicator" aria-hidden />}
+          Presale
+          {presale === 'live' && <span className="sr-only"> (live now)</span>}
+        </NavLink>
+      )}
     </nav>
   );
 }

@@ -10,7 +10,7 @@ import {
 } from '../config/presale';
 import {
   allocationTokens, checkContribution, configProblems, FIXED_RATE_MAX_TOKENS, formatSol, HARD_CAP_LAMPORTS, isPresaleAddressSet,
-  mintPlanAt, parseSol, PRESALE_END_MS, PRESALE_PRICE_LAMPORTS, PRESALE_START_MS, presaleStatus, SOFT_CAP_LAMPORTS, type MintPlan,
+  mintPlanAt, parseSol, PRESALE_END_MS, PRESALE_PRICE_LAMPORTS, PRESALE_START_MS, shownPresaleStatus, SOFT_CAP_LAMPORTS, type MintPlan,
   type PresaleStatus,
 } from '../lib/presale';
 import {
@@ -182,7 +182,7 @@ export default function PresalePage() {
   // On-chain builds read the presale wallet; the preview ledger has no chain to read.
   const reads = ON_CHAIN && addressSet;
   // A presale that can't take contributions (setup incomplete) never shows as live.
-  const status: PresaleStatus = problems.length ? (presaleStatus(now) === 'ended' ? 'ended' : 'upcoming') : presaleStatus(now);
+  const status: PresaleStatus = shownPresaleStatus(now, problems.length > 0);
 
   const account = usePresaleAccount(reads);
   const connected = w.status === 'connected' && w.address ? w.address : null;

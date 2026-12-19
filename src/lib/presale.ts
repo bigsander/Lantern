@@ -102,6 +102,21 @@ export function presaleStatusAt(status: string, startMs: number, endMs: number, 
 export const presaleStatus = (now = Date.now()): PresaleStatus => presaleStatusAt(PRESALE_STATUS, PRESALE_START_MS, PRESALE_END_MS, now);
 
 /**
+ * The status the site shows (the /presale page, the header link, the banner): presaleStatus, except
+ * that a setup problem (configProblems) keeps it from showing as live, as the page then locks contributions.
+ */
+export const shownPresaleStatus = (now = Date.now(), hasProblems = configProblems().length > 0): PresaleStatus => {
+  const status = presaleStatus(now);
+  return hasProblems && status === 'live' ? 'upcoming' : status;
+};
+
+/** When the status next changes by itself: the start or the end, whichever comes first after `now`; null if neither does. */
+export function nextPresaleChangeAt(now: number, startMs = PRESALE_START_MS, endMs = PRESALE_END_MS): number | null {
+  const next = [startMs, endMs].filter((t) => Number.isFinite(t) && t > now);
+  return next.length ? Math.min(...next) : null;
+}
+
+/**
  * Addresses the presale wallet must never be: the protocol's own wallets and program (kept entirely
  * separate from the presale), and programs that can't hold contributions.
  */

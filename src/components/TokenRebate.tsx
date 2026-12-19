@@ -1,31 +1,101 @@
 import { useState } from 'react';
-import { Coins, X } from 'lucide-react';
+import { Link, useLocation } from 'react-router';
+import { ArrowRight, Coins, X } from 'lucide-react';
 import { LANTERN_MINT, LANTERN_SYMBOL } from '../config/lanternToken';
+import { PRESALE_END_ISO, PRESALE_START_ISO, TOKEN_LAUNCH_DATE, TOKENS_PER_SOL } from '../config/presale';
+import { PRESALE_END_MS, PRESALE_START_MS } from '../lib/presale';
+import { usePresaleStatus } from '../lib/usePresaleStatus';
 import { Icon } from './Icon';
 import { LanternUtilityModal, REBATE_PITCH } from './LanternUtility';
 
-/** Shown again when the token address changes (so the launch is announced even after a dismissal). */
-const DISMISS_KEY = `lantern-token-banner:${LANTERN_MINT || 'soon'}`;
+/**
+ * Each banner has its own "hidden" flag, so hiding one never hides the next: the token banner comes
+ * back when the token address changes, and the presale banners are new for each presale window.
+ */
+const TOKEN_KEY = `lantern-token-banner:${LANTERN_MINT || 'soon'}`;
+const UPCOMING_KEY = `lantern-presale-banner:upcoming:${PRESALE_START_ISO || 'tba'}`;
+const LIVE_KEY = `lantern-presale-banner:live:${PRESALE_END_ISO}`;
 
-/** Slim announcement under the header: the token, the USDC-only promise and the holder rebate. */
-export function TokenBanner() {
-  const [hidden, setHidden] = useState(() => {
+/** "31 Dec" and "19:00", in UTC like the rest of the presale's times. */
+const dayUtc = (ms: number) => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+const timeUtc = (ms: number) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
+/** "1 January 2027" → "1 Jan 2027". */
+export const LAUNCH_SHORT = TOKEN_LAUNCH_DATE.replace(/\b([A-Z][a-z]{2})[a-z]+\b/, '$1');
+const RATE = `${TOKENS_PER_SOL.toLocaleString('en-US')} ${LANTERN_SYMBOL} per SOL`;
+
+/** Hidden for good (localStorage), or for this visit when storage is unavailable. */
+function useHidden(key: string): [boolean, () => void] {
+  const [hiddenThisVisit, setHiddenThisVisit] = useState<string[]>([]);
+  let stored = false;
+  try {
+    stored = localStorage.getItem(key) === '1';
+  } catch {
+    // No storage: only this visit's choice counts.
+  }
+  const hide = () => {
+    setHiddenThisVisit((keys) => [...keys, key]);
     try {
-      return localStorage.getItem(DISMISS_KEY) === '1';
-    } catch {
-      return false;
-    }
-  });
-  const [open, setOpen] = useState(false);
-  if (hidden && !open) return null;
-  const dismiss = () => {
-    setHidden(true);
-    try {
-      localStorage.setItem(DISMISS_KEY, '1');
+      localStorage.setItem(key, '1');
     } catch {
       // Not saved: the banner comes back on the next visit.
     }
   };
+  return [stored || hiddenThisVisit.includes(key), hide];
+}
+
+/**
+ * The slim announcement under the header, following the presale (src/config/presale.ts):
+ *  - live: the presale is open, with the rate, the closing day and the launch, and "Join Presale";
+ *  - upcoming: when it opens, with a link to /presale;
+ *  - otherwise (closed, or switched off): $LANTERN, the USDC-only promise and the holder rebate.
+ * The presale banners stay off /presale itself, which already says all of it.
+ */
+export function TokenBanner() {
+  const presale = usePresaleStatus();
+  const { pathname } = useLocation();
+  const kind = presale === 'live' || presale === 'upcoming' ? presale : 'token';
+  const [hidden, hide] = useHidden(kind === 'live' ? LIVE_KEY : kind === 'upcoming' ? UPCOMING_KEY : TOKEN_KEY);
+  const [open, setOpen] = useState(false);
+  const close = (
+    <button type="button" className="icon-btn" aria-label={kind === 'token' ? `Hide the ${LANTERN_SYMBOL} banner` : 'Hide the presale banner'} onClick={hide}>
+      <Icon as={X} />
+    </button>
+  );
+
+  if (kind !== 'token') {
+    if (hidden || pathname === '/presale') return null;
+    return kind === 'live' ? (
+      <div className="net-banner token-banner presale-banner" role="region" aria-label={`${LANTERN_SYMBOL} presale`}>
+        <div className="container net-banner-inner">
+          <span className="live-indicator" aria-hidden />
+          <p>
+            <strong>{LANTERN_SYMBOL} Presale is LIVE</strong>
+            <span className="banner-mid"> · {RATE}</span>
+            {Number.isFinite(PRESALE_END_MS) && <span> · Ends {dayUtc(PRESALE_END_MS)}</span>}
+            <span className="banner-long"> (Launch {LAUNCH_SHORT})</span>
+          </p>
+          <Link to="/presale" className="banner-cta">Join Presale <Icon as={ArrowRight} /></Link>
+          {close}
+        </div>
+      </div>
+    ) : (
+      <div className="net-banner token-banner" role="region" aria-label={`${LANTERN_SYMBOL} presale`}>
+        <div className="container net-banner-inner">
+          <Icon as={Coins} />
+          <p>
+            <strong>{LANTERN_SYMBOL} Presale opens soon.</strong>
+            {Number.isFinite(PRESALE_START_MS) && (
+              <span className="banner-mid"> Opens {dayUtc(PRESALE_START_MS)}, {timeUtc(PRESALE_START_MS)} UTC · {RATE}.</span>
+            )}{' '}
+            <Link to="/presale" className="banner-link">Presale details <Icon as={ArrowRight} /></Link>
+          </p>
+          {close}
+        </div>
+      </div>
+    );
+  }
+
+  if (hidden && !open) return null;
   return (
     <>
       {!hidden && (
@@ -39,7 +109,7 @@ export function TokenBanner() {
               <span className="banner-short">Holders get a weekly USDC fee rebate.</span>{' '}
               <button type="button" className="link-btn banner-link" onClick={() => setOpen(true)}>How it works</button>
             </p>
-            <button type="button" className="icon-btn" aria-label={`Hide the ${LANTERN_SYMBOL} banner`} onClick={dismiss}><Icon as={X} /></button>
+            {close}
           </div>
         </div>
       )}
