@@ -1,6 +1,6 @@
 import { Link, NavLink, Outlet, useLocation } from 'react-router';
 import { Suspense, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, ExternalLink, Snowflake, WifiOff, Wallet } from 'lucide-react';
+import { AlertTriangle, ExternalLink, Snowflake, WifiOff } from 'lucide-react';
 import { useLanternWallet } from '../wallet/WalletContext';
 import { CLUSTER_LABEL, DEVNET_EXPLORER_ACCOUNT_URL, DEVNET_PROGRAM_ID, EXPLORER_ACCOUNT_URL, IS_DEVNET, IS_MAINNET, PROGRAM_ID, USDC_LABEL } from '../config';
 import { fmtUsdc, shortAddress } from '../lib/format';
@@ -61,7 +61,8 @@ export function WalletButton({ block = false }: { block?: boolean }) {
   if (w.status === 'disconnected')
     return (
       <button type="button" className={cls + 'btn-primary'} aria-label="Connect wallet" onClick={() => w.openModal('connect')} onPointerEnter={w.prefetch} onFocus={w.prefetch}>
-        <Icon as={Wallet} size="md" /> Connect<span className="wallet-label-more"> wallet</span>
+        {/* One text item, no icon: the label sits exactly in the middle of the pill. */}
+        <span>Connect<span className="wallet-label-more"> wallet</span></span>
       </button>
     );
   if (w.status === 'connecting')

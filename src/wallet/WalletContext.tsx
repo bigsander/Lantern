@@ -6,6 +6,7 @@ import type { ChainSigner } from '../protocol/devnet/lantern';
 import { toUsdc } from '../protocol/indexer';
 import { ensureTestUsdc, getLedger, startActivity, startPolling, useLedgerVersion, walletBalances, watchWallet } from '../protocol/store';
 import { setSigner } from './signer';
+import { hasCapturedReturn } from './phantomReturn';
 import { useDevStates } from '../lib/devState';
 import { shortAddress } from '../lib/format';
 import { Modal } from '../components/Modal';
@@ -117,7 +118,9 @@ export function LanternWalletProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // Returning visitors with a remembered wallet: load when the browser is idle so auto-connect still works.
+  // A tab that opened on Phantom's answer loads straight away, to finish it.
   useEffect(() => {
+    if (hasCapturedReturn()) return prefetch();
     let remembered = false;
     try {
       remembered = !!localStorage.getItem('walletName');
