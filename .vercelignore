@@ -13,6 +13,7 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+!.env.local.example
 !.env.preview
 !.env.devnet
 *keypair*.json
@@ -25,5 +26,7 @@ keys/
 *.pem
 *.key
 .claude
+# The local admin panel (npm run admin) never goes to Vercel, not even as source.
+admin/
 keeper/out
 keeper/cache

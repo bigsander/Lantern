@@ -8,7 +8,7 @@
       "includeFiles": "{server/**,idl/lantern.json,deployments/*.json,src/brand/logo.ts,src/meta.json,src/protocol/txVersion.js}"
     },
     "api/**/*.ts": {
-      "includeFiles": "{server/**,idl/lantern.json,deployments/*.json,src/protocol/txVersion.js}"
+      "includeFiles": "{server/**,idl/lantern.json,deployments/*.json,src/protocol/txVersion.js,src/config/presale.ts,src/lib/presale.ts}"
     }
   },
   "rewrites": [

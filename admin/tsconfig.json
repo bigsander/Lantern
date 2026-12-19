@@ -1,0 +1,9 @@
+{
+  // The local admin panel (page, local server and Vite config). Checked with `npm run typecheck:admin`,
+  // kept out of the root tsconfig so the site's build never type-checks or depends on admin/.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["vite/client", "node"]
+  },
+  "include": ["./**/*", "../src/globals.d.ts"]
+}

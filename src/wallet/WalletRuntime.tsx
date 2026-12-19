@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ConnectionProvider, WalletProvider, useConnection, useWallet } from '@solana/wallet-adapter-react';
 import type { WalletError } from '@solana/wallet-adapter-base';
-import { PublicKey, type ConnectionConfig } from '@solana/web3.js';
+import { Connection, PublicKey, type ConnectionConfig } from '@solana/web3.js';
 import { toast } from 'sonner';
-import { ON_CHAIN, RPC_ENDPOINT, USDC_MINT } from '../config';
+import { EXPLORER_NAME, EXPLORER_TX_URL, IS_DEVNET, ON_CHAIN, RPC_ENDPOINT, USDC_MINT } from '../config';
 import type { ChainSigner } from '../protocol/devnet/lantern';
 import { rpcFetch } from '../protocol/devnet/rpc';
 import { shortAddress } from '../lib/format';
@@ -11,12 +11,48 @@ import { describeWalletError } from '../lib/walletErrors';
 import { WalletModal } from './WalletModal';
 import type { RuntimeInfo, RuntimeProps } from './WalletContext';
 import { track } from '../lib/analytics';
+import { currentTxLabel } from '../lib/txActivity';
+import { refreshNow } from '../protocol/store';
+import { finishConnect, finishSign, PhantomDeeplinkAdapter, type ReturnNotifier } from './phantomDeeplink';
+import { isIOS, takeCapturedReturn } from './phantomReturn';
+import { PhantomApproval } from './PhantomApproval';
 
 /** The wallet adapter's own connection goes through the same rate-limit-aware fetch as the app's. */
 const CONNECTION_CONFIG: ConnectionConfig = { commitment: 'confirmed', fetch: rpcFetch(4), disableRetryOnRateLimit: true };
 
 /** Set when the person presses a wallet in the dialog, so we only toast for connections they started. */
 let connectIntent = false;
+
+/**
+ * iPhone and iPad browsers have no wallet inside them: Phantom connects and signs through its app
+ * (src/wallet/phantomDeeplink.ts). Inside a wallet's own browser the wallet registers itself as
+ * "Phantom" and takes this one's place. Android browsers use the Mobile Wallet Adapter instead, which
+ * the wallet adapter adds by itself.
+ */
+const phantomLink = typeof window !== 'undefined' && isIOS()
+  ? new PhantomDeeplinkAdapter({ cluster: IS_DEVNET ? 'devnet' : 'mainnet-beta', label: currentTxLabel })
+  : null;
+
+const explorerAction = (signature?: string) =>
+  signature ? { label: `View on ${EXPLORER_NAME}`, onClick: () => window.open(EXPLORER_TX_URL(signature), '_blank', 'noopener,noreferrer') } : undefined;
+const notify: ReturnNotifier = {
+  success: (title, description, signature) => { toast.success(title, { description, action: explorerAction(signature) }); },
+  error: (title, description, signature) => { toast.error(title, { description, action: explorerAction(signature), duration: 12_000 }); },
+};
+
+// Phantom's answer, if this tab opened on one: a connection is saved before the wallet provider
+// mounts (so it reconnects to it at once); a signed transaction is sent and confirmed from here.
+const phantomAnswer = takeCapturedReturn();
+if (phantomAnswer?.kind === 'connect') {
+  const address = finishConnect(phantomAnswer, notify);
+  if (address) {
+    toast.success('Wallet connected', { description: `Phantom · ${shortAddress(address)}` });
+    track('Wallet connected', { wallet: 'Phantom' });
+  }
+} else if (phantomAnswer?.kind === 'sign') {
+  const connection = new Connection(RPC_ENDPOINT, CONNECTION_CONFIG);
+  void finishSign(phantomAnswer, { connection, notify, onConfirmed: refreshNow });
+}
 
 function Bridge({ onInfo }: { onInfo: (i: RuntimeInfo) => void }) {
   const adapter = useWallet();
@@ -106,13 +142,15 @@ export default function WalletRuntime({ modal, closeModal, onInfo }: RuntimeProp
       toast.error('Couldn’t reconnect your wallet', { description: 'Your wallet didn’t reconnect automatically. Unlock it, then press Connect wallet.' });
     }
   }, []);
-  // Wallet Standard wallets (Phantom, Solflare, Backpack…) register themselves, so no adapters are listed here.
-  const wallets = useMemo(() => [], []);
+  // Wallet Standard wallets (Phantom, Solflare, Backpack…) register themselves; the only adapter listed
+  // here is Phantom's link on iPhone and iPad.
+  const wallets = useMemo(() => (phantomLink ? [phantomLink] : []), []);
   return (
     <ConnectionProvider endpoint={RPC_ENDPOINT} config={CONNECTION_CONFIG}>
       <WalletProvider wallets={wallets} autoConnect onError={onError}>
         <Bridge onInfo={onInfo} />
         {modal && <WalletModal view={modal} onClose={closeModal} />}
+        {phantomLink && <PhantomApproval adapter={phantomLink} />}
       </WalletProvider>
     </ConnectionProvider>
   );

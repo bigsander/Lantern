@@ -57,7 +57,7 @@ export function useTx() {
     if (lock.current) return null;
     lock.current = true;
     setBusy(true);
-    txStarted();
+    txStarted(label);
     const props: Record<string, string> = market ? { action, market } : { action };
     track('Transaction started', props);
     const id = toast.loading('Confirm in your wallet', { description: label });

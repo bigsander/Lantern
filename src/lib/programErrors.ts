@@ -1,4 +1,4 @@
-import { IS_DEVNET, SOL_FAUCET_URL } from '../config';
+import { IS_DEVNET, MAX_FUNDING_TARGET, MIN_FUNDING_TARGET, SOL_FAUCET_URL } from '../config';
 import type { LedgerErrorCode } from '../protocol/ledger';
 
 /** Plain-language versions of the program's error codes: what happened and what to do. */
@@ -21,7 +21,7 @@ const MESSAGES: Partial<Record<LedgerErrorCode | ChainErrorCode, [string, string
   NothingToClaim: ['Nothing to claim', 'This wallet has nothing to collect from this market.'],
   ZeroAmount: ['Amount too small', 'After fees this amount buys nothing. Enter a larger amount.'],
   InvalidQuestion: ['Question length', 'Questions need 10 to 160 characters.'],
-  InvalidTarget: ['Funding target out of range', 'Choose a target between 1,000 and 1,000,000 USDC.'],
+  InvalidTarget: ['Funding target out of range', `Choose a target between ${MIN_FUNDING_TARGET.toLocaleString('en-US')} and ${MAX_FUNDING_TARGET.toLocaleString('en-US')} USDC.`],
   InvalidPrice: ['Starting price out of range', 'Choose a starting Yes price between 5% and 95%.'],
   InvalidTimes: ['Dates don’t work', 'Funding must end within 14 days, and trading must stay open at least a day after that.'],
   Insolvent: ['Blocked by a safety check', 'This would leave the vault holding less than it owes, so the program refused it. Nothing changed.'],

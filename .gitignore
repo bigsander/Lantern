@@ -16,6 +16,7 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+!.env.local.example
 !.env.preview
 !.env.devnet
 
@@ -41,3 +42,6 @@ keeper/cache
 # Playwright output
 playwright-report
 test-results
+
+# Presale snapshot output (wallets and amounts; regenerate with npm run presale:snapshot)
+presale-snapshot-out/

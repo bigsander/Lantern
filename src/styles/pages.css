@@ -342,6 +342,92 @@ a.milestone:hover { background: var(--surface-2); border-color: var(--muted); co
 .since-list { margin: var(--sp-8) 0 0; padding-left: var(--sp-16); color: var(--text-2); font-size: var(--fs-14); }
 .since-list li + li { margin-top: var(--sp-4); }
 
+/* ---------- $LANTERN presale ---------- */
+.presale-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--sp-16); margin-bottom: var(--sp-24); }
+.presale-head h1 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-12); margin: 0; }
+.presale-badge { display: inline-flex; align-items: center; gap: var(--sp-8); height: 28px; padding: 0 var(--sp-12); border-radius: var(--radius-full); font: 700 var(--fs-12)/1 var(--font-ui); letter-spacing: .06em; text-transform: uppercase; }
+.presale-badge.is-live { background: var(--accent-soft); color: var(--accent); }
+.presale-badge.is-upcoming { background: var(--fund-soft); color: var(--fund); }
+.presale-badge.is-ended { background: var(--surface-2); color: var(--text-2); }
+.live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--glow); }
+.presale-countdown { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-8); margin: 0; }
+.countdown-parts { display: inline-flex; gap: var(--sp-8); font-size: var(--fs-20); }
+.countdown-parts b { font-size: var(--fs-24); color: var(--text); }
+.countdown-date { font-size: var(--fs-12); }
+.presale-setup, .presale-safety { display: flex; gap: var(--sp-12); padding: var(--sp-16); border: 1px solid var(--warn); border-radius: var(--radius); background: var(--warn-soft); color: var(--text); }
+.presale-setup { display: block; margin-bottom: var(--sp-16); }
+.presale-setup ul { margin: var(--sp-8) 0 0; padding-left: 1.25rem; }
+.presale-safety svg { flex-shrink: 0; color: var(--warn); }
+.presale-safety p { margin: 0; font-size: var(--fs-14); }
+.presale-note { margin-bottom: var(--sp-16); }
+.presale-progress { margin-bottom: var(--sp-24); }
+.presale-progress-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-12); }
+.presale-updated { display: inline-flex; align-items: center; gap: var(--sp-8); font-size: var(--fs-12); }
+.presale-raised { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-8); margin: var(--sp-12) 0; font-size: var(--fs-18); }
+.presale-raised b { font-size: var(--fs-36); color: var(--text); }
+.presale-pct { margin-left: auto; color: var(--text); font-weight: 700; }
+.presale-track { height: 14px; }
+.presale-wallet-ref { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
+/* Contributions locked (upcoming / ended / setup incomplete): calm and neutral, not a warning. */
+.presale-locked { display: flex; gap: var(--sp-12); margin-bottom: var(--sp-16); padding: var(--sp-16); border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface-2); color: var(--text-2); }
+.presale-locked svg { flex-shrink: 0; color: var(--text-2); margin-top: 2px; }
+.presale-locked p { margin: 0; font-size: var(--fs-14); }
+.presale-locked p + p { margin-top: var(--sp-4); }
+.presale-locked b { color: var(--text); font-size: var(--fs-16); }
+/* Who holds the SOL: multisig badge, vault address, links to verify. */
+.presale-wallet-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8) var(--sp-12); margin-top: var(--sp-16); padding-top: var(--sp-16); border-top: 1px solid var(--line); }
+.presale-wallet-label { color: var(--muted); font-size: var(--fs-12); font-weight: 600; }
+.presale-custody { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8) var(--sp-12); min-width: 0; font-size: var(--fs-14); }
+.presale-custody a { display: inline-flex; align-items: center; gap: var(--sp-4); }
+.custody-badge { display: inline-flex; align-items: center; gap: var(--sp-4); height: 26px; padding: 0 var(--sp-8); border: 1px solid var(--line-strong); border-radius: var(--radius-full); background: var(--bg-raised); color: var(--text); font: 600 var(--fs-12)/1 var(--font-ui); white-space: nowrap; }
+.custody-badge svg { color: var(--accent); }
+.custody-address { color: var(--text-2); }
+.presale-terms { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: var(--sp-12) var(--sp-16); margin: var(--sp-12) 0 0; }
+.presale-terms dt { color: var(--muted); font-size: var(--fs-12); font-weight: 600; margin-bottom: var(--sp-4); }
+.presale-terms dd { margin: 0; color: var(--text-2); }
+.presale-manual-locked { display: flex; gap: var(--sp-8); margin: 0; padding: var(--sp-12); border: 1px dashed var(--line-strong); border-radius: var(--radius-inner); color: var(--text-2); font-size: var(--fs-14); }
+.presale-manual-locked svg { flex-shrink: 0; margin-top: 3px; }
+/* minmax(0, 1fr): one column that can't grow past the screen to fit the amount field's intrinsic width. */
+.presale-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-24); align-items: start; }
+@media (min-width: 1024px) { .presale-grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); } }
+.presale-side { display: grid; gap: var(--sp-24); }
+.quick-amounts { display: flex; flex-wrap: wrap; gap: var(--sp-8); margin-top: var(--sp-8); }
+.quick-amounts .btn[aria-pressed="true"] { border-color: var(--accent); color: var(--text); }
+.presale-manual { display: grid; gap: var(--sp-12); }
+.presale-address { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-12); padding: var(--sp-12); border: 1px solid var(--line-strong); border-radius: var(--radius-inner); background: var(--bg-raised); }
+.presale-address code { flex: 1 1 240px; word-break: break-all; color: var(--text); font-size: var(--fs-14); }
+.presale-qr { justify-self: center; }
+.qr-code { display: block; border-radius: var(--radius-inner); }
+.presale-utility { margin: 0 0 var(--sp-12); padding-left: 1.25rem; display: grid; gap: var(--sp-8); color: var(--text-2); }
+.presale-utility b { color: var(--text); }
+.presale-lookup { margin-top: var(--sp-16); }
+.presale-lookup-row { display: flex; gap: var(--sp-8); }
+.presale-lookup-row input { flex: 1; min-width: 0; }
+.presale-risk { display: flex; gap: var(--sp-8); margin-top: var(--sp-24); color: var(--muted); font-size: var(--fs-14); }
+.presale-risk svg { flex-shrink: 0; margin-top: 3px; }
+.presale-follow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-8); margin-top: var(--sp-16); padding-top: var(--sp-12); border-top: 1px solid var(--line); color: var(--muted); font-size: var(--fs-14); }
+/* Soft cap: a tick on the progress bar, its label under it, and a badge once it's reached (the user asked for green here). */
+.presale-softcap-badge { display: inline-flex; align-items: center; gap: var(--sp-4); padding: 2px var(--sp-8); border-radius: var(--radius-full); background: rgba(74, 222, 128, 0.14); color: var(--ok); font-size: var(--fs-12); font-weight: 700; }
+.presale-track-wrap { position: relative; }
+.presale-softcap-mark { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--text-2); }
+.presale-softcap-mark.is-reached { background: var(--ok); }
+.presale-caps { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-4) var(--sp-8); margin-top: var(--sp-8); color: var(--muted); font-size: var(--fs-12); }
+.presale-cap-label b { color: var(--text-2); }
+/* Tokenomics: the 60 / 30 / 10 bar (amber for the presale, greys for the rest), the mint at both caps, the rules. */
+.presale-tokenomics, .presale-faq { margin-top: var(--sp-24); }
+.presale-split { display: flex; height: 28px; margin: var(--sp-12) 0; border-radius: var(--radius-inner); overflow: hidden; font: 700 var(--fs-12)/1 var(--font-mono); }
+.presale-split span { display: flex; align-items: center; justify-content: center; min-width: 0; color: var(--accent-ink); }
+.presale-split .is-presale, .presale-swatch.is-presale { background: var(--accent); }
+.presale-split .is-liquidity, .presale-swatch.is-liquidity { background: var(--fund); }
+.presale-split .is-promotion, .presale-swatch.is-promotion { background: var(--muted); }
+.presale-split-legend { display: grid; gap: var(--sp-8); margin: 0 0 var(--sp-16); padding: 0; list-style: none; color: var(--text-2); }
+.presale-split-legend li { display: flex; gap: var(--sp-8); }
+.presale-split-legend b { color: var(--text); }
+.presale-swatch { flex-shrink: 0; width: 10px; height: 10px; margin-top: 6px; border-radius: 2px; }
+.presale-plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: var(--sp-16); }
+.presale-plan { padding: var(--sp-12) var(--sp-16); border: 1px solid var(--line); border-radius: var(--radius-inner); }
+.presale-plan h3, .presale-subtitle { margin: 0 0 var(--sp-8); font-size: var(--fs-14); }
+.presale-subtitle { margin-top: var(--sp-24); }
 /* ---------- Markets: one overview row (figures + $LANTERN milestones) and the stage bar ---------- */
 .markets-overview {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; margin-bottom: var(--sp-24);

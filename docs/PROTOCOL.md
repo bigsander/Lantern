@@ -117,7 +117,7 @@ choose Yes, No or Invalid on a disputed market. After every instruction the prog
 | Parameter | Value |
 |---|---|
 | Trade fee | 1.5 % (1.2 % to LPs, 0.3 % to the protocol) |
-| Funding target | 1,000 – 1,000,000 USDC (5,000 – 20,000 suggested) |
+| Funding target | 100 – 1,000,000 USDC (5,000 – 20,000 suggested) |
 | Curve end price | 2× the start price (start 1 USDC per LP share) |
 | Funding window | up to 14 days, ending ≥ 24 h before trading closes |
 | Proposal bond | 25 USDC: returned on Yes/No settlement or failed funding; forfeited to LPs if the market settles Invalid |

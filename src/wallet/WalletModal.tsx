@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useWallet } from '@solana/wallet-adapter-react';
 import { WalletReadyState } from '@solana/wallet-adapter-base';
 import { AlertTriangle, Droplets, ExternalLink, FlaskConical, Info, LogOut, ShieldCheck } from 'lucide-react';
@@ -10,6 +11,7 @@ import { chain } from '../protocol/chain';
 import { fmtUsdc } from '../lib/format';
 import { useTx } from '../lib/tx';
 import { useLanternWallet, type ModalView } from './WalletContext';
+import { PhantomDeeplinkAdapter } from './phantomDeeplink';
 
 type KnownWallet = {
   name: string;
@@ -26,7 +28,7 @@ const KNOWN_WALLETS: KnownWallet[] = [
     name: 'Phantom',
     url: 'https://phantom.com/download',
     mobileBrowseUrl: (url, origin) =>
-      `https://phantom.app/ul/browse/${encodeURIComponent(url)}?ref=${encodeURIComponent(origin)}`,
+      `https://phantom.com/ul/browse/${encodeURIComponent(url)}?ref=${encodeURIComponent(origin)}`,
   },
   {
     name: 'Solflare',
@@ -41,64 +43,104 @@ export function WalletModal({ view, onClose }: { view: ModalView; onClose: () =>
   return view === 'connect' ? <ConnectView onClose={onClose} /> : <AccountView onClose={onClose} />;
 }
 
+/** The wallet adapter adds this on Android browsers: it opens the wallet app on the phone to approve. */
+const MOBILE_WALLET_ADAPTER = 'Mobile Wallet Adapter';
+const ORDER = (w: { adapter: { name: string } }) => (w.adapter.name === MOBILE_WALLET_ADAPTER ? 0 : w.adapter instanceof PhantomDeeplinkAdapter ? 1 : 2);
+
 function ConnectView({ onClose }: { onClose: () => void }) {
   const { wallets } = useWallet();
   const lw = useLanternWallet();
-  const detected = wallets.filter((w) => w.readyState === WalletReadyState.Installed || w.readyState === WalletReadyState.Loadable);
+  const detected = wallets
+    .filter((w) => w.readyState === WalletReadyState.Installed || w.readyState === WalletReadyState.Loadable)
+    .sort((a, b) => ORDER(a) - ORDER(b));
   const missing = KNOWN_WALLETS.filter((k) => !detected.some((d) => d.adapter.name === k.name));
 
   const isMobile = typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
   const currentUrl = typeof window !== 'undefined' ? window.location.href : '';
   const currentOrigin = typeof window !== 'undefined' ? window.location.origin : '';
+  // Inside a wallet app's own browser the wallet is injected ("Installed"): no need to offer opening one.
+  const inWalletBrowser = wallets.some((w) => w.readyState === WalletReadyState.Installed);
+  // iPhone/iPad: Phantom's link is prepared now, so tapping it opens the app straight from the tap.
+  const phantomLink = detected.find((w) => w.adapter instanceof PhantomDeeplinkAdapter)?.adapter as PhantomDeeplinkAdapter | undefined;
+  const [phantomHref] = useState(() => phantomLink?.prepareConnect() ?? null);
+  const openInApp = KNOWN_WALLETS.filter((k) => k.mobileBrowseUrl && currentUrl);
 
   return (
     <Modal title="Connect a Solana wallet" onClose={onClose}>
       {detected.length > 0 ? (
-        <ul className="wallet-list" aria-label="Wallets found in this browser">
-          {detected.map((w) => (
-            <li key={w.adapter.name}>
-              <button type="button" className="wallet-option" onClick={() => lw.connect(w.adapter.name)}>
-                <img src={w.adapter.icon} alt="" width={28} height={28} />
-                <span className="wallet-option-name">{w.adapter.name}</span>
-                <span className="tag tag-ok">Detected</span>
-              </button>
-            </li>
-          ))}
+        <ul className="wallet-list" aria-label={isMobile ? 'Wallets you can connect from this browser' : 'Wallets found in this browser'}>
+          {detected.map((w) => {
+            const name = w.adapter.name;
+            if (name === MOBILE_WALLET_ADAPTER)
+              return (
+                <li key={name}>
+                  <button type="button" className="wallet-option" onClick={() => lw.connect(name)}>
+                    <img src={w.adapter.icon} alt="" width={28} height={28} />
+                    <span className="wallet-option-name">Wallet app on this phone<span className="wallet-option-sub">Phantom, Solflare and others</span></span>
+                  </button>
+                </li>
+              );
+            if (w.adapter instanceof PhantomDeeplinkAdapter && phantomHref)
+              return (
+                <li key={name}>
+                  <a className="wallet-option" href={phantomHref} onClick={() => lw.connect(name)}>
+                    <img src={w.adapter.icon} alt="" width={28} height={28} />
+                    <span className="wallet-option-name">Phantom<span className="wallet-option-sub">Approve in the app, come back here</span></span>
+                  </a>
+                </li>
+              );
+            return (
+              <li key={name}>
+                <button type="button" className="wallet-option" onClick={() => lw.connect(name)}>
+                  <img src={w.adapter.icon} alt="" width={28} height={28} />
+                  <span className="wallet-option-name">{name}</span>
+                  <span className="tag tag-ok">Detected</span>
+                </button>
+              </li>
+            );
+          })}
         </ul>
       ) : (
         <p className="modal-text">
           {isMobile
-            ? 'No wallet detected in this mobile browser. Tap Phantom or Solflare below to open Lantern inside your wallet app.'
+            ? 'No wallet can connect from this mobile browser. Tap Phantom or Solflare below to open Lantern inside your wallet app.'
             : 'No Solana wallet was found in this browser. Install one below, refresh this page, then press Connect wallet again.'}
         </p>
       )}
 
-      {missing.length > 0 && (
-        <>
-          <h3 className="modal-subhead">
-            {detected.length ? 'Other wallets' : isMobile ? 'Open in wallet app' : 'Get a wallet'}
-          </h3>
-          <ul className="wallet-list">
-            {missing.map((k) => {
-              const useDeepLink = isMobile && Boolean(k.mobileBrowseUrl) && Boolean(currentUrl);
-              const href = useDeepLink && k.mobileBrowseUrl ? k.mobileBrowseUrl(currentUrl, currentOrigin) : k.url;
-              return (
+      {isMobile && !inWalletBrowser ? (
+        // Phones: the fallback is opening Lantern inside the wallet app's own browser.
+        openInApp.length > 0 && (
+          <>
+            <h3 className="modal-subhead">{detected.length ? 'Or open Lantern in your wallet app' : 'Open in wallet app'}</h3>
+            <ul className="wallet-list">
+              {openInApp.map((k) => (
                 <li key={k.name}>
-                  <a
-                    className="wallet-option"
-                    href={href}
-                    {...(useDeepLink ? {} : { target: '_blank', rel: 'noopener noreferrer' })}
-                  >
+                  <a className="wallet-option" href={k.mobileBrowseUrl!(currentUrl, currentOrigin)}>
                     <span className="wallet-option-name">{k.name}</span>
-                    <span className="wallet-option-hint">
-                      {useDeepLink ? 'Open app' : 'Install'} <Icon as={ExternalLink} />
-                    </span>
+                    <span className="wallet-option-hint">Open app <Icon as={ExternalLink} /></span>
                   </a>
                 </li>
-              );
-            })}
-          </ul>
-        </>
+              ))}
+            </ul>
+          </>
+        )
+      ) : (
+        missing.length > 0 && (
+          <>
+            <h3 className="modal-subhead">{detected.length ? 'Other wallets' : 'Get a wallet'}</h3>
+            <ul className="wallet-list">
+              {missing.map((k) => (
+                <li key={k.name}>
+                  <a className="wallet-option" href={k.url} target="_blank" rel="noopener noreferrer">
+                    <span className="wallet-option-name">{k.name}</span>
+                    <span className="wallet-option-hint">Install <Icon as={ExternalLink} /></span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </>
+        )
       )}
 
       {LEDGER_TOOLS && (

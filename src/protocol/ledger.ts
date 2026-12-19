@@ -20,7 +20,7 @@ export const PARAMS = {
   curveEndPriceBps: 20_000n,
   proposalBond: 25n * UNIT,
   challengeBond: 100n * UNIT,
-  minTarget: 1_000n * UNIT,
+  minTarget: 100n * UNIT,
   maxTarget: 1_000_000n * UNIT,
   maxFundingPeriod: 14 * DAY,
   minTradingPeriod: DAY,

@@ -77,6 +77,9 @@
   font: 700 var(--fs-16)/1.2 var(--font-ui); text-decoration: none; white-space: nowrap; cursor: pointer;
   transition: background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease), transform var(--dur-1) var(--ease);
 }
+/* Icons keep their size. The reset's `svg { max-width: 100% }` lets a button be sized as if its icon
+   were 0px wide, and flexbox then squeezes the icon into a thin dark sliver beside the label. */
+.btn > svg { flex-shrink: 0; max-width: none; }
 .btn:active:not(:disabled) { transform: translateY(1px); }
 .btn-primary:active:not(:disabled) { background: #f2a63a; }
 .btn-lg { min-height: 52px; padding: 0 var(--sp-24); font-size: var(--fs-16); }
@@ -494,6 +497,7 @@ a.market-card:active { transform: scale(0.99); transition-duration: 100ms; }
 .wallet-option:hover { border-color: var(--muted); color: var(--text); }
 .wallet-option img { border-radius: var(--radius-inner); }
 .wallet-option-name { flex: 1; text-align: left; }
+.wallet-option-sub { display: block; margin-top: 2px; color: var(--muted); font-size: var(--fs-12); font-weight: 600; }
 .wallet-option-hint { display: inline-flex; align-items: center; gap: var(--sp-8); color: var(--muted); font-size: var(--fs-14); }
 .demo-btn { margin-top: var(--sp-16); white-space: normal; text-align: center; padding: var(--sp-12) var(--sp-16); line-height: 1.35; }
 .modal-fineprint { display: flex; gap: var(--sp-8); margin: var(--sp-16) 0 0; color: var(--muted); font-size: var(--fs-14); }

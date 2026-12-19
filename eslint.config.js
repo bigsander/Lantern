@@ -51,6 +51,21 @@ export default tseslint.config(
     },
   },
   {
+    // The local admin panel's page (npm run admin): browser code, like the app.
+    files: ['admin/**/*.{ts,tsx}'],
+    languageOptions: { globals: globals.browser },
+    plugins: { 'react-hooks': reactHooks },
+    rules: {
+      'react-hooks/rules-of-hooks': 'error',
+      'react-hooks/exhaustive-deps': 'warn',
+    },
+  },
+  {
+    // The admin panel's local server: its Vite config and endpoints run in Node.
+    files: ['admin/server/**', 'admin/vite.config.ts'],
+    languageOptions: { globals: globals.node },
+  },
+  {
     // Node: Vercel functions, server code, scripts, the keeper, tests and tool configs.
     files: [
       'api/**', 'server/**', 'scripts/**', 'keeper/**', 'tests/**', 'e2e/**',

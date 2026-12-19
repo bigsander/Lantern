@@ -12,9 +12,11 @@ import { Toaster } from './components/Toaster';
 import { LanternWalletProvider } from './wallet/WalletContext';
 import { AppShell } from './components/shell';
 import LandingPage from './pages/LandingPage';
+import { PRESALE_ENABLED } from './config/presale';
 import { initAnalytics, track } from './lib/analytics';
 import { previousVisit } from './lib/watchlist';
 import { applySeason } from './lib/season';
+import { captureWalletReturn } from './wallet/phantomReturn';
 
 // After a redeploy, a tab that's still open points at the previous build's page files, which are gone,
 // so opening another page would fail and leave a blank screen. Vite reports the failed import here:
@@ -44,6 +46,7 @@ const WalletPage = lazy(() => import('./pages/WalletPage'));
 const HowItWorksPage = lazy(() => import('./pages/StaticPages').then((m) => ({ default: m.HowItWorksPage })));
 const NotFoundPage = lazy(() => import('./pages/StaticPages').then((m) => ({ default: m.NotFoundPage })));
 const TermsPage = lazy(() => import('./pages/StaticPages').then((m) => ({ default: m.TermsPage })));
+const PresalePage = lazy(() => import('./pages/PresalePage'));
 const PrivacyPage = lazy(() => import('./pages/StaticPages').then((m) => ({ default: m.PrivacyPage })));
 
 // Product analytics, if a provider is configured (src/lib/analytics.ts); nothing loads otherwise.
@@ -54,6 +57,10 @@ if (previousVisit) {
   track('Returning visitor', { gap: days < 1 ? 'under 1 day' : days < 7 ? '1-7 days' : days < 30 ? '1-4 weeks' : 'over 4 weeks' });
 }
 applySeason();
+
+// Phantom's answer to a connect or signing request (iPhone/iPad browsers): kept for the wallet code,
+// and the address put back to the page the request came from, before the router reads it.
+captureWalletReturn();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -69,6 +76,7 @@ createRoot(document.getElementById('root')!).render(
             <Route path="propose" element={<ProposePage />} />
             <Route path="portfolio" element={<PortfolioPage />} />
             <Route path="leaderboard" element={<LeaderboardPage />} />
+            {PRESALE_ENABLED && <Route path="presale" element={<PresalePage />} />}
             <Route path="wallet/:address" element={<WalletPage />} />
             <Route path="how-it-works" element={<HowItWorksPage />} />
             <Route path="terms" element={<TermsPage />} />

@@ -33,6 +33,10 @@
     "/how-it-works": {
       "title": "How it works · Lantern",
       "description": "How Lantern markets are proposed, funded on a bonding curve, traded and resolved on Solana, and what the risks are."
+    },
+    "/presale": {
+      "title": "$LANTERN presale · Lantern",
+      "description": "Send SOL from your own Solana wallet to the $LANTERN presale. Every contribution is a public on-chain transfer, and $LANTERN goes to the wallet that sent it."
     }
   }
 }
