@@ -20,3 +20,6 @@ overflow-checks = true
 opt-level = 3
 incremental = false
 codegen-units = 1
+
+[workspace.metadata.cli]
+solana = "4.4.2"
