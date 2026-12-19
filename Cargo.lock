@@ -1638,6 +1638,7 @@ dependencies = [
  "litesvm",
  "solana-account",
  "solana-keypair",
+ "solana-security-txt",
  "solana-signer",
  "solana-transaction",
 ]

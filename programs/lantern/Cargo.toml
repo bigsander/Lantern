@@ -34,6 +34,10 @@ anchor-lang = { version = "0.31.3", features = ["init-if-needed"] }
 # accounts calls into token_2022 and its extensions. Unused code is dropped at link time.
 anchor-spl = "0.31.3"
 lantern-math = { path = "../../crates/lantern-math" }
+# Contacts for security researchers, embedded in the program (src/lib.rs): explorers and
+# solana-verify read them from the deployed binary. Already in Cargo.lock through anchor-spl's
+# spl-token-2022, so it adds no new third-party code.
+solana-security-txt = "1.1.3"
 
 # End-to-end tests run the compiled program (target/deploy/lantern.so) in LiteSVM: `anchor build` first.
 [dev-dependencies]
