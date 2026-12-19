@@ -5,11 +5,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  HARD_CAP_SOL, MAX_CONTRIBUTION_SOL, MAX_TOTAL_SUPPLY, MIN_CONTRIBUTION_SOL, PRESALE_MODEL, PRESALE_STATUS, RAISED_SOL_SPLIT_PCT,
+  HARD_CAP_SOL, MAX_CONTRIBUTION_SOL, MAX_TOTAL_SUPPLY, MIN_CONTRIBUTION_SOL, PRESALE_END_ISO, PRESALE_MODEL, PRESALE_START_ISO, PRESALE_STATUS, RAISED_SOL_SPLIT_PCT,
   SOFT_CAP_SOL, SUPPLY_SPLIT_PCT, TOKENS_PER_SOL, TOTAL_PRESALE_TOKENS,
 } from '../../src/config/presale.ts';
 import { EARLY_LP_MIN_BALANCE, LANTERN_TIERS } from '../../src/config/lanternToken.ts';
-import { configProblems, HARD_CAP_LAMPORTS, mintPlan, mintPlanAt, PRESALE_PRICE_LAMPORTS, SOFT_CAP_LAMPORTS } from '../../src/lib/presale.ts';
+import { configProblems, HARD_CAP_LAMPORTS, mintPlan, mintPlanAt, PRESALE_PRICE_LAMPORTS, presaleStatusAt, SOFT_CAP_LAMPORTS } from '../../src/lib/presale.ts';
 
 const UNIT = 1_000_000n; // $LANTERN raw units at 6 decimals
 const SOL = 1_000_000_000n;
@@ -37,7 +37,6 @@ test('the agreed numbers: 100,000 per SOL, 100 SOL soft cap, 600 SOL hard cap, 6
   assert.equal(MAX_TOTAL_SUPPLY, 100_000_000);
   assert.equal(MIN_CONTRIBUTION_SOL, 0.1);
   assert.equal(MAX_CONTRIBUTION_SOL, 30);
-  assert.equal(PRESALE_STATUS, 'upcoming', 'merging never opens the presale by itself');
   assert.deepEqual(configProblems(), []);
 });
 
@@ -109,4 +108,27 @@ test('nothing sold: nothing minted', () => {
   assert.equal(m.supplyUnits, 0n);
   assert.equal(m.launchFdvLamports, 0n);
   assert.equal(m.launchPriceLamports, 0);
+});
+
+test('the schedule: live from 19 Dec 2026 19:00 UTC (20:00 CET) to 31 Dec 2026 17:00 UTC (18:00 CET)', () => {
+  assert.equal(PRESALE_STATUS, 'live');
+  assert.equal(PRESALE_START_ISO, '2026-12-19T19:00:00Z');
+  assert.equal(PRESALE_END_ISO, '2026-12-31T17:00:00Z');
+  assert.ok(Date.parse(PRESALE_START_ISO) < Date.parse(PRESALE_END_ISO));
+  assert.ok(Date.parse(PRESALE_END_ISO) < Date.parse('2027-01-01T00:00:00Z'), 'closes before the 1 January token launch');
+});
+
+test('status over time: a live presale with a start time opens at the start, never before, and closes at the end', () => {
+  const start = Date.parse('2026-12-19T19:00:00Z');
+  const end = Date.parse('2026-12-31T17:00:00Z');
+  const at = (status: string, iso: string, s = start) => presaleStatusAt(status, s, end, Date.parse(iso));
+  assert.equal(at('live', '2026-12-19T18:59:59Z'), 'upcoming', "'live' before the start: not open yet (the snapshot would refund it)");
+  assert.equal(at('live', '2026-12-19T19:00:00Z'), 'live', 'opens exactly at the start');
+  assert.equal(at('live', '2026-12-31T16:59:59Z'), 'live');
+  assert.equal(at('live', '2026-12-31T17:00:00Z'), 'ended', 'closes exactly at the end');
+  assert.equal(at('upcoming', '2026-12-19T18:00:00Z'), 'upcoming');
+  assert.equal(at('upcoming', '2026-12-20T00:00:00Z'), 'live', "'upcoming' with a start time opens by itself");
+  assert.equal(at('upcoming', '2026-12-20T00:00:00Z', NaN), 'upcoming', "'upcoming' without a start time stays shut");
+  assert.equal(at('live', '2026-12-20T00:00:00Z', NaN), 'live', "'live' without a start time is open");
+  assert.equal(at('ended', '2026-12-20T00:00:00Z'), 'ended');
 });

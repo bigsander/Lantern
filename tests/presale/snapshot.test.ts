@@ -188,7 +188,7 @@ test('config checks: a sound configuration passes, and so does the one in src/co
   assert.deepEqual(problems({}), []);
   assert.deepEqual(configProblemsFor(CURRENT_CONFIG), []);
   assert.equal(CURRENT_CONFIG.hardCapSol * CURRENT_CONFIG.tokensPerSol, CURRENT_CONFIG.totalTokens, 'cap × rate = total allocation');
-  assert.equal(CURRENT_CONFIG.status, 'upcoming', 'merging never opens the presale by itself');
+  assert.ok(['upcoming', 'live'].includes(CURRENT_CONFIG.status), 'the presale is scheduled or open, never ended by config');
 });
 
 test('config checks catch every unsafe setting', () => {

@@ -9,12 +9,10 @@
  * checks them before a wallet signs, and after the presale the snapshot script classifies every transfer
  * (eligible, or refundable and why) so the team can send $LANTERN, and refunds, to each sending wallet.
  *
- * TO OPEN THE PRESALE (nothing else needs to change):
- *   1. PRESALE_END_ISO   → the real closing time. ⚠️ Still a placeholder: set it before launch.
- *   2. Either PRESALE_STATUS → 'live' (opens on the next deploy), or keep 'upcoming' and set
- *      PRESALE_START_ISO → the opening time (opens by itself then; also lets the snapshot flag SOL
- *      sent before the opening). Setting the start time is the recommended way.
- *   3. Rebuild and deploy, then check /presale shows "Live" and the countdown.
+ * SCHEDULE: opens 19 Dec 2026 19:00 UTC (20:00 CET), closes 31 Dec 2026 17:00 UTC (18:00 CET); the token
+ * launch (TGE) follows on 1 January 2027, once the final snapshot has been verified. With a start time
+ * set, the page shows "Upcoming" with a countdown until then and switches to live by itself (no deploy
+ * or reload needed); the snapshot lists anything sent before the start or after the end as refundable.
  *
  * TOKENOMICS (fixed rate, 60 / 30 / 10). 1 SOL = 100,000 $LANTERN. Supply is minted after the presale,
  * in proportion to what was raised, so the split and the launch price are the same at any raise:
@@ -56,25 +54,23 @@ export const PRESALE_ENABLED = true;
 
 /**
  * 'upcoming': page visible, contributions locked (opens by itself at PRESALE_START_ISO, if set).
- * 'live': open for contributions until PRESALE_END_ISO.
+ * 'live': open for contributions from PRESALE_START_ISO (if set; before it the page shows the presale
+ *   as upcoming, with a countdown) until PRESALE_END_ISO.
  * 'ended': closed. The page also counts as ended once PRESALE_END_ISO has passed.
- * Kept at 'upcoming' so merging this branch never opens the presale by itself.
  */
-export const PRESALE_STATUS: 'upcoming' | 'live' | 'ended' = 'upcoming';
+export const PRESALE_STATUS: 'upcoming' | 'live' | 'ended' = 'live';
+
+/** When contributions open (ISO 8601, UTC): 19 Dec 2026, 20:00 CET. '' = as soon as PRESALE_STATUS is 'live'. */
+export const PRESALE_START_ISO = '2026-12-19T19:00:00Z';
 
 /**
- * Optional: when an 'upcoming' presale opens by itself (ISO 8601, UTC). '' = only when you set 'live'.
- * ⚠️ Not set yet: set the real opening time before launch.
+ * When the presale closes (ISO 8601, UTC): 31 Dec 2026, 18:00 CET. The countdown runs to this; sending
+ * stops at it, the snapshot treats anything later as refundable, and the soft cap is judged at it.
  */
-export const PRESALE_START_ISO = '';
+export const PRESALE_END_ISO = '2026-12-31T17:00:00Z';
 
-/**
- * When the presale closes (ISO 8601, UTC). The countdown runs to this; sending stops at it, and the
- * snapshot treats anything later as refundable.
- * ⚠️ PLACEHOLDER (14 days from 18 Dec 2026): set the real closing time before launch. Once this time
- * has passed the page shows the presale as ended, and the soft cap is judged at this time.
- */
-export const PRESALE_END_ISO = '2027-01-01T18:00:00Z';
+/** The token launch (TGE), when $LANTERN is distributed: after the final snapshot has been verified. Shown on /presale. */
+export const TOKEN_LAUNCH_DATE = '1 January 2027';
 
 /**
  * 'fixed_rate': each wallet gets eligible SOL × TOKENS_PER_SOL.

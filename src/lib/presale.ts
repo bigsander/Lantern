@@ -85,13 +85,21 @@ const time = (iso: string) => (iso ? Date.parse(iso) : NaN);
 export const PRESALE_START_MS = time(PRESALE_START_ISO);
 export const PRESALE_END_MS = time(PRESALE_END_ISO);
 
-/** The status right now: the configured one, moved on by the clock (opens at the start, closes at the end). */
-export function presaleStatus(now = Date.now()): PresaleStatus {
-  if (PRESALE_STATUS === 'ended') return 'ended';
-  if (Number.isFinite(PRESALE_END_MS) && now >= PRESALE_END_MS) return 'ended';
-  if (PRESALE_STATUS === 'upcoming') return Number.isFinite(PRESALE_START_MS) && now >= PRESALE_START_MS ? 'live' : 'upcoming';
-  return 'live';
+/**
+ * The status at `now` for a configured status and window (NaN = not set). The clock moves it on: it
+ * closes at the end, and it opens at the start, whether the configured status is 'upcoming' or 'live',
+ * so a 'live' setting never takes contributions before PRESALE_START_ISO (the snapshot would refund them).
+ */
+export function presaleStatusAt(status: string, startMs: number, endMs: number, now: number): PresaleStatus {
+  if (status === 'ended') return 'ended';
+  if (Number.isFinite(endMs) && now >= endMs) return 'ended';
+  if (Number.isFinite(startMs) && now < startMs) return 'upcoming';
+  if (status === 'live') return 'live';
+  return Number.isFinite(startMs) ? 'live' : 'upcoming';
 }
+
+/** The status right now, from src/config/presale.ts. */
+export const presaleStatus = (now = Date.now()): PresaleStatus => presaleStatusAt(PRESALE_STATUS, PRESALE_START_MS, PRESALE_END_MS, now);
 
 /**
  * Addresses the presale wallet must never be: the protocol's own wallets and program (kept entirely

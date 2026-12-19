@@ -5,8 +5,8 @@ import { AlertTriangle, CheckCircle2, Copy, ExternalLink, Info, Lock, RefreshCw,
 import { EXPLORER_ACCOUNT_URL, EXPLORER_NAME, EXPLORER_TX_URL, IS_DEVNET, ON_CHAIN, PREVIEW_TOOLS } from '../config';
 import {
   HARD_CAP_SOL, MAX_CONTRIBUTION_SOL, MAX_TOTAL_SUPPLY, MIN_CONTRIBUTION_SOL, PRESALE_END_ISO, PRESALE_MODEL, PRESALE_MULTISIG_LABEL,
-  PRESALE_SQUADS_URL, PRESALE_START_ISO, PRESALE_WALLET_ADDRESS, RAISED_SOL_SPLIT_PCT, SOFT_CAP_SOL, SUPPLY_SPLIT_PCT, TOKENS_PER_SOL,
-  TOTAL_PRESALE_TOKENS,
+  PRESALE_SQUADS_URL, PRESALE_START_ISO, PRESALE_WALLET_ADDRESS, RAISED_SOL_SPLIT_PCT, SOFT_CAP_SOL, SUPPLY_SPLIT_PCT, TOKEN_LAUNCH_DATE,
+  TOKENS_PER_SOL, TOTAL_PRESALE_TOKENS,
 } from '../config/presale';
 import {
   allocationTokens, checkContribution, configProblems, FIXED_RATE_MAX_TOKENS, formatSol, HARD_CAP_LAMPORTS, isPresaleAddressSet,
@@ -220,7 +220,7 @@ export default function PresalePage() {
       {status === 'ended' && (
         <div className="presale-locked" role="status">
           <Icon as={Lock} size="md" />
-          <div><p><b>Presale closed — contributions locked</b></p><p>SOL sent to the vault now isn’t a contribution and will have to be refunded by hand.</p></div>
+          <div><p><b>Presale closed — contributions locked</b></p><p>SOL sent to the vault now isn’t a contribution and will have to be refunded by hand. {LANTERN_SYMBOL} launches on {TOKEN_LAUNCH_DATE}, once the final snapshot has been verified.</p></div>
         </div>
       )}
       {PREVIEW_TOOLS && problems.length > 0 && (
@@ -292,6 +292,7 @@ export default function PresalePage() {
               <Metric label="Launch price"><b className="mono">{LAUNCH_PRICE}</b> SOL <span className="muted">(+{fmtPct(LAUNCH_PREMIUM, 0)})</span></Metric>
               <Metric label="Per wallet"><b className="mono">{MIN_CONTRIBUTION_SOL}</b> – <b className="mono">{MAX_CONTRIBUTION_SOL}</b> SOL</Metric>
               <Metric label="Custody">{PRESALE_MULTISIG_LABEL}</Metric>
+              <Metric label="Token launch">{TOKEN_LAUNCH_DATE} <span className="muted">(after the final snapshot)</span></Metric>
             </dl>
           </section>
           <section className="card" aria-labelledby="dist-title">
@@ -299,7 +300,7 @@ export default function PresalePage() {
             <ol className="facts">
               <li><b>Send SOL directly to the presale vault</b>, a dedicated {PRESALE_MULTISIG_LABEL} vault, from Phantom, Solflare or another self-custody wallet while the presale is live.</li>
               <li><b>A snapshot of the vault’s on-chain history</b>, taken when the presale closes or the hard cap fills, records every eligible sending wallet. SOL under the minimum, above a wallet’s maximum, past the hard cap or outside the presale window is listed for a refund to the wallet that sent it. If less than {SOFT_CAP_SOL} SOL is eligible when the presale ends, every contribution is refunded.</li>
-              <li><b>{LANTERN_SYMBOL} is distributed directly to the sending wallets</b> at TGE (the token launch), {fixedRate ? `at ${fmtTokens(TOKENS_PER_SOL)} per eligible SOL` : 'split by each wallet’s share of all eligible SOL'}.</li>
+              <li><b>{LANTERN_SYMBOL} is distributed directly to the sending wallets</b> at TGE (the token launch, on {TOKEN_LAUNCH_DATE} once the final snapshot has been verified), {fixedRate ? `at ${fmtTokens(TOKENS_PER_SOL)} per eligible SOL` : 'split by each wallet’s share of all eligible SOL'}.</li>
             </ol>
             <div className="presale-follow">
               <span>Presale and TGE updates</span>
@@ -390,6 +391,10 @@ function PresaleFaq() {
   const mid = mintPlanAt(300);
   const tier = (i: number) => LANTERN_TIERS[i];
   const faq: { q: string; a: ReactNode }[] = [
+    {
+      q: `When do I get my ${LANTERN_SYMBOL}?`,
+      a: <>At the token launch on {TOKEN_LAUNCH_DATE}, after the presale closes ({fmtDate(PRESALE_END_ISO)}) and the final snapshot of the vault has been verified. It goes directly to the wallet that sent the SOL: nothing to claim.</>,
+    },
     {
       q: `What if less than ${SOFT_CAP_SOL} SOL is raised?`,
       a: <>Then there is no launch. No {LANTERN_SYMBOL} is minted, and every contribution is sent back from the presale vault to the wallet it came from.</>,
