@@ -183,7 +183,8 @@ const noMint = client.noMint(market);
 console.log(`\nMarket #${id}  ${explorer('address', market.toBase58())}`);
 
 const now = await chainNow();
-const target = PARAMS.minTarget;
+// 1,000 test USDC: the funding and trade amounts below are sized for it (any target ≥ the minimum works on-chain).
+const target = 1_000n * UNIT;
 const question = `Devnet smoke test #${id}: does the Lantern program run a market end to end?`;
 const rules = 'Resolves Yes if every check in scripts/devnet-smoke.ts passed for this market on devnet, as shown by the transactions linked from its run. Otherwise No.';
 const source = 'https://github.com/anza-xyz/agave';

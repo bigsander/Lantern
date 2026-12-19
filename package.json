@@ -31,7 +31,8 @@
     "admin": "node --use-system-ca node_modules/vite/bin/vite.js --config admin/vite.config.ts",
     "admin:check": "node admin/server/check.ts",
     "check:secrets": "node scripts/check-secrets.mjs",
-    "mainnet:init": "node --use-system-ca scripts/mainnet-init.ts"
+    "mainnet:init": "node --use-system-ca scripts/mainnet-init.ts",
+    "config:min-target": "node --use-system-ca scripts/config-min-target.ts"
   },
   "dependencies": {
     "@coral-xyz/anchor": "^0.31.1",

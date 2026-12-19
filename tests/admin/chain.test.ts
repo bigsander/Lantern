@@ -124,7 +124,8 @@ test('wallet activity: USDC in by owner or by token account, SOL with the fee, o
 const base = (over: Partial<ReadinessInput> = {}): ReadinessInput => ({
   now: Date.parse('2026-12-18T12:00:00Z'), configAddress: VAULT, monitoredVault: VAULT, multisigAddress: MULTISIG,
   squadsUrl: `https://app.squads.so/squads/${VAULT}`, status: 'upcoming', configProblems: [],
-  startIso: '2026-12-20T18:00:00Z', endIso: '2027-01-01T18:00:00Z', hardCapSol: 200, tokensPerSol: 100_000, totalTokens: 20_000_000,
+  startIso: '2026-12-20T18:00:00Z', endIso: '2027-01-01T18:00:00Z', hardCapSol: 600, tokensPerSol: 100_000, totalTokens: 60_000_000,
+  multisigLabel: '2-of-2 Squads Multisig',
   vault: { value: { safety: vaultSafety(VAULT, facts(), MULTISIG), lamports: 0n } },
   multisig: { value: { threshold: 2, voters: 2, members: 2 } },
   reconciliation: {},
@@ -137,7 +138,7 @@ test('readiness: a launch-ready setup passes all eight checks', () => {
   const checks = readinessChecks(base());
   assert.equal(checks.length, 8);
   assert.deepEqual(checks.map((c) => c.status), Array(8).fill('pass'), checks.map((c) => `${c.id} ${c.detail}`).join('\n'));
-  assert.match(checks[4].detail, /200 × 100,000 = 20,000,000 ≤ 20,000,000/);
+  assert.match(checks[4].detail, /600 × 100,000 = 60,000,000 = 60,000,000/);
 });
 
 test('readiness: each problem shows up on its own check', () => {
@@ -149,6 +150,12 @@ test('readiness: each problem shows up on its own check', () => {
   assert.equal(at(base({ multisig: { value: { threshold: 1, voters: 3, members: 3 } } }), 3), 'warn', '1/X');
   assert.equal(at(base({ multisig: { value: { threshold: 3, voters: 2, members: 2 } } }), 3), 'fail', 'can never approve');
   assert.equal(at(base({ multisig: { error: 'Not a Squads v4 multisig account.' } }), 3), 'fail');
+  // The page's custody label must be what's on-chain: "2-of-3" on a 2-of-2 multisig fails.
+  const said = readinessChecks(base({ multisigLabel: '2-of-3 Squads Multisig' }))[2];
+  assert.equal(said.status, 'fail');
+  assert.match(said.detail, /2\/2 .*the site says “2-of-3 Squads Multisig”/);
+  assert.equal(at(base({ multisigLabel: '2-of-3 Squads Multisig', multisig: { value: { threshold: 2, voters: 3, members: 3 } } }), 3), 'pass');
+  assert.equal(at(base({ multisigLabel: undefined }), 3), 'pass', 'no label: nothing to compare');
   assert.equal(at(base({ vault: { value: { safety: vaultSafety(VAULT, facts(), MULTISIG), lamports: 1_000_000n } } }), 4), 'warn', 'dust before opening');
   assert.equal(at(base({ status: 'live', reconciliation: { value: { ok: false, live: SOL, refundOwed: 0n } } }), 4), 'fail');
   assert.equal(at(base({ status: 'live', reconciliation: { value: { ok: true, live: SOL, refundOwed: 0n } } }), 4), 'pass');

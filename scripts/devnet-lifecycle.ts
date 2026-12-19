@@ -38,6 +38,8 @@ const signerOf = (k: Keypair): ChainSigner => ({ publicKey: k.publicKey, signTra
 const explorer = (kind: 'address' | 'tx', id: string) => `https://explorer.solana.com/${kind}/${id}?cluster=devnet`;
 const usdc = (v: bigint) => (Number(v) / Number(UNIT)).toLocaleString('en-US', { maximumFractionDigits: 6 });
 const big = (v: { toString(): string }) => BigInt(v.toString());
+/** Each test market's vault target: 1,000 test USDC, which the funding amounts below are sized for (any target ≥ the minimum works). */
+const TEST_TARGET = 1_000n * UNIT;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 function check(ok: boolean, what: string) {
@@ -100,7 +102,7 @@ async function propose(who: Keypair, label: string, closeIn: number, fundingEnds
   const ixs = await client.proposeIxs(who.publicKey, {
     id, question: `Devnet lifecycle test #${id}: ${label}`, rules: `scripts/devnet-lifecycle.ts, scenario: ${label}. The resolver picks the outcome the script expects.`,
     source: '', category: 'Lantern', resolver: who.publicKey, fundingDeadline: closeTs - fundingEndsBeforeClose, closeTs,
-    target: DEVNET_PARAMS.minTarget, yesPriceBps: 5_000, seed: 0n,
+    target: TEST_TARGET, yesPriceBps: 5_000, seed: 0n,
   });
   await send(`propose #${id} by ${names.get(who.publicKey.toBase58())} (${label})`, ixs, who);
   return { id, closeTs, fundingDeadline: closeTs - fundingEndsBeforeClose };
@@ -140,7 +142,7 @@ for (const k of [alice, bob]) {
   if ((await usdcOf(k)) < 3_000n * UNIT) await send(`faucet → ${names.get(k.publicKey.toBase58())}`, client.faucetIxs(k.publicKey, FAUCET_MAX), k);
 }
 const solBefore = (await conn.getBalance(alice.publicKey)) + (await conn.getBalance(bob.publicKey)) + (await conn.getBalance(deployer.publicKey));
-const target = DEVNET_PARAMS.minTarget;
+const target = TEST_TARGET;
 const bond = DEVNET_PARAMS.proposalBond;
 
 /* ── propose all three ── */

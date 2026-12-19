@@ -17,8 +17,12 @@
 // Same pipeline as the local admin panel (src/lib/presaleReport.ts). Writes, sorted by wallet so every run on the same history gives identical files:
 //   allocations.csv  wallet,eligible_sol,lantern_tokens,lantern_raw_units,tx_count  (ready for a multisender)
 //   refunds.csv      wallet,refund_sol,reasons,tx_signatures                         (SOL to send back)
-//   summary.json     settings used, totals, every transfer's classification, anomalies, reconciliation
-// and prints the reconciliation: the vault's live balance against its whole history, any SOL that moved
+//   summary.json     settings used, totals, the 60 / 30 / 10 mint, every transfer's classification, anomalies,
+//                    reconciliation
+// Once the presale has closed (the end time has passed, or PRESALE_STATUS is 'ended') the soft cap is
+// judged: below it, every contribution is refundable and nothing is allocated or minted.
+// It prints the mint (presale, liquidity and promotion tokens, the SOL for each, the launch price) and
+// the reconciliation: the vault's live balance against its whole history, any SOL that moved
 // without a plain System transfer, and any SOL sent out of the vault. Exit code 2 if anything doesn't add up.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -53,6 +57,7 @@ const problems = P.configProblemsFor({ ...P.CURRENT_CONFIG, walletAddress: addre
 if (problems.length) die(`The presale settings aren't sound:\n  - ${problems.join('\n  - ')}`);
 
 const rules = { ...P.presaleRules(), startMs: startIso ? Date.parse(startIso) : NaN, endMs: Date.parse(endIso) };
+const closed = Date.now() >= rules.endMs || C.PRESALE_STATUS === 'ended';
 
 const conn = new Connection(rpc, 'finalized');
 const vault = new PublicKey(address);
@@ -71,8 +76,8 @@ console.log(`  ${history.length} transactions in the vault's history`);
 
 // 2. Classify every transfer in, allocate, reconcile against the live balance.
 const live = BigInt(await R.retry('getBalance', () => conn.getBalance(vault, 'finalized')));
-const report = R.presaleReport(history, address, live, rules, decimals);
-const { snap, alloc, rec, anomalies } = report;
+const report = R.presaleReport(history, address, live, rules, decimals, { closed });
+const { snap, alloc, rec, anomalies, mint } = report;
 
 // 3. Files (the admin panel exports the same ones, from the same functions).
 fs.mkdirSync(outDir, { recursive: true });
@@ -82,11 +87,24 @@ fs.writeFileSync(path.join(outDir, 'summary.json'), R.toJson(R.summaryObject(rep
 
 // 4. Report.
 const sol = (l) => P.formatSol(l, 9, false);
+const tok = (u) => P.formatUnits(u, decimals);
+const softCap = P.formatSol(rules.softCapLamports ?? 0n);
+const softCapLine = snap.softCapMissed
+  ? `✖ MISSED: under the ${softCap} SOL soft cap at the end. No launch: every contribution is in refunds.csv.`
+  : snap.softCapReached ? `✓ reached (${softCap} SOL)`
+  : `${sol(snap.totalEligible)} / ${softCap} SOL so far (judged when the presale closes)`;
 console.log(`
 Contributions
   ${snap.transfers.length} transfers in from ${snap.wallets.length} wallets: ${sol(snap.totalIncoming)} SOL
-  eligible ${sol(snap.totalEligible)} SOL from ${alloc.rows.length} wallets${snap.hardCapReached ? ' (hard cap reached)' : ''} → ${P.formatUnits(alloc.totalUnits, decimals)} $LANTERN
+  eligible ${sol(snap.totalEligible)} SOL from ${alloc.rows.length} wallets${snap.hardCapReached ? ' (hard cap reached)' : ''} → ${tok(alloc.totalUnits)} $LANTERN
   refundable ${sol(snap.totalRefund)} SOL to ${snap.wallets.filter((w) => w.refund > 0n).length} wallets
+  soft cap                 ${softCapLine}
+Mint (60 / 30 / 10, supply = presale tokens ÷ 60%)${closed ? '' : ' if the presale closed now'}
+  presale 60%              ${tok(mint.presaleUnits)} $LANTERN to contributors
+  liquidity pool 30%       ${tok(mint.liquidityUnits)} $LANTERN + ${sol(mint.liquidityLamports)} SOL (60% of the raise)
+  promotion & reserve 10%  ${tok(mint.promotionUnits)} $LANTERN + ${sol(mint.promotionLamports)} SOL (40% of the raise)
+  total supply             ${tok(mint.supplyUnits)} $LANTERN (max ${C.MAX_TOTAL_SUPPLY.toLocaleString('en-US')})
+  launch price             ${(mint.launchPriceLamports / 1e9).toFixed(9).replace(/0+$/, '')} SOL per $LANTERN (presale ${(P.PRESALE_PRICE_LAMPORTS / 1e9).toFixed(9).replace(/0+$/, '')}), launch FDV ${sol(mint.launchFdvLamports)} SOL
 Reconciliation
   vault balance now        ${sol(rec.live)} SOL
   sum of its history       ${sol(rec.fromHistory)} SOL   ${rec.historyGap === 0n ? '✓ complete' : `✖ ${sol(rec.historyGap)} SOL unaccounted for: transactions missing`}

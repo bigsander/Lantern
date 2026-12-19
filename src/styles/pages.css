@@ -406,6 +406,28 @@ a.milestone:hover { background: var(--surface-2); border-color: var(--muted); co
 .presale-risk { display: flex; gap: var(--sp-8); margin-top: var(--sp-24); color: var(--muted); font-size: var(--fs-14); }
 .presale-risk svg { flex-shrink: 0; margin-top: 3px; }
 .presale-follow { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-8); margin-top: var(--sp-16); padding-top: var(--sp-12); border-top: 1px solid var(--line); color: var(--muted); font-size: var(--fs-14); }
+/* Soft cap: a tick on the progress bar, its label under it, and a badge once it's reached (the user asked for green here). */
+.presale-softcap-badge { display: inline-flex; align-items: center; gap: var(--sp-4); padding: 2px var(--sp-8); border-radius: var(--radius-full); background: rgba(74, 222, 128, 0.14); color: var(--ok); font-size: var(--fs-12); font-weight: 700; }
+.presale-track-wrap { position: relative; }
+.presale-softcap-mark { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--text-2); }
+.presale-softcap-mark.is-reached { background: var(--ok); }
+.presale-caps { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-4) var(--sp-8); margin-top: var(--sp-8); color: var(--muted); font-size: var(--fs-12); }
+.presale-cap-label b { color: var(--text-2); }
+/* Tokenomics: the 60 / 30 / 10 bar (amber for the presale, greys for the rest), the mint at both caps, the rules. */
+.presale-tokenomics, .presale-faq { margin-top: var(--sp-24); }
+.presale-split { display: flex; height: 28px; margin: var(--sp-12) 0; border-radius: var(--radius-inner); overflow: hidden; font: 700 var(--fs-12)/1 var(--font-mono); }
+.presale-split span { display: flex; align-items: center; justify-content: center; min-width: 0; color: var(--accent-ink); }
+.presale-split .is-presale, .presale-swatch.is-presale { background: var(--accent); }
+.presale-split .is-liquidity, .presale-swatch.is-liquidity { background: var(--fund); }
+.presale-split .is-promotion, .presale-swatch.is-promotion { background: var(--muted); }
+.presale-split-legend { display: grid; gap: var(--sp-8); margin: 0 0 var(--sp-16); padding: 0; list-style: none; color: var(--text-2); }
+.presale-split-legend li { display: flex; gap: var(--sp-8); }
+.presale-split-legend b { color: var(--text); }
+.presale-swatch { flex-shrink: 0; width: 10px; height: 10px; margin-top: 6px; border-radius: 2px; }
+.presale-plans { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: var(--sp-16); }
+.presale-plan { padding: var(--sp-12) var(--sp-16); border: 1px solid var(--line); border-radius: var(--radius-inner); }
+.presale-plan h3, .presale-subtitle { margin: 0 0 var(--sp-8); font-size: var(--fs-14); }
+.presale-subtitle { margin-top: var(--sp-24); }
 /* ---------- Markets: one overview row (figures + $LANTERN milestones) and the stage bar ---------- */
 .markets-overview {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; margin-bottom: var(--sp-24);

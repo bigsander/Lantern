@@ -103,6 +103,9 @@ export function presaleAlerts(r: PresaleReport): Alert[] {
   amber('after_end', 'After the presale ended', '(arrived at or after PRESALE_END_ISO)');
   amber('before_start', 'Before the presale opened', '(arrived before PRESALE_START_ISO)');
   amber('unknown_time', 'No block time', '(held back for a manual check)');
+  if (r.snap.softCapMissed) {
+    out.unshift({ level: 'red', title: 'Soft cap missed: refund everyone', detail: `The presale closed under the soft cap, so there is no launch: all ${sol(r.snap.totalRefund)} that came in is owed back (refunds.csv) and nothing is allocated.` });
+  }
   return out;
 }
 

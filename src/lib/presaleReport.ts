@@ -7,11 +7,12 @@
  * Node (the script, tests) and the browser (admin) pass their own Connection.
  */
 import {
-  HARD_CAP_SOL, MAX_CONTRIBUTION_SOL, MIN_CONTRIBUTION_SOL, PRESALE_MODEL, TOKENS_PER_SOL, TOTAL_PRESALE_TOKENS,
+  HARD_CAP_SOL, MAX_CONTRIBUTION_SOL, MAX_TOTAL_SUPPLY, MIN_CONTRIBUTION_SOL, PRESALE_MODEL, RAISED_SOL_SPLIT_PCT, SOFT_CAP_SOL,
+  SUPPLY_SPLIT_PCT, TOKENS_PER_SOL, TOTAL_PRESALE_TOKENS,
 } from '../config/presale.ts';
 import {
-  allocations, classifyContributions, formatSol, formatUnits, MAX_TX_VERSION, reconcile, vaultEffects,
-  type AllocationRow, type ContributionSnapshot, type IncomingTransfer, type ParsedTxWithBalances, type PresaleRules,
+  allocations, classifyContributions, formatSol, formatUnits, MAX_TX_VERSION, mintPlan, reconcile, refundAllBelowSoftCap, vaultEffects,
+  type AllocationRow, type ContributionSnapshot, type IncomingTransfer, type MintPlan, type ParsedTxWithBalances, type PresaleRules,
   type Reconciliation, type VaultEffects,
 } from './presale.ts';
 
@@ -125,6 +126,10 @@ export interface PresaleReport {
   snap: ContributionSnapshot;
   alloc: { rows: AllocationRow[]; totalUnits: bigint; dust: bigint };
   rec: Reconciliation;
+  /** The 60 / 30 / 10 mint for what was sold (all zero after a missed soft cap). */
+  mint: MintPlan;
+  /** The presale has closed: the soft cap was judged (and, if missed, everything is refundable). */
+  closed: boolean;
   decimals: number;
   rules: PresaleRules;
 }
@@ -132,8 +137,12 @@ export interface PresaleReport {
 /**
  * Classifies a vault history: every transfer in (chain order), what each transaction did to the vault,
  * and anything that doesn't add up. `order` follows the history, so transfers in one slot keep ledger order.
+ * `closed`: the presale is over, so a soft cap that wasn't reached means everything is refunded. While it
+ * runs (the default), a total under the soft cap is just a total so far.
  */
-export function presaleReport(history: HistoryEntry[], vault: string, liveLamports: bigint, rules: PresaleRules, decimals: number): PresaleReport {
+export function presaleReport(
+  history: HistoryEntry[], vault: string, liveLamports: bigint, rules: PresaleRules, decimals: number, opts: { closed?: boolean } = {},
+): PresaleReport {
   const incoming: IncomingTransfer[] = [];
   const outgoing: OutgoingTransfer[] = [];
   const effects: VaultEffects[] = [];
@@ -161,10 +170,13 @@ export function presaleReport(history: HistoryEntry[], vault: string, liveLampor
     if (e.unexplained) anomalies.push({ type: 'unexplained_balance_change', signature: h.signature, slot: tx.slot, sol: formatSol(e.unexplained, 9, false) });
     if (e.balanceDelta == null) anomalies.push({ type: 'vault_not_in_transaction', signature: h.signature, slot: tx.slot });
   }
-  const snap = classifyContributions(incoming, rules);
+  const closed = opts.closed ?? false;
+  const counted = classifyContributions(incoming, rules);
+  const snap = closed ? refundAllBelowSoftCap(counted) : counted;
+  const alloc = allocations(snap, decimals);
   return {
-    vault, transactions: history.length, incoming, outgoing, effects, anomalies, snap,
-    alloc: allocations(snap, decimals), rec: reconcile(liveLamports, effects), decimals, rules,
+    vault, transactions: history.length, incoming, outgoing, effects, anomalies, snap, alloc,
+    rec: reconcile(liveLamports, effects), mint: mintPlan(alloc.totalUnits, snap.totalEligible, decimals), closed, decimals, rules,
   };
 }
 
@@ -190,10 +202,22 @@ export const refundsCsv = (r: Pick<PresaleReport, 'snap'>) => csv([
 
 /** The settings a snapshot was taken with (the window can be overridden from the script's command line). */
 export const presaleSettings = (start: string, end: string, decimals: number) => ({
-  model: PRESALE_MODEL, tokensPerSol: TOKENS_PER_SOL, totalPresaleTokens: TOTAL_PRESALE_TOKENS,
-  hardCapSol: HARD_CAP_SOL, minContributionSol: MIN_CONTRIBUTION_SOL, maxContributionSol: MAX_CONTRIBUTION_SOL,
+  model: PRESALE_MODEL, tokensPerSol: TOKENS_PER_SOL, totalPresaleTokens: TOTAL_PRESALE_TOKENS, maxTotalSupply: MAX_TOTAL_SUPPLY,
+  softCapSol: SOFT_CAP_SOL, hardCapSol: HARD_CAP_SOL, minContributionSol: MIN_CONTRIBUTION_SOL, maxContributionSol: MAX_CONTRIBUTION_SOL,
+  supplySplitPct: SUPPLY_SPLIT_PCT, raisedSolSplitPct: RAISED_SOL_SPLIT_PCT,
   start: start || null, end, tokenDecimals: decimals,
 });
+
+/** The mint as written to summary.json: token amounts as decimal strings, SOL as SOL. */
+export function mintSummary(m: MintPlan) {
+  const t = (u: bigint) => formatUnits(u, m.decimals);
+  return {
+    rule: 'supply = presale tokens sold ÷ 60%; nothing unsold is minted',
+    presaleTokens: t(m.presaleUnits), liquidityTokens: t(m.liquidityUnits), promotionTokens: t(m.promotionUnits), totalSupply: t(m.supplyUnits),
+    raisedSol: sol(m.raisedLamports), liquiditySol: sol(m.liquidityLamports), promotionSol: sol(m.promotionLamports),
+    launchPriceSol: (m.launchPriceLamports / 1e9).toFixed(9).replace(/0+$/, '').replace(/\.$/, ''), launchFdvSol: sol(m.launchFdvLamports),
+  };
+}
 
 /** summary.json: settings, totals, reconciliation, anomalies and every transfer's classification. */
 export function summaryObject(r: PresaleReport, settings: ReturnType<typeof presaleSettings>) {
@@ -204,8 +228,10 @@ export function summaryObject(r: PresaleReport, settings: ReturnType<typeof pres
     totals: {
       transactions: r.transactions, transfersIn: snap.transfers.length, wallets: snap.wallets.length, eligibleWallets: alloc.rows.length,
       incomingSol: sol(snap.totalIncoming), eligibleSol: sol(snap.totalEligible), refundSol: sol(snap.totalRefund),
-      hardCapReached: snap.hardCapReached, lanternTokens: formatUnits(alloc.totalUnits, r.decimals), unallocatedDustUnits: alloc.dust,
+      hardCapReached: snap.hardCapReached, softCapReached: snap.softCapReached, presaleClosed: r.closed, softCapMissed: !!snap.softCapMissed,
+      lanternTokens: formatUnits(alloc.totalUnits, r.decimals), unallocatedDustUnits: alloc.dust,
     },
+    mint: mintSummary(r.mint),
     reconciliation: {
       liveSol: sol(rec.live), historySol: sol(rec.fromHistory), historyGapSol: sol(rec.historyGap),
       unexplainedSol: sol(rec.unexplained), outgoingSol: sol(rec.outgoing), ok: rec.ok,

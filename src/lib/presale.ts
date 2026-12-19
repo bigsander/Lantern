@@ -4,9 +4,9 @@
  * Plain TypeScript, no imports beyond the config: amounts are lamports (bigint), never floats.
  */
 import {
-  HARD_CAP_SOL, MAX_CONTRIBUTION_SOL, MIN_CONTRIBUTION_SOL, PRESALE_ADDRESS_PLACEHOLDER, PRESALE_END_ISO, PRESALE_ENABLED,
+  HARD_CAP_SOL, MAX_CONTRIBUTION_SOL, MAX_TOTAL_SUPPLY, MIN_CONTRIBUTION_SOL, PRESALE_ADDRESS_PLACEHOLDER, PRESALE_END_ISO, PRESALE_ENABLED,
   PRESALE_MODEL, PRESALE_SQUADS_MULTISIG, PRESALE_SQUADS_URL, PRESALE_START_ISO, PRESALE_STATUS, PRESALE_WALLET_ADDRESS,
-  TOKENS_PER_SOL, TOTAL_PRESALE_TOKENS,
+  RAISED_SOL_SPLIT_PCT, SOFT_CAP_SOL, SUPPLY_SPLIT_PCT, TOKENS_PER_SOL, TOTAL_PRESALE_TOKENS,
 } from '../config/presale.ts';
 
 export const LAMPORTS_PER_SOL = 1_000_000_000n;
@@ -40,6 +40,7 @@ export function formatSol(lamports: bigint, maxDecimals = 9, group = true): stri
 export const MIN_LAMPORTS = solToLamports(MIN_CONTRIBUTION_SOL);
 export const MAX_LAMPORTS = solToLamports(MAX_CONTRIBUTION_SOL);
 export const HARD_CAP_LAMPORTS = solToLamports(HARD_CAP_SOL);
+export const SOFT_CAP_LAMPORTS = solToLamports(SOFT_CAP_SOL);
 
 /** The rate as a fraction (tokens per SOL, to 6 decimals), so token amounts stay exact. */
 const RATE_DEN = 1_000_000n;
@@ -118,6 +119,11 @@ export interface PresaleConfigInput {
   maxSol: number;
   squadsMultisig?: string;
   squadsUrl?: string;
+  /** Optional, so older inputs still check: the soft cap, the supply cap and the two splits. */
+  softCapSol?: number;
+  maxTotalSupply?: number;
+  supplySplit?: { presale: number; liquidity: number; promotion: number };
+  solSplit?: { liquidity: number; promotion: number };
 }
 
 /** The configuration in src/config/presale.ts. */
@@ -125,7 +131,10 @@ export const CURRENT_CONFIG: PresaleConfigInput = {
   walletAddress: PRESALE_WALLET_ADDRESS, status: PRESALE_STATUS, startIso: PRESALE_START_ISO, endIso: PRESALE_END_ISO,
   model: PRESALE_MODEL, tokensPerSol: TOKENS_PER_SOL, totalTokens: TOTAL_PRESALE_TOKENS, hardCapSol: HARD_CAP_SOL,
   minSol: MIN_CONTRIBUTION_SOL, maxSol: MAX_CONTRIBUTION_SOL, squadsMultisig: PRESALE_SQUADS_MULTISIG, squadsUrl: PRESALE_SQUADS_URL,
+  softCapSol: SOFT_CAP_SOL, maxTotalSupply: MAX_TOTAL_SUPPLY, supplySplit: SUPPLY_SPLIT_PCT, solSplit: RAISED_SOL_SPLIT_PCT,
 };
+
+const wholePcts = (o: Record<string, number>) => Object.values(o).every((v) => Number.isInteger(v) && v > 0) && Object.values(o).reduce((a, b) => a + b, 0) === 100;
 
 /** Settings that would make a presale unsafe to run. Contributions stay locked while there are any. */
 export function configProblemsFor(c: PresaleConfigInput): string[] {
@@ -144,10 +153,18 @@ export function configProblemsFor(c: PresaleConfigInput): string[] {
   if (!(c.totalTokens > 0)) out.push('TOTAL_PRESALE_TOKENS must be above 0.');
   if (c.model !== 'fixed_rate' && c.model !== 'pro_rata') out.push('PRESALE_MODEL must be fixed_rate or pro_rata.');
   if (c.model === 'fixed_rate') {
+    // Exactly equal: more would owe tokens that aren't there, less would set aside tokens nobody can buy.
+    const sold = c.hardCapSol * c.tokensPerSol;
     if (!(c.tokensPerSol > 0)) out.push('TOKENS_PER_SOL must be above 0.');
-    else if (Math.round(c.hardCapSol * c.tokensPerSol) > c.totalTokens)
-      out.push('HARD_CAP_SOL × TOKENS_PER_SOL is more than TOTAL_PRESALE_TOKENS: a full presale would owe more tokens than set aside.');
+    else if (sold > c.totalTokens) out.push('HARD_CAP_SOL × TOKENS_PER_SOL is more than TOTAL_PRESALE_TOKENS: a full presale would owe more tokens than set aside.');
+    else if (sold < c.totalTokens) out.push('HARD_CAP_SOL × TOKENS_PER_SOL is less than TOTAL_PRESALE_TOKENS: part of the allocation could never be bought.');
   }
+  if (c.softCapSol != null && !(Number.isFinite(c.softCapSol) && c.softCapSol >= c.minSol && c.softCapSol < c.hardCapSol))
+    out.push('SOFT_CAP_SOL must be at least MIN_CONTRIBUTION_SOL and below HARD_CAP_SOL.');
+  if (c.supplySplit && !wholePcts(c.supplySplit)) out.push('SUPPLY_SPLIT_PCT must be whole percentages above 0 that add up to 100.');
+  if (c.solSplit && !wholePcts(c.solSplit)) out.push('RAISED_SOL_SPLIT_PCT must be whole percentages above 0 that add up to 100.');
+  if (c.maxTotalSupply != null && c.supplySplit && c.maxTotalSupply * c.supplySplit.presale !== c.totalTokens * 100)
+    out.push('MAX_TOTAL_SUPPLY must be TOTAL_PRESALE_TOKENS ÷ the presale share of the supply.');
   if (c.squadsMultisig && !BASE58.test(c.squadsMultisig)) out.push('PRESALE_SQUADS_MULTISIG isn’t a Solana address.');
   if (c.squadsUrl && !/^https:\/\/\S+$/.test(c.squadsUrl)) out.push('PRESALE_SQUADS_URL must be an https link.');
   return out;
@@ -158,6 +175,65 @@ export const configProblems = (): string[] => configProblemsFor(CURRENT_CONFIG);
 
 /** Fixed rate: the most $LANTERN a full presale can owe (hard cap × rate). */
 export const FIXED_RATE_MAX_TOKENS = HARD_CAP_SOL * TOKENS_PER_SOL;
+
+/* ── The mint after the presale: supply in proportion to what was sold (60 / 30 / 10) ── */
+
+export interface MintPlan {
+  /** Eligible SOL raised. */
+  raisedLamports: bigint;
+  /** $LANTERN to contributors, in 10^-decimals units: the presale share of the supply. */
+  presaleUnits: bigint;
+  /** $LANTERN for the liquidity pool: presale × liquidity% / presale% (floored). */
+  liquidityUnits: bigint;
+  /** $LANTERN for promotion, marketing and reserve: presale × promotion% / presale% (floored). */
+  promotionUnits: bigint;
+  /** Everything minted: the three together. Nothing else is ever minted. */
+  supplyUnits: bigint;
+  /** SOL paired with the liquidity tokens: raised × liquidity% (floored). */
+  liquidityLamports: bigint;
+  /** The rest of the SOL: promotion, marketing and reserve. liquidity + promotion = raised. */
+  promotionLamports: bigint;
+  /** The pool's opening price, in lamports per whole $LANTERN (liquidity SOL ÷ liquidity tokens). */
+  launchPriceLamports: number;
+  /** Supply × launch price, rounded to the nearest lamport. */
+  launchFdvLamports: bigint;
+  decimals: number;
+}
+
+/**
+ * What gets minted for a presale that sold `presaleUnits` for `raisedLamports` of eligible SOL. The
+ * supply is the presale tokens ÷ 60%, so tokens nobody bought are never minted, the 60 / 30 / 10 split
+ * holds at any raise, and the launch price is the same: 0.6 SOL / 50,000 $LANTERN = 0.000012 SOL, 20%
+ * above the presale price. Rounding only ever floors, by at most one raw unit per share.
+ */
+export function mintPlan(
+  presaleUnits: bigint, raisedLamports: bigint, decimals: number,
+  split: { presale: number; liquidity: number; promotion: number } = SUPPLY_SPLIT_PCT,
+  solSplit: { liquidity: number; promotion: number } = RAISED_SOL_SPLIT_PCT,
+): MintPlan {
+  const share = BigInt(split.presale);
+  const liquidityUnits = (presaleUnits * BigInt(split.liquidity)) / share;
+  const promotionUnits = (presaleUnits * BigInt(split.promotion)) / share;
+  const supplyUnits = presaleUnits + liquidityUnits + promotionUnits;
+  const liquidityLamports = (raisedLamports * BigInt(solSplit.liquidity)) / 100n;
+  const scale = 10n ** BigInt(decimals);
+  return {
+    raisedLamports, presaleUnits, liquidityUnits, promotionUnits, supplyUnits, liquidityLamports,
+    promotionLamports: raisedLamports - liquidityLamports,
+    launchPriceLamports: liquidityUnits > 0n ? (Number(liquidityLamports) * Number(scale)) / Number(liquidityUnits) : 0,
+    launchFdvLamports: liquidityUnits > 0n ? (supplyUnits * liquidityLamports * 2n + liquidityUnits) / (2n * liquidityUnits) : 0n,
+    decimals,
+  };
+}
+
+/** The mint for `sol` of eligible SOL at the fixed rate (the /presale page's soft-cap and hard-cap columns). */
+export const mintPlanAt = (sol: number, decimals = 6): MintPlan => {
+  const lamports = solToLamports(sol);
+  return mintPlan(allocationUnits(lamports, lamports, decimals, 'fixed_rate'), lamports, decimals);
+};
+
+/** The presale price, in lamports per whole $LANTERN (1 SOL / TOKENS_PER_SOL). */
+export const PRESALE_PRICE_LAMPORTS = 1e9 / TOKENS_PER_SOL;
 
 export interface ContributionCheck {
   /** Why this amount can't be sent, or null. */
@@ -278,7 +354,7 @@ export function vaultEffects(tx: ParsedTxWithBalances, wallet: string): VaultEff
 /* ── The snapshot: every SOL transfer into the presale wallet, classified in chain order ── */
 
 /** Why some or all of a transfer isn't a contribution (and is owed back to the sender). */
-export type RefundReason = 'under_min' | 'over_wallet_max' | 'over_hard_cap' | 'after_end' | 'before_start' | 'unknown_time';
+export type RefundReason = 'under_min' | 'over_wallet_max' | 'over_hard_cap' | 'after_end' | 'before_start' | 'unknown_time' | 'soft_cap_missed';
 
 export interface PresaleRules {
   /** Contributions count from this time (ms); NaN = no start limit. */
@@ -288,11 +364,14 @@ export interface PresaleRules {
   minLamports: bigint;
   maxLamports: bigint;
   hardCapLamports: bigint;
+  /** The minimum for launch; below it at the end, everything is refunded. Absent: no soft cap. */
+  softCapLamports?: bigint;
 }
 
 /** The rules from src/config/presale.ts. */
 export const presaleRules = (): PresaleRules => ({
   startMs: PRESALE_START_MS, endMs: PRESALE_END_MS, minLamports: MIN_LAMPORTS, maxLamports: MAX_LAMPORTS, hardCapLamports: HARD_CAP_LAMPORTS,
+  softCapLamports: SOFT_CAP_LAMPORTS,
 });
 
 /**
@@ -335,6 +414,10 @@ export interface ContributionSnapshot {
   totalEligible: bigint;
   totalRefund: bigint;
   hardCapReached: boolean;
+  /** Eligible SOL reached the soft cap (always true without one). */
+  softCapReached: boolean;
+  /** The presale closed under the soft cap, so every contribution is refunded (see refundAllBelowSoftCap). */
+  softCapMissed?: boolean;
 }
 
 /** Chain order: slot, then position in the wallet's history, then signature (only to break exact ties). */
@@ -386,7 +469,29 @@ export function classifyContributions(incoming: IncomingTransfer[], rules: Presa
     transfers.push({ ...t, eligible, refund, reasons });
   }
   const wallets = [...tallies.values()].sort((a, b) => (a.wallet < b.wallet ? -1 : a.wallet > b.wallet ? 1 : 0));
-  return { transfers, wallets, totalIncoming, totalEligible, totalRefund: totalIncoming - totalEligible, hardCapReached: totalEligible >= rules.hardCapLamports };
+  return {
+    transfers, wallets, totalIncoming, totalEligible, totalRefund: totalIncoming - totalEligible,
+    hardCapReached: totalEligible >= rules.hardCapLamports, softCapReached: totalEligible >= (rules.softCapLamports ?? 0n),
+  };
+}
+
+/**
+ * The presale closed below the soft cap: there is no launch, so every lamport that came in is owed
+ * back to the wallet that sent it. Transfers that counted get the reason 'soft_cap_missed'; nothing is
+ * allocated. Leaves a snapshot that reached the soft cap unchanged.
+ */
+export function refundAllBelowSoftCap(snap: ContributionSnapshot): ContributionSnapshot {
+  if (snap.softCapReached) return snap;
+  const transfers = snap.transfers.map((t) => ({
+    ...t, eligible: 0n, refund: t.lamports, reasons: t.eligible > 0n ? [...t.reasons, 'soft_cap_missed' as const] : t.reasons,
+  }));
+  const wallets = snap.wallets.map((w) => {
+    const mine = transfers.filter((t) => t.from === w.wallet);
+    const reasons: RefundReason[] = [];
+    for (const t of mine) for (const r of t.reasons) if (!reasons.includes(r)) reasons.push(r);
+    return { ...w, eligible: 0n, refund: mine.reduce((a, t) => a + t.lamports, 0n), refundSignatures: [...new Set(mine.map((t) => t.signature))], reasons };
+  });
+  return { ...snap, transfers, wallets, totalEligible: 0n, totalRefund: snap.totalIncoming, hardCapReached: false, softCapMissed: true };
 }
 
 export interface AllocationRow {

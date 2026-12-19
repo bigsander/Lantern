@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { FlaskConical } from 'lucide-react';
-import { FAUCET_USDC, MIN_FUNDING_TARGET, PROPOSAL_BOND } from '../config';
+import { FAUCET_USDC, PROPOSAL_BOND } from '../config';
 import { fmtDuration, fmtUsdc } from '../lib/format';
 import { useTx } from '../lib/tx';
 import { chain } from '../protocol/chain';
@@ -13,8 +13,13 @@ import { SegmentedControl, WalletAction } from './ui';
 
 type Minutes = '2' | '5' | '10';
 
+/**
+ * The test market's vault target: 1,000 test USDC, whatever the minimum is, so the trade sizes in
+ * docs/devnet-phantom-test.md move the price the way it describes.
+ */
+const TEST_TARGET = 1_000;
 /** What the creator needs: the bond, the whole vault target (they fill it themselves), and some to trade with. */
-const NEEDED = PROPOSAL_BOND + MIN_FUNDING_TARGET + 50;
+const NEEDED = PROPOSAL_BOND + TEST_TARGET + 50;
 
 /**
  * Devnet only: a market that runs its whole life in a few minutes, so every transaction can be tried
@@ -47,7 +52,7 @@ export function TestMarketPanel() {
           resolver: me!,
           fundingDeadline: closeTs - DEVNET_PARAMS.minTradingPeriod,
           closeTs,
-          target: DEVNET_PARAMS.minTarget,
+          target: BigInt(TEST_TARGET) * 1_000_000n,
           yesPriceBps: 5_000n,
           seed: 0n,
         });
@@ -75,7 +80,7 @@ export function TestMarketPanel() {
         hint={short ? `Open your wallet menu (top right) and press Get ${fmtUsdc(FAUCET_USDC)} test USDC twice.` : null}
       />
       <p className="panel-hint">
-        Funding ends {fmtDuration(fundingSeconds)} after you create it, so fill the vault ({fmtUsdc(MIN_FUNDING_TARGET)} USDC) straight away.
+        Funding ends {fmtDuration(fundingSeconds)} after you create it, so fill the vault ({fmtUsdc(TEST_TARGET)} USDC) straight away.
         You’re the resolver; nobody else can propose its outcome.
       </p>
     </section>

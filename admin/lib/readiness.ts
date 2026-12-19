@@ -19,6 +19,8 @@ export interface ReadinessInput {
   monitoredVault: string;
   multisigAddress: string;
   squadsUrl: string;
+  /** PRESALE_MULTISIG_LABEL, e.g. "2-of-3 Squads Multisig": checked against the multisig on-chain. */
+  multisigLabel?: string;
   status: PresaleStatus;
   configProblems: string[];
   startIso: string;
@@ -70,6 +72,10 @@ export function readinessChecks(i: ReadinessInput): Check[] {
     if (m.threshold > m.voters) return { status: 'fail', detail: `${ratio}: the threshold is higher than the members who can vote, so nothing can ever be approved.` };
     if (m.threshold <= 1) return { status: 'warn', detail: `${ratio}: one signature moves the funds.` };
     if (m.voters < 2) return { status: 'warn', detail: `${ratio}: fewer than two voting members.` };
+    // The page tells contributors how the vault is controlled: that must be what's on-chain.
+    const said = /(\d+)\s*-?\s*of\s*-?\s*(\d+)/i.exec(i.multisigLabel ?? '');
+    if (said && (Number(said[1]) !== m.threshold || Number(said[2]) !== m.voters))
+      return { status: 'fail', detail: `${ratio}, but the site says “${i.multisigLabel}”. Change the multisig in Squads (or PRESALE_MULTISIG_LABEL) so they match.` };
     return { status: 'pass', detail: `${ratio}: every transfer out needs ${m.threshold} approvals.` };
   }));
 
@@ -86,7 +92,7 @@ export function readinessChecks(i: ReadinessInput): Check[] {
   const sold = Math.round(i.hardCapSol * i.tokensPerSol);
   add('Tokenomics pass configProblems()', i.configProblems.length
     ? { status: 'fail', detail: i.configProblems.join(' ') }
-    : { status: 'pass', detail: `0 problems. Hard cap × rate = ${i.hardCapSol.toLocaleString('en-US')} × ${i.tokensPerSol.toLocaleString('en-US')} = ${sold.toLocaleString('en-US')} ≤ ${i.totalTokens.toLocaleString('en-US')} $LANTERN.` });
+    : { status: 'pass', detail: `0 problems. Hard cap × rate = ${i.hardCapSol.toLocaleString('en-US')} × ${i.tokensPerSol.toLocaleString('en-US')} = ${sold.toLocaleString('en-US')} = ${i.totalTokens.toLocaleString('en-US')} $LANTERN.` });
 
   // 6. End time.
   add('PRESALE_END_ISO is in the future and reasonable', (() => {

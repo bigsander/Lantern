@@ -60,8 +60,18 @@ test('a contribution: amount, estimated $LANTERN, short sender, progress to the 
   assert.match(msg, /<b>2\.5 SOL<\/b> from Buye…111a/);
   assert.match(msg, /Estimated allocation: 250,000 \$LANTERN at 100,000 per SOL/);
   assert.match(msg, /▰▰▱▱▱▱▱▱▱▱ {2}50 \/ 200 SOL — 25%/);
+  assert.doesNotMatch(msg, /Soft cap/, 'no soft cap given: no soft-cap line');
   assert.match(msg, /href="https:\/\/solscan\.io\/tx\/Sig123"/);
   assert.match(msg, /href="https:\/\/lanternmarkets\.fun\/presale"/);
+});
+
+test('with a soft cap: progress toward it, then that it was reached', async () => {
+  const buy = { signature: 's', timestamp: 1_800_000_000, instructions: [transfer(BUYER, WALLET, SOL)] };
+  const [under] = await presaleAlerts(buy, deps({ softCapLamports: 100n * SOL, hardCapLamports: 600n * SOL, getBalance: async () => 50n * SOL }));
+  assert.match(under, /50 \/ 600 SOL — 8\.3%/);
+  assert.match(under, /\nSoft cap: 50 \/ 100 SOL\n/);
+  const [over] = await presaleAlerts(buy, deps({ softCapLamports: 100n * SOL, hardCapLamports: 600n * SOL, getBalance: async () => 100n * SOL }));
+  assert.match(over, /\nSoft cap of 100 SOL reached\n/);
 });
 
 test('dust, outgoing transfers and SOL outside the presale window post nothing', async () => {

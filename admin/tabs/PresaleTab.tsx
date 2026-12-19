@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Download, ShieldAlert, ShieldCheck } from 'lucide-react';
 import {
   HARD_CAP_SOL, MAX_CONTRIBUTION_SOL, MIN_CONTRIBUTION_SOL, PRESALE_END_ISO, PRESALE_MULTISIG_LABEL, PRESALE_START_ISO, PRESALE_STATUS,
-  TOKENS_PER_SOL, TOTAL_PRESALE_TOKENS,
+  SOFT_CAP_SOL, TOKENS_PER_SOL, TOTAL_PRESALE_TOKENS,
 } from '../../src/config/presale.ts';
 import { configProblems, PRESALE_END_MS, PRESALE_START_MS, presaleStatus, type PresaleStatus, type RefundReason } from '../../src/lib/presale.ts';
 import type { PresaleReport } from '../../src/lib/presaleReport.ts';
@@ -34,7 +34,7 @@ const LEDGER_LABEL: Record<LedgerStatus, string> = { valid: 'Valid', partial: 'P
 const LEDGER_TONE: Record<LedgerStatus, Tone> = { valid: 'ok', partial: 'warn', refund: 'warn', outgoing: 'bad' };
 const REASON: Record<RefundReason, string> = {
   under_min: 'under min', over_wallet_max: 'over wallet max', over_hard_cap: 'past hard cap',
-  after_end: 'after end', before_start: 'before start', unknown_time: 'no block time',
+  after_end: 'after end', before_start: 'before start', unknown_time: 'no block time', soft_cap_missed: 'soft cap missed',
 };
 const MAX_ROWS = 500;
 
@@ -109,7 +109,7 @@ function PresaleBody({ r, status, now, safety, reading }: { r: PresaleReport; st
         </>}>
           <span className="mono">{sol(k.live, 6)}</span> SOL
         </Kpi>
-        <Kpi label="Hard cap" sub={<><Bar pct={k.hardCapPct} label="Eligible SOL of the hard cap" />{pctText(k.hardCapPct)} of {num(HARD_CAP_SOL)} SOL</>}>
+        <Kpi label="Hard cap" sub={<><Bar pct={k.hardCapPct} label="Eligible SOL of the hard cap" />{pctText(k.hardCapPct)} of {num(HARD_CAP_SOL)} SOL · soft cap {num(SOFT_CAP_SOL)} SOL {r.snap.softCapMissed ? 'missed' : r.snap.softCapReached ? 'reached' : 'not yet'}</>}>
           <span className="mono">{sol(k.eligible)}</span> / {num(HARD_CAP_SOL)} SOL
         </Kpi>
         <Kpi label="Eligible contributors" sub={<><b className="mono">{num(k.validTransfers)}</b> valid of {num(k.transfers)} transfers in</>}>
@@ -133,7 +133,7 @@ function PresaleBody({ r, status, now, safety, reading }: { r: PresaleReport; st
           <button type="button" className="btn" onClick={() => exportAll(EXPORT_FILES.refunds)}><Download size={14} /> {EXPORT_FILES.refunds}</button>
           <button type="button" className="btn" onClick={() => exportAll(EXPORT_FILES.audit)}><Download size={14} /> {EXPORT_FILES.audit}</button>
         </div>
-        <p className="hint">Rules: {MIN_CONTRIBUTION_SOL}–{MAX_CONTRIBUTION_SOL} SOL per wallet, {num(HARD_CAP_SOL)} SOL hard cap, {num(TOKENS_PER_SOL)} $LANTERN per SOL, raw units at {r.decimals} decimals. Finalized transactions only.</p>
+        <p className="hint">Rules: {MIN_CONTRIBUTION_SOL}–{MAX_CONTRIBUTION_SOL} SOL per wallet, {num(SOFT_CAP_SOL)} SOL soft cap (below it at the end, everything is refunded), {num(HARD_CAP_SOL)} SOL hard cap, {num(TOKENS_PER_SOL)} $LANTERN per SOL, raw units at {r.decimals} decimals. Finalized transactions only.</p>
       </Card>
 
       <Card

@@ -23,6 +23,7 @@ export async function presaleSource({ decodeBase58, getBalance }) {
     minLamports: lib.MIN_LAMPORTS,
     maxLamports: lib.MAX_LAMPORTS,
     hardCapLamports: lib.HARD_CAP_LAMPORTS,
+    softCapLamports: lib.SOFT_CAP_LAMPORTS,
     model: lib.PRESALE_MODEL,
     tokensPerSol: cfg.TOKENS_PER_SOL,
     isLive: (ms) => sound && lib.presaleStatus(ms) === 'live',

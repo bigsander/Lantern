@@ -89,7 +89,12 @@ export const TRADE_FEE = 0.015;
 export const LP_FEE_SHARE = 0.8;
 export const PROPOSAL_BOND = 25;
 export const CHALLENGE_BOND = 100;
-export const MIN_FUNDING_TARGET = 1_000;
+/**
+ * The smallest vault target a market can be proposed with. Must match min_target in the on-chain Config
+ * (and PARAMS.minTarget in src/protocol/ledger.ts). Lowered from 1,000: set it on-chain first with
+ * scripts/config-min-target.ts, then deploy, or proposals between the two would fail with InvalidTarget.
+ */
+export const MIN_FUNDING_TARGET = 100;
 export const MAX_FUNDING_TARGET = 1_000_000;
 /** The protocol's part of every trade (the rest of the fee stays in the market's vault). */
 export const PROTOCOL_FEE = TRADE_FEE * (1 - LP_FEE_SHARE);

@@ -57,6 +57,10 @@ export function presaleMessage({ sender, lamports, raised, signature }, p) {
   if (raised != null) {
     const r = ratio(raised, p.hardCapLamports);
     lines.push('', `${progressBar(r)}  ${escapeHtml(p.formatSol(raised, 2))} / ${escapeHtml(p.formatSol(p.hardCapLamports, 2))} SOL — ${fmtPercent(r)}`);
+    if (p.softCapLamports) {
+      const cap = escapeHtml(p.formatSol(p.softCapLamports, 2));
+      lines.push(raised >= p.softCapLamports ? `Soft cap of ${cap} SOL reached` : `Soft cap: ${escapeHtml(p.formatSol(raised, 2))} / ${cap} SOL`);
+    }
   }
   lines.push(
     '',
@@ -66,7 +70,7 @@ export function presaleMessage({ sender, lamports, raised, signature }, p) {
 }
 
 /**
- * deps: { wallet, minLamports, maxLamports?, hardCapLamports, model, tokensPerSol, isLive(ms), allocationTokens,
+ * deps: { wallet, minLamports, maxLamports?, hardCapLamports, softCapLamports?, model, tokensPerSol, isLive(ms), allocationTokens,
  * formatSol, formatTokens, decodeBase58, getBalance(wallet) → lamports (bigint) }.
  * Only while the presale is live at the transaction's time: SOL arriving before it opens or after it
  * closes isn't a contribution, so it isn't announced as one.

@@ -6,7 +6,7 @@
 import { PublicKey } from '@solana/web3.js';
 import idl from '../../idl/lantern.json';
 import mainnet from '../../deployments/mainnet.json';
-import { presaleRules } from '../../src/lib/presale.ts';
+import { presaleRules, presaleStatus } from '../../src/lib/presale.ts';
 import { presaleReport, readVaultHistory, type HistoryRpc, type HistoryTx, type PresaleReport } from '../../src/lib/presaleReport.ts';
 import { LanternClient } from '../../src/protocol/devnet/lantern.ts';
 import { connect } from '../../src/protocol/devnet/rpc.ts';
@@ -48,7 +48,8 @@ export async function loadPresale(onProgress?: (read: number, total: number) => 
   const rpc = conn as unknown as HistoryRpc<PublicKey>;
   const history = await readVaultHistory(rpc, vault, { known, concurrency: 4, onProgress });
   const live = BigInt(await conn.getBalance(vault, 'finalized'));
-  return presaleReport(history, ENV.presaleVault, live, presaleRules(), TOKEN_DECIMALS);
+  // Once the presale has ended the soft cap is judged, as in the snapshot script.
+  return presaleReport(history, ENV.presaleVault, live, presaleRules(), TOKEN_DECIMALS, { closed: presaleStatus() === 'ended' });
 }
 
 export interface VaultData { facts: AccountFacts | null; safety: VaultSafety; lamports: bigint }

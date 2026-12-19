@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
-import { AlertTriangle, Copy, ExternalLink, Info, Lock, RefreshCw, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Copy, ExternalLink, Info, Lock, RefreshCw, ShieldCheck } from 'lucide-react';
 import { EXPLORER_ACCOUNT_URL, EXPLORER_NAME, EXPLORER_TX_URL, IS_DEVNET, ON_CHAIN, PREVIEW_TOOLS } from '../config';
 import {
-  HARD_CAP_SOL, MAX_CONTRIBUTION_SOL, MIN_CONTRIBUTION_SOL, PRESALE_END_ISO, PRESALE_MODEL, PRESALE_MULTISIG_LABEL, PRESALE_SQUADS_URL,
-  PRESALE_START_ISO, PRESALE_WALLET_ADDRESS, TOKENS_PER_SOL, TOTAL_PRESALE_TOKENS,
+  HARD_CAP_SOL, MAX_CONTRIBUTION_SOL, MAX_TOTAL_SUPPLY, MIN_CONTRIBUTION_SOL, PRESALE_END_ISO, PRESALE_MODEL, PRESALE_MULTISIG_LABEL,
+  PRESALE_SQUADS_URL, PRESALE_START_ISO, PRESALE_WALLET_ADDRESS, RAISED_SOL_SPLIT_PCT, SOFT_CAP_SOL, SUPPLY_SPLIT_PCT, TOKENS_PER_SOL,
+  TOTAL_PRESALE_TOKENS,
 } from '../config/presale';
 import {
   allocationTokens, checkContribution, configProblems, FIXED_RATE_MAX_TOKENS, formatSol, HARD_CAP_LAMPORTS, isPresaleAddressSet,
-  parseSol, PRESALE_END_MS, PRESALE_START_MS, presaleStatus, type PresaleStatus,
+  mintPlanAt, parseSol, PRESALE_END_MS, PRESALE_PRICE_LAMPORTS, PRESALE_START_MS, presaleStatus, SOFT_CAP_LAMPORTS, type MintPlan,
+  type PresaleStatus,
 } from '../lib/presale';
 import {
   contributionOf, forgetPresaleReads, isValidAddress, PresaleSendError, readPresaleAccount, sendContribution,
@@ -42,6 +44,22 @@ const fixedRate = PRESALE_MODEL === 'fixed_rate';
 const STATUS_LABEL: Record<PresaleStatus, string> = { live: 'Live', upcoming: 'Upcoming', ended: 'Ended' };
 
 type Load<T> = { status: 'idle' | 'loading' | 'ok' | 'error'; value?: T; error?: string };
+
+/* The 60 / 30 / 10 mint at the two caps, from the same maths as the snapshot (src/lib/presale.ts mintPlan). */
+const AT_SOFT_CAP = mintPlanAt(SOFT_CAP_SOL);
+const AT_HARD_CAP = mintPlanAt(HARD_CAP_SOL);
+/** Where the soft cap sits on the progress bar, in % of the hard cap. */
+const SOFT_CAP_PCT = (SOFT_CAP_SOL / HARD_CAP_SOL) * 100;
+/** "0.000012" SOL from lamports per token. */
+const solPrice = (lamports: number) => (lamports / 1e9).toFixed(9).replace(/0+$/, '');
+/** Whole tokens from raw units (6 decimals); "≈" when the floored amount has a fraction. */
+const tokensOf = (units: bigint, decimals = 6) => {
+  const n = Number(units) / 10 ** decimals;
+  return `${Number.isInteger(n) ? '' : '≈ '}${fmtTokens(n)}`;
+};
+const LAUNCH_PRICE = solPrice(AT_HARD_CAP.launchPriceLamports);
+const PRESALE_PRICE = solPrice(PRESALE_PRICE_LAMPORTS);
+const LAUNCH_PREMIUM = AT_HARD_CAP.launchPriceLamports / PRESALE_PRICE_LAMPORTS - 1;
 
 function useNow(ms: number) {
   const [now, setNow] = useState(() => Date.now());
@@ -171,6 +189,7 @@ export default function PresalePage() {
   const mine = useContribution(reads ? connected : null);
   const raised = account.value?.lamports ?? null;
   const pct = raised == null ? 0 : Math.min(100, Number((raised * 10_000n) / HARD_CAP_LAMPORTS) / 100);
+  const softCapReached = raised != null && raised >= SOFT_CAP_LAMPORTS;
 
   return (
     <div className="container page presale-page">
@@ -232,10 +251,19 @@ export default function PresalePage() {
         <p className="presale-raised">
           <b className="mono">{raised == null ? (account.status === 'loading' ? '…' : '–') : formatSol(raised, 3)}</b> SOL
           <span className="muted"> of {formatSol(HARD_CAP_LAMPORTS)} SOL hard cap</span>
+          {softCapReached && <span className="presale-softcap-badge"><Icon as={CheckCircle2} /> Soft Cap Reached — Launch Guaranteed</span>}
           <span className="presale-pct mono">{raised == null ? '' : fmtPct(pct / 100, pct > 0 && pct < 10 ? 1 : 0)}</span>
         </p>
-        <div className="funding-track presale-track" role="progressbar" aria-label="SOL raised of the hard cap" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}>
-          <span style={{ width: `${pct}%` }} />
+        <div className="presale-track-wrap">
+          <div className="funding-track presale-track" role="progressbar" aria-label="SOL raised of the hard cap" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}
+            aria-valuetext={`${raised == null ? 'Not read yet' : `${formatSol(raised, 3)} SOL`} of the ${HARD_CAP_SOL} SOL hard cap; soft cap ${SOFT_CAP_SOL} SOL${softCapReached ? ', reached' : ''}`}>
+            <span style={{ width: `${pct}%` }} />
+          </div>
+          <span className={`presale-softcap-mark${softCapReached ? ' is-reached' : ''}`} style={{ left: `${SOFT_CAP_PCT}%` }} aria-hidden />
+        </div>
+        <div className="presale-caps">
+          <span className="presale-cap-label" style={{ marginLeft: `calc(${SOFT_CAP_PCT}% - 2px)` }}>Soft cap <b className="mono">{SOFT_CAP_SOL}</b> SOL</span>
+          <span className="presale-cap-label">Hard cap <b className="mono">{fmtTokens(HARD_CAP_SOL)}</b> SOL</span>
         </div>
         <p className="field-hint">
           {account.status === 'error' ? account.error
@@ -257,8 +285,11 @@ export default function PresalePage() {
             <dl className="presale-terms">
               <Metric label="Sale model">{fixedRate ? 'Fixed rate' : 'Pro rata'}</Metric>
               <Metric label="Rate">{fixedRate ? <>1 SOL = <b className="mono">{fmtTokens(TOKENS_PER_SOL)}</b> {LANTERN_SYMBOL}</> : <>Shared by each wallet’s part of all eligible SOL</>}</Metric>
-              <Metric label="Hard cap"><b className="mono">{fmtTokens(HARD_CAP_SOL)}</b> SOL</Metric>
+              <Metric label="Soft cap"><b className="mono">{fmtTokens(SOFT_CAP_SOL)}</b> SOL <span className="muted">(below it, all refunded)</span></Metric>
+              <Metric label="Hard cap"><b className="mono">{fmtTokens(HARD_CAP_SOL)}</b> SOL <span className="muted">(never raised)</span></Metric>
               <Metric label="Presale allocation"><b className="mono">{fmtTokens(TOTAL_PRESALE_TOKENS)}</b> {LANTERN_SYMBOL}{fixedRate && FIXED_RATE_MAX_TOKENS === TOTAL_PRESALE_TOKENS && <span className="muted"> (hard cap × rate)</span>}</Metric>
+              <Metric label="Max supply"><b className="mono">{fmtTokens(MAX_TOTAL_SUPPLY)}</b> {LANTERN_SYMBOL} <span className="muted">(at the hard cap)</span></Metric>
+              <Metric label="Launch price"><b className="mono">{LAUNCH_PRICE}</b> SOL <span className="muted">(+{fmtPct(LAUNCH_PREMIUM, 0)})</span></Metric>
               <Metric label="Per wallet"><b className="mono">{MIN_CONTRIBUTION_SOL}</b> – <b className="mono">{MAX_CONTRIBUTION_SOL}</b> SOL</Metric>
               <Metric label="Custody">{PRESALE_MULTISIG_LABEL}</Metric>
             </dl>
@@ -267,7 +298,7 @@ export default function PresalePage() {
             <h2 id="dist-title" className="section-title">How it works</h2>
             <ol className="facts">
               <li><b>Send SOL directly to the presale vault</b>, a dedicated {PRESALE_MULTISIG_LABEL} vault, from Phantom, Solflare or another self-custody wallet while the presale is live.</li>
-              <li><b>A snapshot of the vault’s on-chain history</b>, taken when the presale closes or the hard cap fills, records every eligible sending wallet. SOL under the minimum, above a wallet’s maximum, past the hard cap or outside the presale window is listed for a refund to the wallet that sent it.</li>
+              <li><b>A snapshot of the vault’s on-chain history</b>, taken when the presale closes or the hard cap fills, records every eligible sending wallet. SOL under the minimum, above a wallet’s maximum, past the hard cap or outside the presale window is listed for a refund to the wallet that sent it. If less than {SOFT_CAP_SOL} SOL is eligible when the presale ends, every contribution is refunded.</li>
               <li><b>{LANTERN_SYMBOL} is distributed directly to the sending wallets</b> at TGE (the token launch), {fixedRate ? `at ${fmtTokens(TOKENS_PER_SOL)} per eligible SOL` : 'split by each wallet’s share of all eligible SOL'}.</li>
             </ol>
             <div className="presale-follow">
@@ -288,6 +319,9 @@ export default function PresalePage() {
         </div>
       </div>
 
+      <Tokenomics />
+      <PresaleFaq />
+
       <p className="presale-risk">
         <Icon as={Info} />
         <span>
@@ -297,6 +331,97 @@ export default function PresalePage() {
         </span>
       </p>
     </div>
+  );
+}
+
+function PlanColumn({ title, plan }: { title: string; plan: MintPlan }) {
+  return (
+    <div className="presale-plan">
+      <h3>{title}</h3>
+      <dl className="quote">
+        <div><dt>Presale ({SUPPLY_SPLIT_PCT.presale}%)</dt><dd className="mono">{tokensOf(plan.presaleUnits)}</dd></div>
+        <div><dt>Liquidity pool ({SUPPLY_SPLIT_PCT.liquidity}%)</dt><dd className="mono">{tokensOf(plan.liquidityUnits)} + {formatSol(plan.liquidityLamports)} SOL</dd></div>
+        <div><dt>Promotion &amp; reserve ({SUPPLY_SPLIT_PCT.promotion}%)</dt><dd className="mono">{tokensOf(plan.promotionUnits)} + {formatSol(plan.promotionLamports)} SOL</dd></div>
+        <div><dt>Total supply minted</dt><dd className="mono">{tokensOf(plan.supplyUnits)}</dd></div>
+        <div><dt>Launch price</dt><dd className="mono">{solPrice(plan.launchPriceLamports)} SOL</dd></div>
+        <div><dt>Launch FDV</dt><dd className="mono">{formatSol(plan.launchFdvLamports, 2)} SOL</dd></div>
+      </dl>
+    </div>
+  );
+}
+
+/** The 60 / 30 / 10 split, the mint at both caps and the minting rules. Figures come from the config. */
+function Tokenomics() {
+  const parts = [
+    { key: 'presale', pct: SUPPLY_SPLIT_PCT.presale, name: 'Presale', tokens: TOTAL_PRESALE_TOKENS, what: <>to contributors, at {fmtTokens(TOKENS_PER_SOL)} per SOL</> },
+    { key: 'liquidity', pct: SUPPLY_SPLIT_PCT.liquidity, name: 'Liquidity pool', tokens: Number(AT_HARD_CAP.liquidityUnits) / 1e6, what: <>paired with {RAISED_SOL_SPLIT_PCT.liquidity}% of the SOL raised</> },
+    { key: 'promotion', pct: SUPPLY_SPLIT_PCT.promotion, name: 'Promotion, marketing & reserve', tokens: Number(AT_HARD_CAP.promotionUnits) / 1e6, what: <>plus {RAISED_SOL_SPLIT_PCT.promotion}% of the SOL raised</> },
+  ];
+  return (
+    <section className="card presale-tokenomics" aria-labelledby="tokenomics-title">
+      <h2 id="tokenomics-title" className="section-title">Tokenomics</h2>
+      <div className="presale-split" role="img" aria-label={parts.map((p) => `${p.name} ${p.pct}%`).join(', ')}>
+        {parts.map((p) => <span key={p.key} className={`is-${p.key}`} style={{ width: `${p.pct}%` }}>{p.pct}%</span>)}
+      </div>
+      <ul className="presale-split-legend">
+        {parts.map((p) => (
+          <li key={p.key}>
+            <span className={`presale-swatch is-${p.key}`} aria-hidden />
+            <span><b>{p.pct}% {p.name}</b>: up to <b className="mono">{fmtTokens(p.tokens)}</b> {LANTERN_SYMBOL}, {p.what}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="presale-plans">
+        <PlanColumn title={`At the ${SOFT_CAP_SOL} SOL soft cap`} plan={AT_SOFT_CAP} />
+        <PlanColumn title={`At the ${fmtTokens(HARD_CAP_SOL)} SOL hard cap`} plan={AT_HARD_CAP} />
+      </div>
+      <h3 className="presale-subtitle">Minting rules</h3>
+      <ul className="presale-utility">
+        <li><b>Supply follows the raise.</b> {LANTERN_SYMBOL} is minted once, after the presale: total supply = presale tokens sold ÷ {SUPPLY_SPLIT_PCT.presale}%. Tokens nobody bought are never minted, so the {SUPPLY_SPLIT_PCT.presale} / {SUPPLY_SPLIT_PCT.liquidity} / {SUPPLY_SPLIT_PCT.promotion} split holds at any raise, up to {fmtTokens(MAX_TOTAL_SUPPLY)} at the hard cap.</li>
+        <li><b>Fixed launch price.</b> The pool gets {RAISED_SOL_SPLIT_PCT.liquidity}% of the SOL and half as many tokens as the presale sold, so it opens at {LAUNCH_PRICE} SOL per {LANTERN_SYMBOL}: {fmtPct(LAUNCH_PREMIUM, 0)} above the presale price of {PRESALE_PRICE} SOL, whatever is raised.</li>
+        <li><b>Soft cap {SOFT_CAP_SOL} SOL.</b> Below it when the presale ends, there is no launch: nothing is minted and every contribution goes back to the wallet that sent it.</li>
+        <li><b>Hard cap {fmtTokens(HARD_CAP_SOL)} SOL.</b> A fixed ceiling, never raised while the presale runs. At most {MAX_CONTRIBUTION_SOL} SOL per wallet ({fmtPct(MAX_CONTRIBUTION_SOL / HARD_CAP_SOL, 0)} of the hard cap).</li>
+      </ul>
+    </section>
+  );
+}
+
+function PresaleFaq() {
+  const mid = mintPlanAt(300);
+  const tier = (i: number) => LANTERN_TIERS[i];
+  const faq: { q: string; a: ReactNode }[] = [
+    {
+      q: `What if less than ${SOFT_CAP_SOL} SOL is raised?`,
+      a: <>Then there is no launch. No {LANTERN_SYMBOL} is minted, and every contribution is sent back from the presale vault to the wallet it came from.</>,
+    },
+    {
+      q: `What if the presale ends between ${SOFT_CAP_SOL} and ${fmtTokens(HARD_CAP_SOL)} SOL?`,
+      a: <>The supply is minted in proportion to what was raised, so the split and the launch price don’t change. At 300 SOL, for example: {tokensOf(mid.presaleUnits)} {LANTERN_SYMBOL} to contributors, {tokensOf(mid.liquidityUnits)} + {formatSol(mid.liquidityLamports)} SOL in the pool, {tokensOf(mid.promotionUnits)} + {formatSol(mid.promotionLamports)} SOL for promotion and reserve: {tokensOf(mid.supplyUnits)} in total.</>,
+    },
+    {
+      q: `Why does ${LANTERN_SYMBOL} launch ${fmtPct(LAUNCH_PREMIUM, 0)} above the presale price?`,
+      a: <>The pool is seeded with {RAISED_SOL_SPLIT_PCT.liquidity}% of the SOL and half as many tokens as the presale sold: 0.6 SOL for every 50,000 {LANTERN_SYMBOL}, which is {LAUNCH_PRICE} SOL each against {PRESALE_PRICE} SOL in the presale. That holds at any raise between the caps. After launch the price is set by trading.</>,
+    },
+    {
+      q: 'Can the hard cap be raised?',
+      a: <>No. {fmtTokens(HARD_CAP_SOL)} SOL is the ceiling for the whole presale. Once it’s reached the page stops sending, and anything sent after is refunded.</>,
+    },
+    {
+      q: 'How much SOL for a fee-rebate tier?',
+      a: <>At {fmtTokens(TOKENS_PER_SOL)} {LANTERN_SYMBOL} per SOL: {LANTERN_TIERS.map((t, i) => `${t.name} (${fmtTokens(t.minBalance)}+) is ${fmtTokens(t.minBalance / TOKENS_PER_SOL)} SOL${i < LANTERN_TIERS.length - 1 ? ', ' : ''}`)}. {fmtTokens(tier(0).minBalance)}+ also marks a wallet as Early LP.</>,
+    },
+    {
+      q: 'Where does the SOL go?',
+      a: <>Into the {PRESALE_MULTISIG_LABEL} vault shown above. At launch {RAISED_SOL_SPLIT_PCT.liquidity}% is paired with {LANTERN_SYMBOL} in the liquidity pool and {RAISED_SOL_SPLIT_PCT.promotion}% funds promotion, marketing and the reserve.</>,
+    },
+  ];
+  return (
+    <section className="card presale-faq" aria-labelledby="presale-faq-title">
+      <h2 id="presale-faq-title" className="section-title">Presale questions</h2>
+      <dl className="faq">
+        {faq.map((f) => <div key={f.q} className="faq-item"><dt>{f.q}</dt><dd>{f.a}</dd></div>)}
+      </dl>
+    </section>
   );
 }
 

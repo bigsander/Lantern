@@ -1,7 +1,7 @@
 /** Tab 4: the pre-launch checklist, run live against mainnet and this repository. */
 import { CheckCircle2, CircleDashed, XCircle, AlertTriangle } from 'lucide-react';
 import {
-  HARD_CAP_SOL, PRESALE_END_ISO, PRESALE_SQUADS_URL, PRESALE_START_ISO, PRESALE_WALLET_ADDRESS, TOKENS_PER_SOL, TOTAL_PRESALE_TOKENS,
+  HARD_CAP_SOL, PRESALE_END_ISO, PRESALE_MULTISIG_LABEL, PRESALE_SQUADS_URL, PRESALE_START_ISO, PRESALE_WALLET_ADDRESS, TOKENS_PER_SOL, TOTAL_PRESALE_TOKENS,
 } from '../../src/config/presale.ts';
 import { configProblems } from '../../src/lib/presale.ts';
 import { ENV, loadIsolation, loadMultisig, loadPresale, loadVault } from '../lib/data.ts';
@@ -32,7 +32,7 @@ export function ReadinessTab({ tick }: { tick: number }) {
   const checks = readinessChecks({
     now, status,
     configAddress: PRESALE_WALLET_ADDRESS, monitoredVault: ENV.presaleVault, multisigAddress: ENV.presaleMultisig,
-    squadsUrl: PRESALE_SQUADS_URL, configProblems: configProblems(), startIso: PRESALE_START_ISO, endIso: PRESALE_END_ISO,
+    squadsUrl: PRESALE_SQUADS_URL, multisigLabel: PRESALE_MULTISIG_LABEL, configProblems: configProblems(), startIso: PRESALE_START_ISO, endIso: PRESALE_END_ISO,
     hardCapSol: HARD_CAP_SOL, tokensPerSol: TOKENS_PER_SOL, totalTokens: TOTAL_PRESALE_TOKENS,
     vault: loaded(vault, (v) => ({ safety: v.safety, lamports: v.lamports })),
     multisig: loaded(multisig, (m) => ({ threshold: m.state.threshold, voters: voters(m.state).length, members: m.state.members.length })),

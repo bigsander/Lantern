@@ -4,8 +4,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   CURRENT_CONFIG, allocationUnits, allocations, chainOrder, classifyContributions, configProblemsFor, formatSol, formatUnits,
-  parseSol, reconcile, solToLamports, vaultEffects, type IncomingTransfer, type PresaleConfigInput, type PresaleRules,
+  parseSol, reconcile, refundAllBelowSoftCap, solToLamports, vaultEffects, type IncomingTransfer, type PresaleConfigInput, type PresaleRules,
 } from '../../src/lib/presale.ts';
+import { presaleReport, summaryObject, presaleSettings, refundsCsv, allocationsCsv } from '../../src/lib/presaleReport.ts';
 
 const SOL = 1_000_000_000n;
 const VAULT = '33YZP94x5pmKTTqSUgrJDVp2QnXsnUsaP1rDGaLF9Rpe';
@@ -178,7 +179,7 @@ test('reconciliation: complete history and only plain transfers in is OK; gaps a
 
 const good: PresaleConfigInput = {
   walletAddress: VAULT, status: 'upcoming', startIso: '', endIso: '2027-01-01T18:00:00Z', model: 'fixed_rate',
-  tokensPerSol: 100_000, totalTokens: 20_000_000, hardCapSol: 200, minSol: 0.1, maxSol: 10,
+  tokensPerSol: 100_000, totalTokens: 20_000_000, hardCapSol: 200, minSol: 0.1, maxSol: 10, softCapSol: 50, maxTotalSupply: 33_333_333.333333336,
   squadsMultisig: 'DwLQuxzsXXo79T64EL8VDvvwq7jZLmPCwFazEPEYaD17', squadsUrl: 'https://app.squads.so/squads/x',
 };
 const problems = (over: Partial<PresaleConfigInput>) => configProblemsFor({ ...good, ...over });
@@ -201,10 +202,89 @@ test('config checks catch every unsafe setting', () => {
   has({ startIso: '2027-01-02T00:00:00Z' }, /must be after PRESALE_START_ISO/);
   has({ startIso: '2027-01-01T18:00:00Z' }, /must be after PRESALE_START_ISO/);
   has({ totalTokens: 19_999_999 }, /more than TOTAL_PRESALE_TOKENS/);
+  has({ totalTokens: 20_000_001 }, /less than TOTAL_PRESALE_TOKENS/);
+  has({ softCapSol: 200 }, /SOFT_CAP_SOL/);
+  has({ softCapSol: 250 }, /SOFT_CAP_SOL/);
+  has({ softCapSol: 0.05 }, /SOFT_CAP_SOL/);
+  has({ supplySplit: { presale: 60, liquidity: 30, promotion: 11 } }, /SUPPLY_SPLIT_PCT/);
+  has({ supplySplit: { presale: 60.5, liquidity: 29.5, promotion: 10 } }, /SUPPLY_SPLIT_PCT/);
+  has({ solSplit: { liquidity: 60, promotion: 30 } }, /RAISED_SOL_SPLIT_PCT/);
+  has({ supplySplit: { presale: 60, liquidity: 30, promotion: 10 }, maxTotalSupply: 30_000_000 }, /MAX_TOTAL_SUPPLY/);
   has({ minSol: 0 }, /0 < min ≤ max/);
   has({ minSol: 11 }, /0 < min ≤ max/);
   has({ hardCapSol: 5 }, /at least MAX_CONTRIBUTION_SOL/);
   has({ status: 'open' }, /PRESALE_STATUS/);
   has({ model: 'auction' }, /PRESALE_MODEL/);
   has({ squadsUrl: 'http://app.squads.so' }, /https/);
+});
+
+/* ── Soft cap ── */
+
+// Same small limits, with a 0.6 SOL soft cap.
+const SOFT: PresaleRules = { ...RULES, softCapLamports: 6n * SOL / 10n };
+
+test('soft cap: reached is reported, and a snapshot that reached it is left as it is', () => {
+  const s = classifyContributions([tx(A, SOL / 2n), tx(B, SOL / 5n)], SOFT);
+  assert.equal(s.totalEligible, 7n * SOL / 10n);
+  assert.equal(s.softCapReached, true);
+  assert.equal(refundAllBelowSoftCap(s), s);
+  assert.equal(classifyContributions([tx(A, SOL / 5n)], RULES).softCapReached, true, 'no soft cap: always reached');
+});
+
+test('soft cap missed at the end: every lamport is refunded to its sender and nothing is allocated', () => {
+  const dust = tx(C, SOL / 20n);
+  const s = classifyContributions([tx(A, 3n * SOL / 10n), tx(B, 3n * SOL / 20n), dust, tx(A, SOL / 10n)], SOFT);
+  assert.equal(s.totalEligible, 11n * SOL / 20n, '0.55 SOL counted: under the 0.6 soft cap');
+  assert.equal(s.softCapReached, false);
+  const r = refundAllBelowSoftCap(s);
+  assert.equal(r.softCapMissed, true);
+  assert.equal(r.totalEligible, 0n);
+  assert.equal(r.totalRefund, r.totalIncoming);
+  assert.equal(r.totalIncoming, 6n * SOL / 10n);
+  for (const t of r.transfers) {
+    assert.equal(t.eligible, 0n);
+    assert.equal(t.refund, t.lamports);
+  }
+  assert.deepEqual(r.transfers.map((t) => t.reasons), [['under_min'], ['soft_cap_missed'], ['soft_cap_missed'], ['soft_cap_missed']], 'dust (made first, so first in chain order) keeps its own reason');
+  const byWallet = Object.fromEntries(r.wallets.map((w) => [w.wallet, w.refund]));
+  assert.deepEqual(byWallet, { [A]: 4n * SOL / 10n, [B]: 3n * SOL / 20n, [C]: SOL / 20n });
+  assert.equal(allocations(r, 6, 'fixed_rate', 100_000).rows.length, 0);
+});
+
+test('presaleReport judges the soft cap only once the presale is closed', () => {
+  const T = T0 + 60;
+  const hist = (from: string, lamports: bigint, slot: number, pre: bigint) => ({
+    signature: `h${slot}`, slot, err: null,
+    tx: {
+      slot, blockTime: T, meta: { err: null, fee: 5000, preBalances: [Number(10n * SOL), Number(pre)], postBalances: [Number(10n * SOL - lamports - 5000n), Number(pre + lamports)] },
+      transaction: { message: { accountKeys: [from, VAULT], instructions: [{ program: 'system', parsed: { type: 'transfer', info: { source: from, destination: VAULT, lamports: Number(lamports) } } }] } },
+    },
+  });
+  const h = [hist(A, 3n * SOL / 10n, 1, 0n), hist(B, SOL / 5n, 2, 3n * SOL / 10n)];
+  const live = presaleReport(h, VAULT, SOL / 2n, SOFT, 6);
+  assert.equal(live.closed, false);
+  assert.equal(live.snap.totalEligible, SOL / 2n, 'still running: counted so far');
+  assert.equal(live.mint.presaleUnits, 50_000_000_000n, 'mint so far: 0.5 SOL × 100,000');
+  const ended = presaleReport(h, VAULT, SOL / 2n, SOFT, 6, { closed: true });
+  assert.equal(ended.snap.softCapMissed, true);
+  assert.equal(ended.alloc.rows.length, 0);
+  assert.equal(ended.mint.supplyUnits, 0n, 'no launch: nothing minted');
+  assert.equal(allocationsCsv(ended), 'wallet,eligible_sol,lantern_tokens,lantern_raw_units,tx_count\n');
+  assert.equal(refundsCsv(ended), `wallet,refund_sol,reasons,tx_signatures\n${A},0.3,soft_cap_missed,h1\n${B},0.2,soft_cap_missed,h2\n`);
+  const sum = summaryObject(ended, presaleSettings('', '2027-01-02T00:00:00Z', 6));
+  assert.equal(sum.totals.softCapMissed, true);
+  assert.equal(sum.mint.totalSupply, '0');
+  assert.equal(sum.settings.softCapSol, 100);
+  assert.equal(sum.settings.hardCapSol, 600);
+  assert.equal(sum.settings.maxTotalSupply, 100_000_000);
+  assert.deepEqual(sum.settings.supplySplitPct, { presale: 60, liquidity: 30, promotion: 10 });
+  const reached = presaleReport([...h, hist(C, SOL / 5n, 3, SOL / 2n)], VAULT, 7n * SOL / 10n, SOFT, 6, { closed: true });
+  assert.equal(reached.snap.softCapMissed, undefined);
+  assert.equal(reached.snap.totalEligible, 7n * SOL / 10n);
+  // 0.7 SOL sold 70,000 $LANTERN: 35,000 + 0.42 SOL to the pool, 11,666.666666 + 0.28 SOL to promotion.
+  const m = summaryObject(reached, presaleSettings('', '2027-01-02T00:00:00Z', 6)).mint;
+  assert.deepEqual(
+    [m.presaleTokens, m.liquidityTokens, m.promotionTokens, m.totalSupply, m.liquiditySol, m.promotionSol, m.launchPriceSol, m.launchFdvSol],
+    ['70000', '35000', '11666.666666', '116666.666666', '0.42', '0.28', '0.000012', '1.4'],
+  );
 });
