@@ -53,17 +53,23 @@ function resolve() {
 /** 'mainnet' or 'devnet': the network share pages and cards describe. */
 export const network = () => resolve().network;
 
-/** Program id, account decoder and RPC connection; the Solana libraries load on the first market read. */
+/**
+ * Program id, account decoder, RPC connection and the transaction version cap shared with the app
+ * (src/protocol/txVersion.js); the Solana libraries load on the first market read.
+ */
 let client = null;
 async function chain() {
   if (client) return client;
   const { deployment, rpc } = resolve();
-  const [anchor, web3] = await Promise.all([import('@coral-xyz/anchor'), import('@solana/web3.js')]);
+  const [anchor, web3, txVersion] = await Promise.all([
+    import('@coral-xyz/anchor'), import('@solana/web3.js'), import('../src/protocol/txVersion.js'),
+  ]);
   client = {
     PublicKey: web3.PublicKey,
     programId: new web3.PublicKey(deployment.programId),
     coder: new anchor.BorshAccountsCoder(read('../idl/lantern.json')),
     connection: new web3.Connection(rpc, 'confirmed'),
+    txVersion,
   };
   return client;
 }
@@ -180,13 +186,31 @@ export async function getMarketAt(address) {
 /** The program's id as a base58 string (for matching transactions). */
 export const programIdString = () => resolve().deployment.programId;
 
+/** A transaction newer than the version this server reads (MAX_TX_VERSION): its events can't be read here. */
+export class UnreadableTransactionError extends Error {
+  constructor(signature, maxVersion) {
+    super(`transaction ${signature} is newer than version ${maxVersion}, which this server reads; its events can't be read`);
+    this.name = 'UnreadableTransactionError';
+    this.signature = signature;
+  }
+}
+
 /**
- * The Lantern events a confirmed transaction emitted, from its logs (one getTransaction call):
- * [{ name: 'Funded', data: {...} }, ...] with the IDL's field names; null if the RPC doesn't have it yet.
+ * The Lantern events a confirmed transaction emitted, from its logs (one getTransaction call, up to
+ * version MAX_TX_VERSION, so version 1 is read too): [{ name: 'Funded', data: {...} }, ...] with the
+ * IDL's field names; null if the RPC doesn't have it yet. Throws UnreadableTransactionError when the
+ * RPC refuses it as a newer version (asking again won't help).
  */
 export async function programEvents(signature) {
   const c = await chain();
-  const tx = await c.connection.getTransaction(signature, { commitment: 'confirmed', maxSupportedTransactionVersion: 0 });
+  const { MAX_TX_VERSION, isUnsupportedVersion } = c.txVersion;
+  let tx;
+  try {
+    tx = await c.connection.getTransaction(signature, { commitment: 'confirmed', maxSupportedTransactionVersion: MAX_TX_VERSION });
+  } catch (e) {
+    if (isUnsupportedVersion(e)) throw new UnreadableTransactionError(signature, MAX_TX_VERSION);
+    throw e;
+  }
   if (!tx) return null;
   if (tx.meta?.err) return [];
   const anchor = await import('@coral-xyz/anchor');

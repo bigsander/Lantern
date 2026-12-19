@@ -5,10 +5,10 @@
   "cleanUrls": true,
   "functions": {
     "api/**/*.mjs": {
-      "includeFiles": "{server/**,idl/lantern.json,deployments/*.json,src/brand/logo.ts,src/meta.json}"
+      "includeFiles": "{server/**,idl/lantern.json,deployments/*.json,src/brand/logo.ts,src/meta.json,src/protocol/txVersion.js}"
     },
     "api/**/*.ts": {
-      "includeFiles": "{server/**,idl/lantern.json,deployments/*.json}"
+      "includeFiles": "{server/**,idl/lantern.json,deployments/*.json,src/protocol/txVersion.js}"
     }
   },
   "rewrites": [

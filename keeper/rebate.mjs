@@ -39,7 +39,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as anchor from '@coral-xyz/anchor';
 import { LANTERN_MINT, LANTERN_TIERS } from '../src/config/lanternToken.ts';
+import { MAX_TX_VERSION } from '../src/protocol/txVersion.js';
 import { Connection, Keypair, PublicKey, Transaction, TransactionInstruction, SystemProgram, sendAndConfirmTransaction } from '@solana/web3.js';
+import { readProgramTx } from './readTx.mjs';
 
 const ROOT = new URL('..', import.meta.url);
 const read = (rel) => JSON.parse(fs.readFileSync(new URL(rel, ROOT), 'utf8'));
@@ -194,33 +196,22 @@ const wallets = new Map(); // owner → { trades, volume, fees, protocol }
 let totalProtocol = 0n;
 let mismatches = 0;
 let checked = 0;
+const unreadable = []; // signatures the RPC refused as newer than MAX_TX_VERSION: any trades in them are missing
 for (const [i, { signature: sig, blockTime }] of sigs.entries()) {
   let entry = txCache[sig];
+  // `{ skip: true }` was cached for version 1 transactions before the keeper read them: read those again.
+  if (entry?.skip) entry = undefined;
   if (entry) fromCache++;
   else {
-    const tx = await retry(`getTransaction ${sig}`, async () => {
-      try {
-        const t = await conn.getTransaction(sig, { commitment: 'confirmed', maxSupportedTransactionVersion: 0 });
-        if (!t) throw new Error('not found yet');
-        return t;
-      } catch (e) {
-        // Newer transaction versions (e.g. a CLI program upgrade) carry no trades: skip them.
-        if (/Transaction version/i.test(e.message)) return null;
-        throw e;
-      }
-    });
-    if (!tx) entry = { skip: true };
-    else {
-      // The treasury's USDC balance change in this transaction, for the cross-check below.
-      const keys = tx.transaction.message.getAccountKeys({ accountKeysFromLookups: tx.meta?.loadedAddresses }).keySegments().flat().map((k) => k.toBase58());
-      const idx = keys.indexOf(treasury.toBase58());
-      const amountAt = (list) => BigInt(list?.find((b) => b.accountIndex === idx)?.uiTokenAmount.amount ?? '0');
-      const delta = idx < 0 ? 0n : amountAt(tx.meta?.postTokenBalances) - amountAt(tx.meta?.preTokenBalances);
-      entry = { err: !!tx.meta?.err, logs: tx.meta?.logMessages ?? [], treasuryDelta: delta.toString() };
-    }
-    if (blockTime < now / 1000 - 120) txCache[sig] = entry;
+    entry = await retry(`getTransaction ${sig}`, () => readProgramTx(conn, sig, treasury.toBase58()));
+    // An unreadable one isn't cached, so a keeper that reads its version picks it up later.
+    if (!entry.unreadable && blockTime < now / 1000 - 120) txCache[sig] = entry;
   }
-  if (entry.skip || entry.err) continue;
+  if (entry.unreadable) {
+    unreadable.push(sig);
+    continue;
+  }
+  if (entry.err) continue;
   let txProtocol = 0n;
   let tradesInTx = 0;
   let ownerTraded = false;
@@ -260,6 +251,9 @@ for (const [i, { signature: sig, blockTime }] of sigs.entries()) {
 fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
 fs.writeFileSync(cacheFile, JSON.stringify(txCache));
 if (fromCache) console.log(`  (${fromCache} of ${sigs.length} from keeper/cache)`);
+if (unreadable.length) {
+  console.warn(`  ! ${unreadable.length} transaction(s) are newer than version ${MAX_TX_VERSION}, which this keeper reads; any trades in them are missing below (and from the report's "unreadable"):\n    ${unreadable.join('\n    ')}`);
+}
 if (mismatches) die(`${mismatches} transaction(s) where the fee from events doesn’t match the treasury. Nothing paid; check them before paying.`);
 console.log(`  ✓ ${[...wallets.values()].reduce((a, w) => a + w.trades, 0)} trades by ${wallets.size} wallets; protocol fees ${fmt(totalProtocol, 6)} USDC. In all ${checked} trade transactions checked, the treasury received exactly the protocol fee`);
 
@@ -304,7 +298,7 @@ fs.mkdirSync(OUT, { recursive: true });
 const report = {
   week: LABEL, from: new Date(startMs).toISOString(), to: new Date(endMs).toISOString(), complete: weekOver, generatedAt: new Date().toISOString(),
   deployment: deploymentFile, programId: D.programId, token: TOKEN_CA, tiers: TIERS,
-  transactions: sigs.length, protocolFees: totalProtocol.toString(), totalRebate: total.toString(),
+  transactions: sigs.length, unreadable, protocolFees: totalProtocol.toString(), totalRebate: total.toString(),
   rows: rows.map((r) => ({ wallet: r.owner, trades: r.trades, volume: r.volume.toString(), fees: r.fees.toString(), protocolFee: r.protocol.toString(), held: r.held.toString(), tier: r.tier, rebate: r.rebate.toString(), status: r.status })),
 };
 const base = path.join(OUT, `rebates-${LABEL}${weekOver ? '' : '-partial'}`);

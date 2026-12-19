@@ -15,6 +15,7 @@ import { ComputeBudgetProgram, Connection, PublicKey, SYSVAR_CLOCK_PUBKEY, Syste
 import { slugify, type LedgerData, type LedgerEvent, type MarketAcct, type MarketState, type OutcomeName } from '../ledger.ts';
 import type { Outcome, Side } from '../math.ts';
 import { connect } from './rpc.ts';
+import { MAX_TX_VERSION, isUnsupportedVersion } from '../txVersion.js';
 
 const { AnchorProvider, BN, EventParser, Program } = anchor;
 
@@ -82,6 +83,11 @@ export interface EventCache {
   newest: string | null;
   events: LedgerEvent[];
   rules: Record<number, string>;
+  /**
+   * Program transactions the RPC won't serve to this client (a version newer than MAX_TX_VERSION):
+   * passed over, so whatever they did is missing from history. Kept so the gap stays visible.
+   */
+  unreadable: string[];
 }
 
 export interface Snapshot {
@@ -91,9 +97,11 @@ export interface Snapshot {
   lamports: number | null;
   /** Program transactions still to read into history (0: history is complete); null when this read skipped history. */
   historyPending: number | null;
+  /** Program transactions passed over as unreadable (`cache.unreadable`); 0 when history has no gaps. */
+  historyUnreadable: number;
 }
 
-export const emptyCache = (): EventCache => ({ newest: null, events: [], rules: {} });
+export const emptyCache = (): EventCache => ({ newest: null, events: [], rules: {}, unreadable: [] });
 
 /* ── helpers ── */
 
@@ -451,15 +459,28 @@ export class LanternClient {
       throw classifyError(e);
     });
 
-    // The confirmed transaction's logs: a few quick tries (no long rate-limit backoff), else the dry run's.
-    let logs: string[] | null = null;
-    for (let i = 0; i < 4 && !logs; i++) {
-      if (i) await new Promise((r) => setTimeout(r, 400 * 2 ** i));
-      const t = await this.history.getTransaction(signature, { commitment: 'confirmed', maxSupportedTransactionVersion: 0 }).catch(() => null);
-      if (t?.meta) logs = t.meta.logMessages ?? [];
-    }
+    // The confirmed transaction's logs, else the dry run's.
+    const logs = await this.confirmedLogs(signature);
     if (res.value.err) throw classifyError(new Error(`Transaction failed: ${JSON.stringify(res.value.err)}`), logs ?? []);
     return { signature, events: this.parseEvents(logs ?? dryRunLogs), estimated: !logs };
+  }
+
+  /**
+   * A confirmed transaction's log lines (up to version MAX_TX_VERSION): a few quick tries, with no long
+   * rate-limit backoff. null if the RPC won't serve them, at once for a version this client can't decode.
+   */
+  private async confirmedLogs(signature: string): Promise<string[] | null> {
+    for (let i = 0; i < 4; i++) {
+      if (i) await new Promise((r) => setTimeout(r, 400 * 2 ** i));
+      try {
+        const t = await this.history.getTransaction(signature, { commitment: 'confirmed', maxSupportedTransactionVersion: MAX_TX_VERSION });
+        if (t?.meta) return t.meta.logMessages ?? [];
+      } catch (e) {
+        // A newer version won't become readable by asking again.
+        if (isUnsupportedVersion(e)) return null;
+      }
+    }
+    return null;
   }
 
   parseEvents(logs: string[]): RawEvent[] {
@@ -501,7 +522,9 @@ export class LanternClient {
     const vaultInfos = await this.multiple(vaults);
 
     // New events since the last read, oldest first.
-    const cache: EventCache = opts.cache ? { newest: opts.cache.newest, events: [...opts.cache.events], rules: { ...opts.cache.rules } } : emptyCache();
+    const cache: EventCache = opts.cache
+      ? { newest: opts.cache.newest, events: [...opts.cache.events], rules: { ...opts.cache.rules }, unreadable: [...(opts.cache.unreadable ?? [])] }
+      : emptyCache();
     const historyPending = opts.events === false ? null
       : await this.readEvents(cache, idByKey, byId, big(cfg.params.proposalBond), opts.maxTx ?? 25, opts.retries ?? 0);
 
@@ -549,7 +572,7 @@ export class LanternClient {
     const data: LedgerData = {
       version: 1, seededAt: Math.floor(Date.now() / 1000), clockOffset, markets, usdc, shares, lp, treasury: 0n, granted: {}, events: cache.events,
     };
-    return { data, cache, lamports, historyPending };
+    return { data, cache, lamports, historyPending, historyUnreadable: cache.unreadable.length };
   }
 
   private async multiple(keys: PublicKey[]) {
@@ -594,7 +617,11 @@ export class LanternClient {
         complete = false;
         break;
       }
-      if (tx !== 'skip') await this.applyTx(tx, cache, idByKey, byId, proposalBond, lastBps);
+      if (tx === 'unreadable') {
+        // Counted, not dropped silently: `historyUnreadable` reports the gap.
+        if (!cache.unreadable.includes(sig.signature)) cache.unreadable.push(sig.signature);
+        console.warn(`[lantern] transaction ${sig.signature} is newer than version ${MAX_TX_VERSION}, which this client reads; it's left out of history.`);
+      } else await this.applyTx(tx, cache, idByKey, byId, proposalBond, lastBps);
       processed = sig.signature;
       read++;
     }
@@ -602,14 +629,18 @@ export class LanternClient {
     return complete ? 0 : fresh.length - read;
   }
 
-  /** One transaction; 'skip' for ones this client can't decode (CLI v1 deploys), 'fail' to stop for now. */
+  /**
+   * One transaction, up to version MAX_TX_VERSION (version 1 included: the Agave CLI's deploys, and
+   * any wallet or bot that sends version 1); 'unreadable' when the RPC refuses it as a newer version
+   * (asking again can't help), 'fail' to stop for now.
+   */
   private async fetchTx(signature: string, retries: number) {
     for (let attempt = 0; ; attempt++) {
       try {
-        const tx = await this.history.getTransaction(signature, { commitment: 'confirmed', maxSupportedTransactionVersion: 0 });
+        const tx = await this.history.getTransaction(signature, { commitment: 'confirmed', maxSupportedTransactionVersion: MAX_TX_VERSION });
         if (tx) return tx;
       } catch (e) {
-        if (/Transaction version/i.test((e as Error)?.message ?? '')) return 'skip' as const;
+        if (isUnsupportedVersion(e)) return 'unreadable' as const;
       }
       if (attempt >= retries) return 'fail' as const;
       await new Promise((r) => setTimeout(r, 1500 * 2 ** attempt));

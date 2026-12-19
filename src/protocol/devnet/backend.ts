@@ -15,12 +15,14 @@ const client = new LanternClient(connect(RPC_ENDPOINT), idl, DEPLOYMENT);
 
 /* ── Snapshot, with the event cache persisted per network and program ── */
 
-// Mainnet and devnet share the program address, so the network is part of the key.
-// v2: events carry their transaction signature (explorer links). A v1 cache has none, so history is
-// read once more from the chain and the old entry is dropped.
-const CACHE_KEY = `lantern-${NETWORK}-cache-v2:${DEPLOYMENT.programId}`;
+// Mainnet and devnet share the program address, so the network is part of the key. Each version
+// reads history once more from the chain and drops the older entries:
+// v2: events carry their transaction signature (explorer links).
+// v3: history reads version 1 transactions, which v2 passed over (a v2 cache may lack their events),
+//     and lists any it still can't read (`unreadable`).
+const CACHE_KEY = `lantern-${NETWORK}-cache-v3:${DEPLOYMENT.programId}`;
 try {
-  localStorage.removeItem(`lantern-${NETWORK}-cache-v1:${DEPLOYMENT.programId}`);
+  for (const old of ['v1', 'v2']) localStorage.removeItem(`lantern-${NETWORK}-cache-${old}:${DEPLOYMENT.programId}`);
 } catch {
   // No storage: nothing to clean up.
 }
