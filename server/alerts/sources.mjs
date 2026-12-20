@@ -1,7 +1,8 @@
 /**
  * Which alerts the webhook posts. Each source takes one Helius enhanced transaction and returns the
- * Telegram messages (HTML) it produces: new markets and vault milestones always, presale buys while
- * the presale is on and its wallet address is set (src/config/presale.ts).
+ * Telegram messages it produces ({ kind, html, buttons }): new markets, vault milestones, deposits and
+ * trades always, presale buys while the presale is live and its wallet address is set
+ * (src/config/presale.ts).
  */
 import { marketAlerts } from './markets.mjs';
 import { presaleAlerts } from './presale.mjs';
@@ -22,12 +23,12 @@ export async function presaleSource({ decodeBase58, getBalance }) {
     wallet: lib.PRESALE_WALLET_ADDRESS,
     minLamports: lib.MIN_LAMPORTS,
     maxLamports: lib.MAX_LAMPORTS,
-    hardCapLamports: lib.HARD_CAP_LAMPORTS,
-    softCapLamports: lib.SOFT_CAP_LAMPORTS,
     model: lib.PRESALE_MODEL,
     tokensPerSol: cfg.TOKENS_PER_SOL,
     isLive: (ms) => sound && lib.presaleStatus(ms) === 'live',
     allocationTokens: (lamports, total) => lib.allocationTokens(lamports, total),
+    // The page's two stages: the soft cap (initial target), then up to the hard cap.
+    milestone: (raised) => lib.presaleMilestone(raised),
     formatSol: (lamports, decimals) => lib.formatSol(lamports, decimals),
     formatTokens: (n) => fmtNumber(Math.floor(n)),
     decodeBase58,

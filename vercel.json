@@ -19,6 +19,7 @@
     },
     { "source": "/m/:id", "destination": "/api/m/:id" },
     { "source": "/sitemap.xml", "destination": "/api/sitemap" },
+    { "source": "/api/telegram-webhook", "destination": "/api/helius-webhook" },
     {
       "source": "/markets/:slug",
       "has": [{ "type": "header", "key": "user-agent", "value": ".*(Googlebot|Google-InspectionTool|bingbot|DuckDuckBot|Applebot|YandexBot|Baiduspider|Slurp|PetalBot|SeznamBot|Qwantify).*" }],

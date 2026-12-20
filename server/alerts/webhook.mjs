@@ -1,9 +1,11 @@
 /**
- * POST /api/telegram-webhook: Helius Enhanced Transaction webhooks (Solana mainnet) → alerts in the
- * Lantern Telegram group. Stateless and database-free.
+ * POST /api/helius-webhook: Helius Enhanced Transaction webhooks (Solana mainnet) → alerts in the
+ * Lantern Telegram group. Stateless and database-free. (The old address, /api/telegram-webhook, is
+ * rewritten here by vercel.json.)
  *
  * Security: Helius sends the "Authentication Header" set on the webhook as the Authorization header;
- * it must equal HELIUS_WEBHOOK_SECRET, or the request gets 401 and nothing is posted.
+ * it must equal HELIUS_WEBHOOK_SECRET, or the request gets 401 and nothing is posted. With no secret
+ * set, every request is refused.
  *
  * Reliability: always answers 200 once the request is authenticated (Helius retries non-2xx, which
  * would repost alerts), logs failures, and skips signatures this warm instance has already handled.
@@ -39,7 +41,9 @@ const remember = (sig) => {
  */
 export async function handleTelegramWebhook(request, deps = {}) {
   if (request.method !== 'POST') return json(405, { error: 'POST only' });
-  if (!authorized(request.headers.get('authorization') ?? '', setting('HELIUS_WEBHOOK_SECRET'))) return json(401, { error: 'unauthorized' });
+  const secret = setting('HELIUS_WEBHOOK_SECRET');
+  if (!secret) console.error('[alerts] HELIUS_WEBHOOK_SECRET is not set: every request is refused');
+  if (!authorized(request.headers.get('authorization') ?? '', secret)) return json(401, { error: 'unauthorized' });
   if (!deps.send && !telegramConfigured()) {
     console.error('[alerts] TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID not set');
     return json(200, { ok: false, reason: 'telegram not configured' });
@@ -68,8 +72,8 @@ export async function handleTelegramWebhook(request, deps = {}) {
         failures.push(`${sig}: ${e?.message ?? e}`);
       }
     }
-    for (const html of messages) {
-      const r = await send(html);
+    for (const message of messages) {
+      const r = await send(message);
       if (r.ok) posted++;
       else failures.push(`${sig}: telegram: ${r.description}`);
     }

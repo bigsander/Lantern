@@ -103,20 +103,47 @@ Link previews don't run JavaScript, so market links get their card from the serv
 - **Rendering:** satori lays the card out as SVG and resvg turns it into PNG (about 45 KB, 0.2 s once warm). satori can't read woff2, so `server/fonts` holds TTF copies of the site's own fonts, made by `node scripts/card-fonts.mjs` (rerun it only if the fonts change). Questions get smaller type as they get longer and are clamped to 3 or 4 lines, so the odds bar always stays in frame.
 - **Absolute URLs:** previews need them. The server uses `SITE_URL` if set, else the request's host. The static pages' share tags use `SITE_URL`, else Vercel's production domain.
 
-## Telegram alerts
+## Telegram alerts and bot
 
-`/api/telegram-webhook` posts to the Lantern Telegram group when something happens on-chain. It keeps no database: Helius calls it with each confirmed transaction, and everything an alert needs comes from that transaction and the accounts it touched.
+Two Vercel Functions, both stateless (no database), with their logic in `server/alerts/` (plain Node ESM) and tests in `npm run test:alerts`:
 
-- **New market proposed:** the question, the vault target, where vault shares start, the Yes price trading opens at, when funding ends, and a link to back it.
-- **New presale contribution** (once `PRESALE_WALLET_ADDRESS` is set in `src/config/presale.ts`): SOL sent into the presale wallet while the presale is live, counted the way the /presale page counts it (System transfers into the wallet; nothing from the wallet itself; nothing under `MIN_CONTRIBUTION_SOL`). It shows the amount, the sender, the estimated $LANTERN from the page's own maths (`src/lib/presale.ts`), progress to `HARD_CAP_SOL` from the wallet's balance, where it stands against `SOFT_CAP_SOL` (or that it was reached), and links to Solscan and /presale.
-- **Almost funded (75% and 90%)** and **Vault funded: trading is live (100%):** one alert per line crossed. The `Funded` event carries the vault total after the deposit and the deposit itself, so "before" is total − deposit: an alert fires when before < line ≤ after. If one deposit crosses two lines, only the higher one is posted. Prices come from the same curve as the app, at that event's total.
+- **`/api/helius-webhook`**: Helius calls it with each confirmed transaction and it posts alerts to the Lantern Telegram group. (The old address, `/api/telegram-webhook`, is forwarded to it by [vercel.json](vercel.json), so an older Helius setup keeps working.)
+- **`/api/telegram-bot`**: Telegram calls it with each message to the bot and it answers commands in the same chat and topic.
+
+**Alerts:**
+
+- **New presale contribution:** SOL sent into the presale wallet while the presale is live, counted the way the /presale page counts it (System transfers into the wallet; nothing from the wallet itself; nothing under `MIN_CONTRIBUTION_SOL`). It shows the amount, the estimated $LANTERN from the page's own maths (`src/lib/presale.ts`, capped at the per-wallet maximum), the sender, and the progress in the page's two stages: toward the soft cap (the 100 SOL initial target), then from it toward the hard cap. "Raised" is the wallet's balance, the same number the page shows.
+- **New market proposed:** the question, the vault target, where vault shares start, the Yes price trading opens at, when funding ends.
+- **Almost funded (75% and 90%)** and **Vault funded: trading is live (100%):** one alert per line crossed. The `Funded` event carries the vault total after the deposit and the deposit itself, so "before" is total − deposit: an alert fires when before < line ≤ after.
+- **Vault backed** (a deposit that didn't cross a line) and **trades** (Yes/No bought or sold, with the odds after it): from `MIN_ALERT_USDC` up, 10 USDC by default. On a buy the amount is what the trader paid, fee included; on a sell what they received.
+
+Every alert has link buttons (the market or the presale page, and the transaction on Solscan). Numbers come from the program's own events and accounts, read from the server-side mainnet RPC.
+
+**Bot commands:** `/presale` (status, raised in SOL and the stage, rate, wallet limits, deadline, vault address), `/stats` (presale raised, markets live and funding, the trading fee split), `/markets`, `/ping` (shows the chat and topic id, for setting up), `/help`.
+
+**Settings** (Vercel → Settings → Environment Variables, Production; then redeploy):
+
+| Variable | Needed | What it is |
+|---|---|---|
+| `HELIUS_WEBHOOK_SECRET` | yes | A long random string you make up. Helius must send it as the Authorization header. Without it every alert request is refused. |
+| `TELEGRAM_WEBHOOK_SECRET` | yes, for the bot | Another long random string (letters, digits, `_` and `-` only). Given to Telegram's `setWebhook` as `secret_token`. Without it every bot request is refused. |
+| `TELEGRAM_BOT_TOKEN` | yes | The bot's token from @BotFather. |
+| `TELEGRAM_CHAT_ID` | yes | The group's id (`-100…`). Use `/ping` in the group to see it. |
+| `TELEGRAM_THREAD_ID` | no | The forum topic alerts go to. |
+| `TG_TOPIC_PRESALE`, `TG_TOPIC_MARKETS` | no | Separate topics for presale and market alerts (else `TELEGRAM_THREAD_ID`). |
+| `TG_PRESALE_BANNER_URL`, `TG_MARKET_BANNER_URL` | no | An https image posted with each presale or market alert. If Telegram can't fetch it, the alert posts as text. |
+| `MIN_ALERT_USDC` | no | The smallest deposit or trade with its own alert, in USDC (default 10). |
+| `HELIUS_RPC_URL` | no | A server-side mainnet RPC for the reads (else `LANTERN_MAINNET_RPC`, else the app's RPC). Never sent to browsers. |
+
+The presale's wallet, caps, rate and dates are not settings here: they come from `src/config/presale.ts`, so the alerts, the bot and the page always agree.
 
 **Set up:**
 
-1. In Vercel → Settings → Environment Variables (Production), set `HELIUS_WEBHOOK_SECRET` (a long random string you make up), `TELEGRAM_BOT_TOKEN` (from @BotFather), `TELEGRAM_CHAT_ID` (the group's id, `-100…`) and, to post in one topic, `TELEGRAM_THREAD_ID`. The bot must be a member of the group, allowed to post in that topic. Redeploy.
-2. In the Helius dashboard → Webhooks → New webhook: URL `https://lanternmarkets.fun/api/telegram-webhook`, type **Enhanced**, network **mainnet**, transaction types **Any**, account addresses: the Lantern program, `BkyvEtoqaE78fG3hpSiMbUf6rBka7ZkTw6GHkQBjXkgY`, and, for presale alerts, the presale wallet address (the same one as in `src/config/presale.ts`). Under Authentication header, put the same value as `HELIUS_WEBHOOK_SECRET`.
+1. Set the variables above and redeploy. The bot must be a member of the group, allowed to post in the topics used.
+2. Helius dashboard → Webhooks → New webhook: URL `https://lanternmarkets.fun/api/helius-webhook`, type **Enhanced**, network **mainnet**, transaction types **Any**, account addresses: the Lantern program, `BkyvEtoqaE78fG3hpSiMbUf6rBka7ZkTw6GHkQBjXkgY`, and the presale wallet (the address in `src/config/presale.ts`). Authentication header: the same value as `HELIUS_WEBHOOK_SECRET`.
+3. Point the bot at its function, once, with the same secret as `TELEGRAM_WEBHOOK_SECRET`: `https://api.telegram.org/bot<token>/setWebhook?url=https://lanternmarkets.fun/api/telegram-bot&secret_token=<secret>&allowed_updates=["message"]`. `getWebhookInfo` shows whether Telegram's calls succeed.
 
-**How it behaves:** without the right `Authorization` header it answers 401 and posts nothing. Failed transactions are skipped. Helius's payload has no program logs, so the function reads the transaction and the market account from the server-side mainnet RPC (`HELIUS_RPC_URL` if set, else `LANTERN_MAINNET_RPC`, else the app's RPC). The presale alert loads `src/config/presale.ts` and `src/lib/presale.ts` as TypeScript (Node's type stripping, Node 22.18 or later); if they ever fail to load, the error is logged and the market alerts carry on. A repeat delivery of the same transaction is skipped while the function instance is warm; after a cold start a Helius retry could post twice, which is the cost of keeping no storage. Messages use Telegram's HTML mode, with questions escaped and link previews off. Code: `server/alerts/` (pure formatting and threshold maths in `format.mjs`, the alerts in `markets.mjs` and `presale.mjs`, the request handling in `webhook.mjs`); tests: `npm run test:alerts`.
+**How it behaves:** without the right secret either function answers 401 and posts nothing. Once a request is authenticated it always answers 200 (Helius and Telegram resend anything else, which would post twice) and logs failures. Failed transactions are skipped. Helius's payload has no program logs, so the alerts read the transaction and the market account from the RPC. The presale settings and maths load as TypeScript (Node's type stripping, Node 22.18 or later); if they ever fail to load, the error is logged and the market alerts carry on. A repeat delivery of the same transaction is skipped while the function instance is warm; after a cold start a Helius retry could post twice, which is the cost of keeping no storage. Messages use Telegram's HTML mode with text escaped and link previews off. Code: `format.mjs` (formatting and threshold maths), `markets.mjs` and `presale.mjs` (the alerts), `telegram.mjs` (posting: topics, banners, buttons), `webhook.mjs` and `bot.mjs` (the two functions).
 
 ## Analytics
 

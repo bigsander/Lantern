@@ -41,11 +41,12 @@ const deps = (over = {}) => ({
   wallet: WALLET,
   minLamports: lib.solToLamports(0.1),
   maxLamports: 10n * SOL,
-  hardCapLamports: 200n * SOL,
   model: 'fixed_rate',
   tokensPerSol: 100_000,
   isLive: () => true,
   allocationTokens: (l, total) => lib.allocationTokens(l, total, 'fixed_rate'),
+  // The page's stages with a 100 SOL soft cap and a 600 SOL hard cap.
+  milestone: (raised) => lib.presaleMilestone(raised, 100n * SOL, 600n * SOL),
   formatSol: (l, d) => lib.formatSol(l, d),
   formatTokens: (n) => fmtNumber(Math.floor(n)),
   decodeBase58: bs58.decode,
@@ -53,25 +54,37 @@ const deps = (over = {}) => ({
   ...over,
 });
 
-test('a contribution: amount, estimated $LANTERN, short sender, progress to the hard cap, links', async () => {
-  const [msg, ...rest] = await presaleAlerts({ signature: 'Sig123', timestamp: 1_800_000_000, instructions: [transfer(BUYER, WALLET, (5n * SOL) / 2n)] }, deps());
+test('a contribution: amount, estimated $LANTERN, short sender, the page\'s stage progress, buttons', async () => {
+  const [alert, ...rest] = await presaleAlerts({ signature: 'Sig123', timestamp: 1_800_000_000, instructions: [transfer(BUYER, WALLET, (5n * SOL) / 2n)] }, deps());
   assert.equal(rest.length, 0);
-  assert.match(msg, /^<b>New presale contribution<\/b>/);
-  assert.match(msg, /<b>2\.5 SOL<\/b> from Buye…111a/);
-  assert.match(msg, /Estimated allocation: 250,000 \$LANTERN at 100,000 per SOL/);
-  assert.match(msg, /▰▰▱▱▱▱▱▱▱▱ {2}50 \/ 200 SOL — 25%/);
-  assert.doesNotMatch(msg, /Soft cap/, 'no soft cap given: no soft-cap line');
-  assert.match(msg, /href="https:\/\/solscan\.io\/tx\/Sig123"/);
-  assert.match(msg, /href="https:\/\/lanternmarkets\.fun\/presale"/);
+  assert.equal(alert.kind, 'presale');
+  const msg = alert.html;
+  assert.match(msg, /^🔥 <b>New presale contribution: \$LANTERN<\/b>/);
+  assert.match(msg, /<b>Sent:<\/b> 2\.5 SOL/);
+  assert.match(msg, /<b>Estimated:<\/b> 250,000 \$LANTERN at 100,000 per SOL/);
+  assert.match(msg, /<code>Buye…111a<\/code>/);
+  assert.match(msg, /<b>Progress:<\/b> ▰▰▰▰▰▱▱▱▱▱ 50% of the 100 SOL initial target/);
+  assert.match(msg, /<b>Raised:<\/b> 50 SOL/);
+  assert.match(msg, /<b>Remaining:<\/b> 50 SOL to 100 SOL/);
+  assert.doesNotMatch(msg, /USDC/);
+  assert.deepEqual(alert.buttons, [
+    { text: 'Join Presale', url: 'https://lanternmarkets.fun/presale' },
+    { text: 'View on Solscan', url: 'https://solscan.io/tx/Sig123' },
+  ]);
 });
 
-test('with a soft cap: progress toward it, then that it was reached', async () => {
+test('past the soft cap: the extended stage toward the hard cap, then the hard cap reached', async () => {
   const buy = { signature: 's', timestamp: 1_800_000_000, instructions: [transfer(BUYER, WALLET, SOL)] };
-  const [under] = await presaleAlerts(buy, deps({ softCapLamports: 100n * SOL, hardCapLamports: 600n * SOL, getBalance: async () => 50n * SOL }));
-  assert.match(under, /50 \/ 600 SOL — 8\.3%/);
-  assert.match(under, /\nSoft cap: 50 \/ 100 SOL\n/);
-  const [over] = await presaleAlerts(buy, deps({ softCapLamports: 100n * SOL, hardCapLamports: 600n * SOL, getBalance: async () => 100n * SOL }));
-  assert.match(over, /\nSoft cap of 100 SOL reached\n/);
+  const [low] = await presaleAlerts(buy, deps({ getBalance: async () => SOL / 1000n }));
+  assert.match(low.html, /0% of the 100 SOL initial target/);
+  assert.match(low.html, /<b>Raised:<\/b> 0\.001 SOL/, 'the same 3 decimals as the page');
+  const [ext] = await presaleAlerts(buy, deps({ getBalance: async () => 150n * SOL }));
+  assert.match(ext.html, /▰▱▱▱▱▱▱▱▱▱ 10% of the 100–600 SOL extended stage/);
+  assert.match(ext.html, /<b>Remaining:<\/b> 450 SOL to the hard cap/);
+  assert.match(ext.html, /Initial milestone achieved/);
+  const [full] = await presaleAlerts(buy, deps({ getBalance: async () => 600n * SOL }));
+  assert.match(full.html, /Hard cap reached/);
+  assert.doesNotMatch(full.html, /Remaining/);
 });
 
 test('dust, outgoing transfers and SOL outside the presale window post nothing', async () => {
@@ -84,18 +97,18 @@ test('dust, outgoing transfers and SOL outside the presale window post nothing',
 });
 
 test('if the balance read fails the alert still posts, without a progress line', async () => {
-  const [msg] = await presaleAlerts({ signature: 's', instructions: [transfer(BUYER, WALLET, SOL)] }, deps({ getBalance: async () => { throw new Error('rpc down'); } }));
-  assert.match(msg, /<b>1 SOL<\/b>/);
-  assert.doesNotMatch(msg, /▰|▱/);
+  const [{ html: msg }] = await presaleAlerts({ signature: 's', instructions: [transfer(BUYER, WALLET, SOL)] }, deps({ getBalance: async () => { throw new Error('rpc down'); } }));
+  assert.match(msg, /<b>Sent:<\/b> 1 SOL/);
+  assert.doesNotMatch(msg, /▰|▱|Raised/);
 });
 
 test('a transfer over the per-wallet maximum: the estimate stops at the maximum, the rest is refundable', async () => {
-  const [msg] = await presaleAlerts({ signature: 's', timestamp: 1_800_000_000, instructions: [transfer(BUYER, WALLET, 25n * SOL)] }, deps());
-  assert.match(msg, /<b>25 SOL<\/b>/);
-  assert.match(msg, /Estimated allocation: 1,000,000 \$LANTERN at 100,000 per SOL/);
+  const [{ html: msg }] = await presaleAlerts({ signature: 's', timestamp: 1_800_000_000, instructions: [transfer(BUYER, WALLET, 25n * SOL)] }, deps());
+  assert.match(msg, /<b>Sent:<\/b> 25 SOL/);
+  assert.match(msg, /<b>Estimated:<\/b> 1,000,000 \$LANTERN at 100,000 per SOL/);
   assert.match(msg, /Up to 10 SOL per wallet counts; the rest is refundable\./);
   const [plain] = await presaleAlerts({ signature: 's', timestamp: 1_800_000_000, instructions: [transfer(BUYER, WALLET, 10n * SOL)] }, deps());
-  assert.doesNotMatch(plain, /refundable/, 'exactly the maximum is fine');
+  assert.doesNotMatch(plain.html, /refundable/, 'exactly the maximum is fine');
 });
 
 test('the real settings: no alerts unless PRESALE_STATUS is live and the settings pass the checks', async () => {

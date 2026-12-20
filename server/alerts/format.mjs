@@ -8,6 +8,9 @@ export function escapeHtml(text) {
   return String(text ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
+/** The site's address for links: SITE_URL (or VITE_SITE_URL), else lanternmarkets.fun. */
+export const site = () => (process.env.SITE_URL || process.env.VITE_SITE_URL || 'https://lanternmarkets.fun').replace(/\/+$/, '');
+
 /** "AbCd…WxYz" for a base58 address. */
 export const shortAddress = (a) => (a && a.length > 10 ? `${a.slice(0, 4)}…${a.slice(-4)}` : String(a ?? ''));
 
