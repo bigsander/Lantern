@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router';
-import { ArrowRight, Coins, X } from 'lucide-react';
+import { ArrowRight, Coins, PauseCircle, X } from 'lucide-react';
 import { LANTERN_MINT, LANTERN_SYMBOL } from '../config/lanternToken';
-import { PRESALE_END_ISO, PRESALE_START_ISO, TOKEN_LAUNCH_DATE, TOKENS_PER_SOL } from '../config/presale';
-import { PRESALE_END_MS, PRESALE_START_MS } from '../lib/presale';
+import { PRESALE_END_ISO, PRESALE_REOPENS_ON, PRESALE_START_ISO, TOKEN_LAUNCH_DATE, TOKENS_PER_SOL } from '../config/presale';
+import { PRESALE_END_MS, PRESALE_START_MS, reopeningText } from '../lib/presale';
 import { usePresaleStatus } from '../lib/usePresaleStatus';
 import { Icon } from './Icon';
 import { LanternUtilityModal, REBATE_PITCH } from './LanternUtility';
@@ -15,6 +15,9 @@ import { LanternUtilityModal, REBATE_PITCH } from './LanternUtility';
 const TOKEN_KEY = `lantern-token-banner:${LANTERN_MINT || 'soon'}`;
 const UPCOMING_KEY = `lantern-presale-banner:upcoming:${PRESALE_START_ISO || 'tba'}`;
 const LIVE_KEY = `lantern-presale-banner:live:${PRESALE_END_ISO}`;
+const PAUSED_KEY = `lantern-presale-banner:paused:${PRESALE_REOPENS_ON || 'tba'}`;
+/** Pages that already say the presale is paused (the home hero, /presale, /roadmap): no banner there. */
+const PAUSE_SAID = ['/', '/presale', '/roadmap'];
 
 /** "31 Dec" and "19:00", in UTC like the rest of the presale's times. */
 const dayUtc = (ms: number) => new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
@@ -47,20 +50,39 @@ function useHidden(key: string): [boolean, () => void] {
  * The slim announcement under the header, following the presale (src/config/presale.ts):
  *  - live: the presale is open, with the rate, the closing day and the launch, and "Join Presale";
  *  - upcoming: when it opens, with a link to /presale;
+ *  - paused: temporarily paused on the website, the reopening day, and a link to the roadmap;
  *  - otherwise (closed, or switched off): $LANTERN, the USDC-only promise and the holder rebate.
  * The presale banners stay off /presale itself, which already says all of it.
  */
 export function TokenBanner() {
   const presale = usePresaleStatus();
   const { pathname } = useLocation();
-  const kind = presale === 'live' || presale === 'upcoming' ? presale : 'token';
-  const [hidden, hide] = useHidden(kind === 'live' ? LIVE_KEY : kind === 'upcoming' ? UPCOMING_KEY : TOKEN_KEY);
+  const kind = presale === 'live' || presale === 'upcoming' || presale === 'paused' ? presale : 'token';
+  const [hidden, hide] = useHidden(kind === 'live' ? LIVE_KEY : kind === 'upcoming' ? UPCOMING_KEY : kind === 'paused' ? PAUSED_KEY : TOKEN_KEY);
   const [open, setOpen] = useState(false);
   const close = (
     <button type="button" className="icon-btn" aria-label={kind === 'token' ? `Hide the ${LANTERN_SYMBOL} banner` : 'Hide the presale banner'} onClick={hide}>
       <Icon as={X} />
     </button>
   );
+
+  if (kind === 'paused') {
+    if (hidden || PAUSE_SAID.includes(pathname)) return null;
+    return (
+      <div className="net-banner token-banner presale-banner is-paused" role="region" aria-label={`${LANTERN_SYMBOL} presale`}>
+        <div className="container net-banner-inner">
+          <Icon as={PauseCircle} />
+          <p>
+            <strong>{LANTERN_SYMBOL} presale temporarily paused</strong>
+            <span> · {reopeningText()}</span>
+            <span className="banner-long"> · We’re focusing on the product, transparency and the community.</span>
+          </p>
+          <Link to="/roadmap" className="banner-cta">See the roadmap <Icon as={ArrowRight} /></Link>
+          {close}
+        </div>
+      </div>
+    );
+  }
 
   if (kind !== 'token') {
     if (hidden || pathname === '/presale') return null;

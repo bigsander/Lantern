@@ -6,6 +6,7 @@ import './styles/tokens.css';
 import './styles/base.css';
 import './styles/components.css';
 import './styles/pages.css';
+import './styles/home.css';
 // Winter edition, active only between the dates in src/config/season.ts. Remove this line to drop it.
 import './styles/season.css';
 import { Toaster } from './components/Toaster';
@@ -13,6 +14,8 @@ import { LanternWalletProvider } from './wallet/WalletContext';
 import { AppShell } from './components/shell';
 import LandingPage from './pages/LandingPage';
 import { PRESALE_ENABLED } from './config/presale';
+import { PREVIEW_TOOLS } from './config';
+import { overridePresaleStatus } from './lib/presale';
 import { initAnalytics, track } from './lib/analytics';
 import { previousVisit } from './lib/watchlist';
 import { applySeason } from './lib/season';
@@ -34,6 +37,20 @@ window.addEventListener('vite:preloadError', (event) => {
   window.location.reload();
 });
 
+// Preview builds only (dev servers, e2e): ?presale=upcoming|live|paused|ended shows the site in that
+// presale state for the rest of the visit, whatever src/config/presale.ts says. Production ignores it.
+if (PREVIEW_TOOLS) {
+  const key = 'lantern-presale-override';
+  let state = new URLSearchParams(window.location.search).get('presale');
+  try {
+    if (state) sessionStorage.setItem(key, state);
+    else state = sessionStorage.getItem(key);
+  } catch {
+    // No storage: only this page load uses it.
+  }
+  if (state && ['upcoming', 'live', 'paused', 'ended'].includes(state)) overridePresaleStatus(state);
+}
+
 // Home loads with the first bundle; every other page loads its own code on demand.
 const MarketsPage = lazy(() => import('./pages/MarketsPage'));
 const MarketDetailPage = lazy(() => import('./pages/MarketDetailPage'));
@@ -47,6 +64,7 @@ const HowItWorksPage = lazy(() => import('./pages/StaticPages').then((m) => ({ d
 const NotFoundPage = lazy(() => import('./pages/StaticPages').then((m) => ({ default: m.NotFoundPage })));
 const TermsPage = lazy(() => import('./pages/StaticPages').then((m) => ({ default: m.TermsPage })));
 const PresalePage = lazy(() => import('./pages/PresalePage'));
+const RoadmapPage = lazy(() => import('./pages/RoadmapPage'));
 const PrivacyPage = lazy(() => import('./pages/StaticPages').then((m) => ({ default: m.PrivacyPage })));
 
 // Product analytics, if a provider is configured (src/lib/analytics.ts); nothing loads otherwise.
@@ -76,6 +94,7 @@ createRoot(document.getElementById('root')!).render(
             <Route path="propose" element={<ProposePage />} />
             <Route path="portfolio" element={<PortfolioPage />} />
             <Route path="leaderboard" element={<LeaderboardPage />} />
+            <Route path="roadmap" element={<RoadmapPage />} />
             {PRESALE_ENABLED && <Route path="presale" element={<PresalePage />} />}
             <Route path="wallet/:address" element={<WalletPage />} />
             <Route path="how-it-works" element={<HowItWorksPage />} />

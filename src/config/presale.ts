@@ -43,9 +43,8 @@ export const PRESALE_SQUADS_MULTISIG = 'DwLQuxzsXXo79T64EL8VDvvwq7jZLmPCwFazEPEY
 /** Public Squads page for the multisig, linked next to the presale address. */
 export const PRESALE_SQUADS_URL = 'https://app.squads.so/squads/33YZP94x5pmKTTqSUgrJDVp2QnXsnUsaP1rDGaLF9Rpe';
 /**
- * How the vault is controlled, shown as a badge next to the address.
- * ⚠️ On 19 Dec 2026 the multisig on mainnet was still 2-of-2 (two members, threshold 2): add the third
- * member in Squads before this label goes live. The admin panel's readiness check compares the two.
+ * How the vault is controlled, shown as a badge next to the address. Checked on mainnet on 20 Dec 2026:
+ * threshold 2, three members who can vote. The home page reads it live; the admin panel compares the two.
  */
 export const PRESALE_MULTISIG_LABEL = '2-of-3 Squads Multisig';
 
@@ -56,9 +55,28 @@ export const PRESALE_ENABLED = true;
  * 'upcoming': page visible, contributions locked (opens by itself at PRESALE_START_ISO, if set).
  * 'live': open for contributions from PRESALE_START_ISO (if set; before it the page shows the presale
  *   as upcoming, with a countdown) until PRESALE_END_ISO.
+ * 'paused': an emergency switch, not in use: the website stops taking contributions (the page stays up as
+ *   an information page, Telegram presale alerts stop) until set back to 'live'. Website only: the vault
+ *   is an ordinary Squads vault and can still receive SOL sent to it directly; the snapshot refunds what
+ *   arrives inside a pause listed in PRESALE_PAUSES (the config checks require an open one while paused).
  * 'ended': closed. The page also counts as ended once PRESALE_END_ISO has passed.
  */
-export const PRESALE_STATUS: 'upcoming' | 'live' | 'ended' = 'live';
+export const PRESALE_STATUS: 'upcoming' | 'live' | 'paused' | 'ended' = 'live';
+
+/**
+ * Only used while PRESALE_STATUS is 'paused': the day the presale would reopen, as YYYY-MM-DD (shown
+ * as a date, never a countdown). '' = none announced. Not the development update date: that is
+ * NEXT_DEV_UPDATE in src/content/roadmap.ts, which never touches the presale.
+ */
+export const PRESALE_REOPENS_ON = '';
+
+/**
+ * Every pause the presale has had, as UTC ISO times (from / until, until '' = still paused). SOL that
+ * reaches the vault inside one isn't a contribution: the snapshot lists it for a refund (reason
+ * 'during_pause'), and it uses up neither that wallet's maximum nor the hard cap. Empty: the presale has
+ * been live without a pause since it opened on 19 Dec 2026, so every transfer in the window counts.
+ */
+export const PRESALE_PAUSES: readonly { from: string; until: string }[] = [];
 
 /** When contributions open (ISO 8601, UTC): 19 Dec 2026, 20:00 CET. '' = as soon as PRESALE_STATUS is 'live'. */
 export const PRESALE_START_ISO = '2026-12-19T19:00:00Z';

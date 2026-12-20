@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { SourceChip } from '../components/market';
 import { Coins, Gauge, Layers, Rocket } from 'lucide-react';
 import { api } from '../data/api';
 import { useAsync } from '../lib/useAsync';
@@ -48,9 +49,9 @@ const TOKEN = [
     icon: Coins, title: 'Weekly fee rebate',
     body: `${REBATE_PITCH} Three tiers by balance; it comes out of the protocol’s part, never the LPs’.`,
   },
-  { icon: Gauge, title: 'Lower trading fees', body: `Staking tiers cut the trade fee from ${fmtPct(TRADE_FEE, 1)} to 1.25% or 1.0%. The discount comes out of the protocol’s part, never the LPs’.` },
+  { icon: Gauge, title: 'Lower trading fees', body: `Planned, not built yet: staking tiers that cut the trade fee from ${fmtPct(TRADE_FEE, 1)} to 1.25% or 1.0%. The discount comes out of the protocol’s part, never the LPs’.` },
   { icon: Rocket, title: 'Early LP access', body: `Holders of ${fmtTokens(EARLY_LP_MIN_BALANCE)}+ ${LANTERN_SYMBOL} are marked Early LP on vaults being funded. Planned: a short holder-only window when each vault opens, with a per-wallet cap so no one can take the cheapest shares wholesale.` },
-  { icon: Layers, title: 'LP boost', body: 'Part of the protocol’s fees is paid on top to LPs who also stake, so other LPs aren’t diluted.' },
+  { icon: Layers, title: 'LP boost', body: 'Planned, not built yet: part of the protocol’s fees paid on top to LPs who also stake, so other LPs aren’t diluted.' },
 ];
 
 export default function VaultPage() {
@@ -63,6 +64,10 @@ export default function VaultPage() {
   const rows = res.data ?? [];
   // Totals are on-chain only: sample vaults (config: INCLUDE_SEED_MARKETS_ON_MAINNET) are listed, never counted.
   const real = rows.filter((r) => !r.sample);
+  // Sample vaults are kept apart: on-chain vaults by default, demo ones only on request.
+  const [showDemo, setShowDemo] = useState(false);
+  const demoCount = rows.length - real.length;
+  const shown = showDemo ? rows : real;
   const open = real.filter((r) => r.stage === 'trading' || r.stage === 'resolving' || r.stage === 'funding');
   const total = open.reduce((a, r) => a + r.size, 0);
   const fees = real.reduce((a, r) => a + r.lpFees, 0);
@@ -71,7 +76,7 @@ export default function VaultPage() {
     <div className="container page">
       <PageIntro
         title="Vaults"
-        lede="Every market has its own USDC vault. Backers fund it on a curve, it takes the other side of every trade, and at settlement it pays out by formula. Nobody, including us, can move a vault’s funds."
+        lede="Every market has its own USDC vault. Backers fund it on a curve, it takes the other side of every trade, and at settlement it pays out by formula: there’s no admin withdrawal. Only an upgrade of the program could change those rules."
       />
       <EarlyLpStatus />
       <StatRow label="Vault totals" mobileCols={2} loading={res.status === 'loading'} items={[
@@ -85,18 +90,23 @@ export default function VaultPage() {
 
       <section aria-labelledby="all-title" className="vault-section">
         <h2 id="all-title" className="section-title">All vaults</h2>
-        {rows.length > real.length && <p className="page-note mono">Vaults marked Sample show how Lantern works. They aren’t on-chain and aren’t counted in the totals.</p>}
+        {demoCount > 0 && (
+          <p className="page-note">
+            {showDemo ? 'Vaults marked Demo are simulated: not on Solana, no real money, and never counted in the totals.' : `Showing on-chain vaults only (${real.length}).`}{' '}
+            <button type="button" className="link-btn" onClick={() => setShowDemo(!showDemo)}>{showDemo ? 'Hide demo vaults' : `Show ${demoCount} demo vaults`}</button>
+          </p>
+        )}
         {res.status === 'error' ? <ErrorState title="Couldn’t load vaults" error={res.error} onRetry={res.reload} />
           : res.status === 'loading' ? <div className="table-wrap" aria-busy="true"><Skeleton w="100%" h={180} /></div>
-          : !rows.length ? <EmptyState title="No vaults yet" action={<Link to="/propose" className="btn btn-primary">Propose a market</Link>}>Each proposed market opens a vault. Propose one to start.</EmptyState>
+          : !shown.length ? <EmptyState title="No vaults yet" action={<Link to="/propose" className="btn btn-primary">Propose a market</Link>}>Each proposed market opens a vault. Propose one to start.</EmptyState>
           : (
             <div className="table-wrap">
               <table className="data-table">
                 <thead><tr><th scope="col">Market</th><th scope="col" className="num">Vault</th><th scope="col" className="num">LP fees</th><th scope="col" className="num">LP value now</th><th scope="col" className="num">Backers</th><th scope="col" className="num">Volume</th></tr></thead>
                 <tbody>
-                  {rows.map((r) => (
+                  {shown.map((r) => (
                     <tr key={r.marketId}>
-                      <td data-label="Market"><Link to={`/markets/${r.marketId}`} className="row-link">{r.question}</Link> <StageBadge stage={r.stage} />{r.sample && <> <span className="test-chip">Sample</span></>}</td>
+                      <td data-label="Market"><Link to={`/markets/${r.marketId}`} className="row-link">{r.question}</Link> <StageBadge stage={r.stage} /> <SourceChip sample={r.sample} /></td>
                       <td data-label="Vault" className="num mono">{fmtUsdc(r.size)}</td>
                       <td data-label="LP fees" className="num mono">{fmtUsdc(r.lpFees, 2)}</td>
                       <td data-label="LP value now" className="num mono">{r.stage === 'funding' ? '–' : fmtUsdc(r.value)}</td>
@@ -117,7 +127,9 @@ export default function VaultPage() {
           <li><b>Trading opens at the target.</b> The vault turns every USDC into one Yes and one No, and sells them to traders. It holds whichever side traders don’t.</li>
           <li><b>You earn {fmtPct(LP_FEE_SHARE)} of trading fees.</b> That’s {fmtPct(TRADE_FEE * LP_FEE_SHARE, 1)} of every trade, kept in the vault for its backers.</li>
           <li><b>You can lose.</b> The vault is the counterparty, so if traders are right more often than the fees cover, vault shares end up worth less than you paid.</li>
-          <li><b>Settlement is a formula.</b> Your claim is your share of what the vault holds after winners are paid. If funding fails, you get back exactly what you put in.</li>
+          <li><b>Settlement is a formula.</b> Your claim is your share of what the vault holds after winners are paid. If funding fails, you get back exactly what you put in. Once trading opens, a stake stays in the vault until the market settles.</li>
+          <li><b>Money leaves a vault only by formula.</b> The program has no admin withdrawal: USDC leaves only as refunds, sales, merges, redemptions, backer and bond claims to whoever is owed them, plus the protocol’s {fmtPct(TRADE_FEE * (1 - LP_FEE_SHARE), 1)} fee to the treasury, and each move is checked against everything the vault owes. That’s the published source; the deployed build hasn’t been independently verified or audited.</li>
+          <li><b>The rules can still change by upgrade.</b> Settings changes only apply to markets proposed afterwards, but the program’s upgrade authority can replace the program itself, rules included. <Link to="/how-it-works#control">Who controls what</Link></li>
         </ol>
       </section>
 

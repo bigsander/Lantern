@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { toast } from 'sonner';
-import { AlertTriangle, CheckCircle2, Copy, ExternalLink, Info, Lock, RefreshCw, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CalendarDays, Copy, ExternalLink, Info, Lock, Map as MapIcon, PauseCircle, RefreshCw, ShieldCheck } from 'lucide-react';
 import { EXPLORER_ACCOUNT_URL, EXPLORER_NAME, EXPLORER_TX_URL, IS_DEVNET, ON_CHAIN, PREVIEW_TOOLS } from '../config';
 import {
   HARD_CAP_SOL, MAX_CONTRIBUTION_SOL, MAX_TOTAL_SUPPLY, MIN_CONTRIBUTION_SOL, PRESALE_END_ISO, PRESALE_MODEL, PRESALE_MULTISIG_LABEL,
@@ -9,8 +9,8 @@ import {
   TOKENS_PER_SOL, TOTAL_PRESALE_TOKENS,
 } from '../config/presale';
 import {
-  allocationTokens, checkContribution, configProblems, FIXED_RATE_MAX_TOKENS, formatSol, HARD_CAP_LAMPORTS, isPresaleAddressSet,
-  mintPlanAt, parseSol, PRESALE_END_MS, PRESALE_PRICE_LAMPORTS, PRESALE_START_MS, shownPresaleStatus, SOFT_CAP_LAMPORTS, type MintPlan,
+  allocationTokens, checkContribution, configProblems, FIXED_RATE_MAX_TOKENS, formatSol, isPresaleAddressSet,
+  mintPlanAt, parseSol, PRESALE_END_MS, PRESALE_PRICE_LAMPORTS, PRESALE_START_MS, presaleMilestone, reopeningText, shownPresaleStatus, type MintPlan,
   type PresaleStatus,
 } from '../lib/presale';
 import {
@@ -25,6 +25,8 @@ import { Icon } from '../components/Icon';
 import { Address } from '../components/Address';
 import { QrCode } from '../components/QrCode';
 import { SocialLinks } from '../components/SocialLinks';
+import { PresaleMilestone } from '../components/PresaleMilestone';
+import { AUDIT, DOCS_PATH, GITHUB_URL, PENDING_DISCLOSURES } from '../content/transparency';
 import { RelTime } from '../components/RelTime';
 import { TxLink } from '../components/TxLink';
 import { copyWithToast } from '../lib/clipboard';
@@ -41,15 +43,13 @@ import { refreshNow } from '../protocol/store';
 
 const QUICK = ['0.5', '1', '2', '5'];
 const fixedRate = PRESALE_MODEL === 'fixed_rate';
-const STATUS_LABEL: Record<PresaleStatus, string> = { live: 'Live', upcoming: 'Upcoming', ended: 'Ended' };
+const STATUS_LABEL: Record<PresaleStatus, string> = { live: 'Live', upcoming: 'Upcoming', paused: 'Paused', ended: 'Ended' };
 
 type Load<T> = { status: 'idle' | 'loading' | 'ok' | 'error'; value?: T; error?: string };
 
 /* The 60 / 30 / 10 mint at the two caps, from the same maths as the snapshot (src/lib/presale.ts mintPlan). */
 const AT_SOFT_CAP = mintPlanAt(SOFT_CAP_SOL);
 const AT_HARD_CAP = mintPlanAt(HARD_CAP_SOL);
-/** Where the soft cap sits on the progress bar, in % of the hard cap. */
-const SOFT_CAP_PCT = (SOFT_CAP_SOL / HARD_CAP_SOL) * 100;
 /** "0.000012" SOL from lamports per token. */
 const solPrice = (lamports: number) => (lamports / 1e9).toFixed(9).replace(/0+$/, '');
 /** Whole tokens from raw units (6 decimals); "≈" when the floored amount has a fraction. */
@@ -110,6 +110,7 @@ function Countdown({ status, now }: { status: PresaleStatus; now: number }) {
   const target = status === 'live' ? PRESALE_END_MS : status === 'upcoming' && Number.isFinite(PRESALE_START_MS) ? PRESALE_START_MS : NaN;
   if (status === 'ended')
     return <p className="presale-countdown"><span className="muted">Closed</span> <b>{Number.isFinite(PRESALE_END_MS) ? fmtDate(PRESALE_END_ISO) : ''}</b></p>;
+  if (status === 'paused') return <p className="presale-countdown"><span className="muted">Temporarily paused</span> <b>{reopeningText(now)}</b></p>;
   if (!Number.isFinite(target)) return <p className="presale-countdown"><span className="muted">Opening soon</span></p>;
   const left = Math.max(0, Math.floor((target - now) / 1000));
   const parts: [number, string][] = [[Math.floor(left / 86_400), 'd'], [Math.floor((left % 86_400) / 3_600), 'h'], [Math.floor((left % 3_600) / 60), 'm'], [left % 60, 's']];
@@ -188,8 +189,7 @@ export default function PresalePage() {
   const connected = w.status === 'connected' && w.address ? w.address : null;
   const mine = useContribution(reads ? connected : null);
   const raised = account.value?.lamports ?? null;
-  const pct = raised == null ? 0 : Math.min(100, Number((raised * 10_000n) / HARD_CAP_LAMPORTS) / 100);
-  const softCapReached = raised != null && raised >= SOFT_CAP_LAMPORTS;
+  const stage = raised == null ? null : presaleMilestone(raised).stage;
 
   return (
     <div className="container page presale-page">
@@ -199,12 +199,15 @@ export default function PresalePage() {
             {LANTERN_SYMBOL} Presale <span className={`presale-badge is-${status}`}>{status === 'live' && <span className="live-dot" aria-hidden />}{STATUS_LABEL[status]}</span>
           </h1>
           <p className="lede">
-            Send SOL from your own wallet. Every contribution is a public transfer on Solana, and {LANTERN_SYMBOL} goes to the wallet that sent it.
+            {status === 'paused'
+              ? <>Temporarily paused on this website. When it’s open, every contribution is a public transfer on Solana, and {LANTERN_SYMBOL} goes to the wallet that sent it.</>
+              : <>Send SOL from your own wallet. Every contribution is a public transfer on Solana, and {LANTERN_SYMBOL} goes to the wallet that sent it.</>}
           </p>
         </div>
         <Countdown status={status} now={now} />
       </header>
 
+      {status === 'paused' && <PausedNotice now={now} />}
       {status === 'upcoming' && (
         <div className="presale-locked" role="status">
           <Icon as={Lock} size="md" />
@@ -238,7 +241,7 @@ export default function PresalePage() {
 
       <section className="card presale-progress" aria-labelledby="raised-title">
         <div className="presale-progress-head">
-          <h2 id="raised-title" className="section-title">Raised</h2>
+          <h2 id="raised-title" className="section-title">Fundraising progress</h2>
           {reads && (
             <span className="presale-updated">
               {account.value && <span className="muted">Updated <RelTime iso={new Date(account.value.at).toISOString()} /></span>}
@@ -248,26 +251,12 @@ export default function PresalePage() {
             </span>
           )}
         </div>
-        <p className="presale-raised">
-          <b className="mono">{raised == null ? (account.status === 'loading' ? '…' : '–') : formatSol(raised, 3)}</b> SOL
-          <span className="muted"> of {formatSol(HARD_CAP_LAMPORTS)} SOL hard cap</span>
-          {softCapReached && <span className="presale-softcap-badge"><Icon as={CheckCircle2} /> Soft Cap Reached — Launch Guaranteed</span>}
-          <span className="presale-pct mono">{raised == null ? '' : fmtPct(pct / 100, pct > 0 && pct < 10 ? 1 : 0)}</span>
-        </p>
-        <div className="presale-track-wrap">
-          <div className="funding-track presale-track" role="progressbar" aria-label="SOL raised of the hard cap" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pct)}
-            aria-valuetext={`${raised == null ? 'Not read yet' : `${formatSol(raised, 3)} SOL`} of the ${HARD_CAP_SOL} SOL hard cap; soft cap ${SOFT_CAP_SOL} SOL${softCapReached ? ', reached' : ''}`}>
-            <span style={{ width: `${pct}%` }} />
-          </div>
-          <span className={`presale-softcap-mark${softCapReached ? ' is-reached' : ''}`} style={{ left: `${SOFT_CAP_PCT}%` }} aria-hidden />
-        </div>
-        <div className="presale-caps">
-          <span className="presale-cap-label" style={{ marginLeft: `calc(${SOFT_CAP_PCT}% - 2px)` }}>Soft cap <b className="mono">{SOFT_CAP_SOL}</b> SOL</span>
-          <span className="presale-cap-label">Hard cap <b className="mono">{fmtTokens(HARD_CAP_SOL)}</b> SOL</span>
-        </div>
+        <PresaleMilestone raised={raised} loading={account.status === 'loading'} status={status} now={now} />
         <p className="field-hint">
           {account.status === 'error' ? account.error
-            : reads ? (status === 'live' ? 'The presale vault’s SOL balance, read from Solana.' : 'The presale vault’s SOL balance, read from Solana. Contributions only count while the presale is live.')
+            : reads ? (status === 'live' ? 'The presale vault’s SOL balance, read from Solana.'
+              : status === 'paused' ? 'The presale vault’s current SOL balance, read from Solana: everything ever sent to it, whether or not the snapshot counts it as a contribution.'
+              : 'The presale vault’s SOL balance, read from Solana. Contributions only count while the presale is live.')
             : addressSet ? 'Read from Solana on the live site.' : 'Shown once the presale wallet is published.'}
         </p>
         <div className="presale-wallet-row">
@@ -285,6 +274,8 @@ export default function PresalePage() {
             <dl className="presale-terms">
               <Metric label="Sale model">{fixedRate ? 'Fixed rate' : 'Pro rata'}</Metric>
               <Metric label="Rate">{fixedRate ? <>1 SOL = <b className="mono">{fmtTokens(TOKENS_PER_SOL)}</b> {LANTERN_SYMBOL}</> : <>Shared by each wallet’s part of all eligible SOL</>}</Metric>
+              <Metric label="Token price"><b className="mono">{PRESALE_PRICE}</b> SOL per {LANTERN_SYMBOL}</Metric>
+              <Metric label="Current stage">{stage == null ? '–' : stage === 'initial' ? <>Initial target ({SOFT_CAP_SOL} SOL)</> : stage === 'extended' ? <>Extended target (up to {fmtTokens(HARD_CAP_SOL)} SOL)</> : 'Hard cap reached'}</Metric>
               <Metric label="Soft cap"><b className="mono">{fmtTokens(SOFT_CAP_SOL)}</b> SOL <span className="muted">(below it, all refunded)</span></Metric>
               <Metric label="Hard cap"><b className="mono">{fmtTokens(HARD_CAP_SOL)}</b> SOL <span className="muted">(never raised)</span></Metric>
               <Metric label="Presale allocation"><b className="mono">{fmtTokens(TOTAL_PRESALE_TOKENS)}</b> {LANTERN_SYMBOL}{fixedRate && FIXED_RATE_MAX_TOKENS === TOTAL_PRESALE_TOKENS && <span className="muted"> (hard cap × rate)</span>}</Metric>
@@ -292,14 +283,20 @@ export default function PresalePage() {
               <Metric label="Launch price"><b className="mono">{LAUNCH_PRICE}</b> SOL <span className="muted">(+{fmtPct(LAUNCH_PREMIUM, 0)})</span></Metric>
               <Metric label="Per wallet"><b className="mono">{MIN_CONTRIBUTION_SOL}</b> – <b className="mono">{MAX_CONTRIBUTION_SOL}</b> SOL</Metric>
               <Metric label="Custody">{PRESALE_MULTISIG_LABEL}</Metric>
-              <Metric label="Token launch">{TOKEN_LAUNCH_DATE} <span className="muted">(after the final snapshot)</span></Metric>
+              <Metric label="Token launch (TGE)">{TOKEN_LAUNCH_DATE} <span className="muted">(after the final snapshot)</span></Metric>
+              <Metric label="Claim">Nothing to claim: sent to the contributing wallet at launch</Metric>
+              <Metric label="Vesting">None for presale tokens</Metric>
+              <Metric label="Team allocation">None in the published split</Metric>
+              <Metric label="Use of funds">{RAISED_SOL_SPLIT_PCT.liquidity}% liquidity pool · {RAISED_SOL_SPLIT_PCT.promotion}% promotion, marketing &amp; reserve</Metric>
+              <Metric label="Liquidity lock">{PENDING_DISCLOSURES.liquidityLock ?? <span className="muted">Not published yet</span>}</Metric>
+              <Metric label="Promotion tokens release">{PENDING_DISCLOSURES.promotionVesting ?? <span className="muted">Not published yet</span>}</Metric>
             </dl>
           </section>
           <section className="card" aria-labelledby="dist-title">
             <h2 id="dist-title" className="section-title">How it works</h2>
             <ol className="facts">
               <li><b>Send SOL directly to the presale vault</b>, a dedicated {PRESALE_MULTISIG_LABEL} vault, from Phantom, Solflare or another self-custody wallet while the presale is live.</li>
-              <li><b>A snapshot of the vault’s on-chain history</b>, taken when the presale closes or the hard cap fills, records every eligible sending wallet. SOL under the minimum, above a wallet’s maximum, past the hard cap or outside the presale window is listed for a refund to the wallet that sent it. If less than {SOFT_CAP_SOL} SOL is eligible when the presale ends, every contribution is refunded.</li>
+              <li><b>A snapshot of the vault’s on-chain history</b>, taken when the presale closes or the hard cap fills, records every eligible sending wallet. SOL under the minimum, above a wallet’s maximum, past the hard cap, outside the presale window or sent while the presale was paused is listed for a refund to the wallet that sent it. If less than {SOFT_CAP_SOL} SOL is eligible when the presale ends, every contribution is refunded.</li>
               <li><b>{LANTERN_SYMBOL} is distributed directly to the sending wallets</b> at TGE (the token launch, on {TOKEN_LAUNCH_DATE} once the final snapshot has been verified), {fixedRate ? `at ${fmtTokens(TOKENS_PER_SOL)} per eligible SOL` : 'split by each wallet’s share of all eligible SOL'}.</li>
             </ol>
             <div className="presale-follow">
@@ -321,7 +318,9 @@ export default function PresalePage() {
       </div>
 
       <Tokenomics />
+      <PresaleVerify />
       <PresaleFaq />
+      <p className="presale-roadmap-link"><Icon as={MapIcon} /> <span>Lantern’s plan for the product, transparency and the community: <Link to="/roadmap">the road ahead</Link>.</span></p>
 
       <p className="presale-risk">
         <Icon as={Info} />
@@ -387,6 +386,58 @@ function Tokenomics() {
   );
 }
 
+/** The top of the page while the presale is paused on the website: why, when, and what that does and doesn't mean. */
+function PausedNotice({ now }: { now: number }) {
+  return (
+    <section className="presale-pause" aria-labelledby="pause-title">
+      <p className="section-kicker">The next phase starts here</p>
+      <h2 id="pause-title">Lantern is preparing for its next phase.</h2>
+      <p className="presale-pause-text">
+        Lantern’s presale is temporarily paused while we focus on improving the platform, strengthening transparency, and preparing the next stage of community growth.
+      </p>
+      <p className="presale-reopen"><Icon as={CalendarDays} /> <b>{reopeningText(now)}</b></p>
+      <p className="presale-pause-scope">
+        The pause applies to this website: there’s no way to contribute here until the presale reopens. It isn’t an on-chain switch. The presale has no smart contract,
+        and its Squads vault can still receive SOL sent to it directly. Anything that arrives during the pause isn’t a contribution: the snapshot lists it for a refund
+        to the wallet that sent it, so please wait for the reopening. The terms, the token information and the other rules below are unchanged.
+      </p>
+      <div className="presale-pause-actions">
+        <Link to="/roadmap" className="btn btn-primary">Explore the roadmap <Icon as={ArrowRight} /></Link>
+        <a href="#terms-title" className="btn btn-ghost">Read the presale terms</a>
+      </div>
+    </section>
+  );
+}
+
+/** How to check the presale yourself, and what happens after a contribution, step by step. */
+function PresaleVerify() {
+  return (
+    <section className="card presale-verify" aria-labelledby="verify-title">
+      <h2 id="verify-title" className="section-title">Verify the presale</h2>
+      <div className="presale-verify-grid">
+        <dl className="presale-terms">
+          <Metric label="Presale vault"><a href={EXPLORER_ACCOUNT_URL(PRESALE_WALLET_ADDRESS)} target="_blank" rel="noopener noreferrer">{shortAddress(PRESALE_WALLET_ADDRESS)} on {EXPLORER_NAME} <Icon as={ExternalLink} /></a></Metric>
+          <Metric label="Multisig"><a href={PRESALE_SQUADS_URL} target="_blank" rel="noopener noreferrer">{PRESALE_MULTISIG_LABEL} on Squads <Icon as={ExternalLink} /></a></Metric>
+          <Metric label="Presale smart contract">None: contributions are plain SOL transfers to the vault. The caps and rate are applied by the snapshot, not enforced on-chain.</Metric>
+          <Metric label="Snapshot script"><a href={`${GITHUB_URL}/blob/main/scripts/presale-snapshot.mjs`} target="_blank" rel="noopener noreferrer">Public on GitHub <Icon as={ExternalLink} /></a>: anyone can re-run it against the vault</Metric>
+          <Metric label="Security audit">{AUDIT ? <a href={AUDIT.reportUrl} target="_blank" rel="noopener noreferrer">{AUDIT.firm}, {AUDIT.date} <Icon as={ExternalLink} /></a> : <>Independent security audit: <b>Not yet completed</b></>}</Metric>
+          <Metric label="Documentation"><Link to={DOCS_PATH}>How Lantern works</Link> · <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer">Source on GitHub <Icon as={ExternalLink} /></a></Metric>
+        </dl>
+        <div>
+          <h3 className="presale-verify-sub">After you send</h3>
+          <ol className="facts">
+            <li><b>Your transfer is public at once</b>: it shows in the vault’s history on {EXPLORER_NAME}, and under Your contribution here.</li>
+            <li><b>The presale closes on {fmtDate(PRESALE_END_ISO)}</b>, or earlier if the {fmtTokens(HARD_CAP_SOL)} SOL hard cap fills.</li>
+            <li><b>The snapshot</b> reads the vault’s whole history and lists each wallet’s eligible SOL, its {LANTERN_SYMBOL} and any refund, with the reason.</li>
+            <li><b>At launch ({TOKEN_LAUNCH_DATE})</b> {LANTERN_SYMBOL} is minted once and sent by the team, from the snapshot, to each contributing wallet. Refunds go back from the multisig, which needs its signers’ approval.</li>
+            <li><b>Below {SOFT_CAP_SOL} SOL</b> eligible at the close, nothing is minted and every contribution is refunded.</li>
+          </ol>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function PresaleFaq() {
   const mid = mintPlanAt(300);
   const tier = (i: number) => LANTERN_TIERS[i];
@@ -448,7 +499,8 @@ function ContributeBox({ status, problems, account, mine, raised }: {
   const estimate = lamports > 0n ? allocationTokens(lamports, fixedRate ? 0n : (raised ?? 0n) + lamports) : 0;
 
   const blocked =
-    !ON_CHAIN ? 'Sending is off in the preview build'
+    status === 'paused' ? 'The presale is temporarily paused'
+    : !ON_CHAIN ? 'Sending is off in the preview build'
     : !addressSet || problems ? 'The presale isn’t open yet'
     : status === 'upcoming' ? 'The presale hasn’t opened yet'
     : status === 'ended' ? 'The presale has ended'
@@ -486,6 +538,26 @@ function ContributeBox({ status, problems, account, mine, raised }: {
       refreshNow().catch(() => {});
     }
   };
+
+  if (status === 'paused') {
+    return (
+      <section className="panel presale-buy" aria-labelledby="buy-title">
+        <h2 id="buy-title" className="panel-title">Contribute</h2>
+        <div className="presale-paused-box" role="status">
+          <Icon as={PauseCircle} size="md" />
+          <div>
+            <p><b>Contributions are paused on this website.</b> {reopeningText()}.</p>
+            <p>Until the presale reopens there’s no send button, presale address or QR code here.</p>
+          </div>
+        </div>
+        <p className="field-hint">
+          The pause is on this website only. The presale vault is an ordinary Squads vault on Solana, so SOL sent to it directly still arrives,
+          but it isn’t a contribution: the snapshot lists it for a refund to the wallet that sent it. Please wait for the reopening.
+        </p>
+        <Link to="/roadmap" className="btn btn-secondary">See what we’re building <Icon as={ArrowRight} /></Link>
+      </section>
+    );
+  }
 
   return (
     <section className="panel presale-buy" aria-labelledby="buy-title">

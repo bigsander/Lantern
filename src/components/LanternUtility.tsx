@@ -9,6 +9,7 @@ import {
 import { fmtPct, fmtUsdc } from '../lib/format';
 import { useLanternBalance, type LanternBalance } from '../lib/useLanternBalance';
 import { usePresaleStatus } from '../lib/usePresaleStatus';
+import { reopeningText } from '../lib/presale';
 import { useLanternWallet } from '../wallet/WalletContext';
 import { Address } from './Address';
 import { Icon } from './Icon';
@@ -62,6 +63,12 @@ function Status({ b, onClose }: { b: LanternBalance; onClose: () => void }) {
           Your balance and tier show here once {LANTERN_SYMBOL} is live. Until then, any token calling itself {LANTERN_SYMBOL} isn’t ours.
         </p>
         {/* This panel is about using the token; the way to get it before launch is the presale page. */}
+        {presale === 'paused' && (
+          <p className="lantern-status-text lantern-presale">
+            {`The ${LANTERN_SYMBOL} presale is temporarily paused. ${reopeningText()}.`}
+            <Link to="/roadmap" onClick={onClose}>See the roadmap <Icon as={ArrowRight} /></Link>
+          </p>
+        )}
         {(presale === 'live' || presale === 'upcoming') && (
           <p className="lantern-status-text lantern-presale">
             {presale === 'live' && <span className="live-indicator" aria-hidden />}

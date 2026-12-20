@@ -42,16 +42,17 @@ const NAV = [
   { to: '/propose', label: 'Propose' },
   { to: '/portfolio', label: 'Portfolio' },
   { to: '/leaderboard', label: 'Leaderboard' },
+  { to: '/roadmap', label: 'Roadmap' },
 ];
 
 /**
- * The main links, plus "Presale" while the presale is upcoming or live (with a green dot while it's
- * live). On phones the row scrolls sideways when the links don't fit: Presale comes first there, the
- * edges fade where there's more to see, and the current page's link is kept in view.
+ * The main links, plus "Presale" last while the presale is upcoming, live or paused (with a green dot
+ * only while it's live). On phones the row scrolls sideways: a live presale's link comes first there,
+ * the edges fade where there's more to see, and the current page's link is kept in view.
  */
 export function MainNav() {
   const presale = usePresaleStatus();
-  const showPresale = presale === 'live' || presale === 'upcoming';
+  const showPresale = presale === 'live' || presale === 'upcoming' || presale === 'paused';
   const ref = useRef<HTMLElement>(null);
   const [more, setMore] = useState({ before: false, after: false });
   const { pathname } = useLocation();
@@ -85,7 +86,7 @@ export function MainNav() {
   }, [pathname, showPresale]);
 
   return (
-    <nav ref={ref} className={`main-nav${showPresale ? ' has-presale' : ''}${more.before ? ' more-before' : ''}${more.after ? ' more-after' : ''}`} aria-label="Main">
+    <nav ref={ref} className={`main-nav has-presale${presale === 'live' ? ' presale-live' : ''}${more.before ? ' more-before' : ''}${more.after ? ' more-after' : ''}`} aria-label="Main">
       {NAV.map((n) => (
         <NavLink key={n.to} to={n.to} className={({ isActive }) => `nav-link${isActive ? ' is-active' : ''}`}>
           {n.label}
@@ -94,11 +95,12 @@ export function MainNav() {
       {showPresale && (
         <NavLink
           to="/presale" className={({ isActive }) => `nav-link nav-presale${isActive ? ' is-active' : ''}`}
-          title={presale === 'live' ? `The ${LANTERN_SYMBOL} presale is live` : `The ${LANTERN_SYMBOL} presale opens soon`}
+          title={presale === 'live' ? `The ${LANTERN_SYMBOL} presale is live` : presale === 'paused' ? `The ${LANTERN_SYMBOL} presale is temporarily paused` : `The ${LANTERN_SYMBOL} presale opens soon`}
         >
           {presale === 'live' && <span className="live-indicator" aria-hidden />}
           Presale
           {presale === 'live' && <span className="sr-only"> (live now)</span>}
+          {presale === 'paused' && <span className="sr-only"> (paused)</span>}
         </NavLink>
       )}
     </nav>

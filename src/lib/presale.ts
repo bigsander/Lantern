@@ -5,7 +5,7 @@
  */
 import {
   HARD_CAP_SOL, MAX_CONTRIBUTION_SOL, MAX_TOTAL_SUPPLY, MIN_CONTRIBUTION_SOL, PRESALE_ADDRESS_PLACEHOLDER, PRESALE_END_ISO, PRESALE_ENABLED,
-  PRESALE_MODEL, PRESALE_SQUADS_MULTISIG, PRESALE_SQUADS_URL, PRESALE_START_ISO, PRESALE_STATUS, PRESALE_WALLET_ADDRESS,
+  PRESALE_MODEL, PRESALE_PAUSES, PRESALE_SQUADS_MULTISIG, PRESALE_SQUADS_URL, PRESALE_REOPENS_ON, PRESALE_START_ISO, PRESALE_STATUS, PRESALE_WALLET_ADDRESS,
   RAISED_SOL_SPLIT_PCT, SOFT_CAP_SOL, SUPPLY_SPLIT_PCT, TOKENS_PER_SOL, TOTAL_PRESALE_TOKENS,
 } from '../config/presale.ts';
 
@@ -79,11 +79,18 @@ export function formatUnits(units: bigint, decimals: number): string {
 export const isPresaleAddressSet = (address = PRESALE_WALLET_ADDRESS) =>
   address !== PRESALE_ADDRESS_PLACEHOLDER && BASE58.test(address);
 
-export type PresaleStatus = 'upcoming' | 'live' | 'ended';
+export type PresaleStatus = 'upcoming' | 'live' | 'paused' | 'ended';
 
 const time = (iso: string) => (iso ? Date.parse(iso) : NaN);
 export const PRESALE_START_MS = time(PRESALE_START_ISO);
 export const PRESALE_END_MS = time(PRESALE_END_ISO);
+
+/** A pause, in ms: from (inclusive) until (exclusive); untilMs NaN = still paused. */
+export interface PauseWindow { fromMs: number; untilMs: number }
+export const PRESALE_PAUSE_WINDOWS: PauseWindow[] = PRESALE_PAUSES.map((p) => ({ fromMs: time(p.from), untilMs: time(p.until) }));
+/** Whether `ms` falls inside one of the pauses. */
+export const inPause = (ms: number, pauses: readonly PauseWindow[] = PRESALE_PAUSE_WINDOWS) =>
+  pauses.some((p) => Number.isFinite(p.fromMs) && ms >= p.fromMs && (!Number.isFinite(p.untilMs) || ms < p.untilMs));
 
 /**
  * The status at `now` for a configured status and window (NaN = not set). The clock moves it on: it
@@ -93,13 +100,45 @@ export const PRESALE_END_MS = time(PRESALE_END_ISO);
 export function presaleStatusAt(status: string, startMs: number, endMs: number, now: number): PresaleStatus {
   if (status === 'ended') return 'ended';
   if (Number.isFinite(endMs) && now >= endMs) return 'ended';
+  // A pause is lifted by hand (PRESALE_STATUS back to 'live'), never by the clock.
+  if (status === 'paused') return 'paused';
   if (Number.isFinite(startMs) && now < startMs) return 'upcoming';
   if (status === 'live') return 'live';
   return Number.isFinite(startMs) ? 'live' : 'upcoming';
 }
 
+/**
+ * Preview builds only (dev servers, e2e tests): a stand-in for PRESALE_STATUS, so every presale state can
+ * be shown and tested whatever the config says. Set from ?presale= in src/main.tsx when PREVIEW_TOOLS is on;
+ * never set in production builds, the server or scripts.
+ */
+let statusOverride: string | null = null;
+export const overridePresaleStatus = (status: string | null) => {
+  statusOverride = status;
+};
+
 /** The status right now, from src/config/presale.ts. */
-export const presaleStatus = (now = Date.now()): PresaleStatus => presaleStatusAt(PRESALE_STATUS, PRESALE_START_MS, PRESALE_END_MS, now);
+export const presaleStatus = (now = Date.now()): PresaleStatus => presaleStatusAt(statusOverride ?? PRESALE_STATUS, PRESALE_START_MS, PRESALE_END_MS, now);
+
+const DAY_MS = 86_400_000;
+/** "22 December 2026" from a YYYY-MM-DD day, read in UTC so it's the same day everywhere. */
+export function formatDay(day: string): string {
+  const ms = Date.parse(`${day}T00:00:00Z`);
+  return Number.isFinite(ms) && /^\d{4}-\d{2}-\d{2}$/.test(day)
+    ? new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })
+    : '';
+}
+
+/**
+ * The reopening line shown while paused: "Opening on 22 December 2026" until that day is over (UTC),
+ * then "Reopening date to be confirmed", so the site never shows a passed date as a plan. No time of
+ * day is ever shown: none has been announced.
+ */
+export function reopeningText(now = Date.now(), day = PRESALE_REOPENS_ON): string {
+  const start = Date.parse(`${day}T00:00:00Z`);
+  if (!formatDay(day) || !Number.isFinite(start)) return 'Reopening date to be announced';
+  return now >= start + DAY_MS ? 'Reopening date to be confirmed' : `Opening on ${formatDay(day)}`;
+}
 
 /**
  * The status the site shows (the /presale page, the header link, the banner): presaleStatus, except
@@ -132,6 +171,10 @@ export const PROTECTED_ADDRESSES: Readonly<Record<string, string>> = {
 export interface PresaleConfigInput {
   walletAddress: string;
   status: string;
+  /** While paused: the planned reopening day (YYYY-MM-DD), or ''. */
+  reopensOn?: string;
+  /** Every pause (PRESALE_PAUSES): from / until as ISO times, until '' = still paused. */
+  pauses?: readonly { from: string; until: string }[];
   startIso: string;
   endIso: string;
   model: string;
@@ -151,7 +194,7 @@ export interface PresaleConfigInput {
 
 /** The configuration in src/config/presale.ts. */
 export const CURRENT_CONFIG: PresaleConfigInput = {
-  walletAddress: PRESALE_WALLET_ADDRESS, status: PRESALE_STATUS, startIso: PRESALE_START_ISO, endIso: PRESALE_END_ISO,
+  walletAddress: PRESALE_WALLET_ADDRESS, status: PRESALE_STATUS, reopensOn: PRESALE_REOPENS_ON, pauses: PRESALE_PAUSES, startIso: PRESALE_START_ISO, endIso: PRESALE_END_ISO,
   model: PRESALE_MODEL, tokensPerSol: TOKENS_PER_SOL, totalTokens: TOTAL_PRESALE_TOKENS, hardCapSol: HARD_CAP_SOL,
   minSol: MIN_CONTRIBUTION_SOL, maxSol: MAX_CONTRIBUTION_SOL, squadsMultisig: PRESALE_SQUADS_MULTISIG, squadsUrl: PRESALE_SQUADS_URL,
   softCapSol: SOFT_CAP_SOL, maxTotalSupply: MAX_TOTAL_SUPPLY, supplySplit: SUPPLY_SPLIT_PCT, solSplit: RAISED_SOL_SPLIT_PCT,
@@ -167,7 +210,16 @@ export function configProblemsFor(c: PresaleConfigInput): string[] {
   if (!isPresaleAddressSet(c.walletAddress)) out.push('PRESALE_WALLET_ADDRESS is still the placeholder (or isn’t a Solana address).');
   else if (PROTECTED_ADDRESSES[c.walletAddress]) out.push(`PRESALE_WALLET_ADDRESS is ${PROTECTED_ADDRESSES[c.walletAddress]}, not a dedicated presale wallet.`);
   else if (c.squadsMultisig && c.walletAddress === c.squadsMultisig) out.push('PRESALE_WALLET_ADDRESS is the Squads multisig account itself: use its vault address.');
-  if (!['upcoming', 'live', 'ended'].includes(c.status)) out.push('PRESALE_STATUS must be upcoming, live or ended.');
+  if (!['upcoming', 'live', 'paused', 'ended'].includes(c.status)) out.push('PRESALE_STATUS must be upcoming, live, paused or ended.');
+  if (c.reopensOn && !formatDay(c.reopensOn)) out.push('PRESALE_REOPENS_ON must be a date as YYYY-MM-DD, or empty.');
+  if (c.pauses) {
+    const open = c.pauses.filter((p) => !p.until);
+    if (c.pauses.some((p) => !Number.isFinite(time(p.from)) || (p.until && !(time(p.until) > time(p.from)))))
+      out.push('PRESALE_PAUSES: each pause needs a valid from time, and an until time after it (or \'\' while still paused).');
+    if (open.length > 1) out.push('PRESALE_PAUSES: only one pause can be open (until \'\').');
+    if (c.status === 'paused' && !open.length) out.push('PRESALE_STATUS is \'paused\' but PRESALE_PAUSES has no open pause: SOL sent during this pause wouldn’t be refunded.');
+    if ((c.status === 'live' || c.status === 'upcoming') && open.length) out.push('PRESALE_PAUSES still has an open pause: set its until to the moment contributions reopen.');
+  }
   if (!Number.isFinite(endMs)) out.push('PRESALE_END_ISO isn’t a valid date.');
   if (c.startIso && !Number.isFinite(startMs)) out.push('PRESALE_START_ISO isn’t a valid date.');
   if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs <= startMs) out.push('PRESALE_END_ISO must be after PRESALE_START_ISO.');
@@ -257,6 +309,33 @@ export const mintPlanAt = (sol: number, decimals = 6): MintPlan => {
 
 /** The presale price, in lamports per whole $LANTERN (1 SOL / TOKENS_PER_SOL). */
 export const PRESALE_PRICE_LAMPORTS = 1e9 / TOKENS_PER_SOL;
+
+/**
+ * The two fundraising stages the site shows, from the caps in src/config/presale.ts (the only source):
+ * - initial: progress toward SOFT_CAP_SOL, the initial target (below it at the close, all refunded);
+ * - extended: past the soft cap, progress from it toward HARD_CAP_SOL (the bar starts at the soft cap);
+ * - full: the hard cap is reached.
+ * Contributions are accepted up to the hard cap the whole time: the stages are how progress is shown,
+ * not a gate. `raised` is lamports (the vault's balance on the site).
+ */
+export interface MilestoneView {
+  stage: 'initial' | 'extended' | 'full';
+  /** Where this stage's bar starts and ends, in lamports. */
+  from: bigint;
+  to: bigint;
+  /** Progress within this stage, 0–100. */
+  pct: number;
+  /** SOL still to go to this stage's target, in lamports. */
+  remaining: bigint;
+}
+
+export function presaleMilestone(raised: bigint, soft: bigint = SOFT_CAP_LAMPORTS, hard: bigint = HARD_CAP_LAMPORTS): MilestoneView {
+  const r = raised < 0n ? 0n : raised;
+  const pct = (a: bigint, b: bigint) => (b > 0n ? Math.min(100, Number((a * 10_000n) / b) / 100) : 100);
+  if (r >= hard) return { stage: 'full', from: soft, to: hard, pct: 100, remaining: 0n };
+  if (r >= soft) return { stage: 'extended', from: soft, to: hard, pct: pct(r - soft, hard - soft), remaining: hard - r };
+  return { stage: 'initial', from: 0n, to: soft, pct: pct(r, soft), remaining: soft - r };
+}
 
 export interface ContributionCheck {
   /** Why this amount can't be sent, or null. */
@@ -377,7 +456,7 @@ export function vaultEffects(tx: ParsedTxWithBalances, wallet: string): VaultEff
 /* ── The snapshot: every SOL transfer into the presale wallet, classified in chain order ── */
 
 /** Why some or all of a transfer isn't a contribution (and is owed back to the sender). */
-export type RefundReason = 'under_min' | 'over_wallet_max' | 'over_hard_cap' | 'after_end' | 'before_start' | 'unknown_time' | 'soft_cap_missed';
+export type RefundReason = 'under_min' | 'over_wallet_max' | 'over_hard_cap' | 'after_end' | 'before_start' | 'unknown_time' | 'during_pause' | 'soft_cap_missed';
 
 export interface PresaleRules {
   /** Contributions count from this time (ms); NaN = no start limit. */
@@ -389,12 +468,14 @@ export interface PresaleRules {
   hardCapLamports: bigint;
   /** The minimum for launch; below it at the end, everything is refunded. Absent: no soft cap. */
   softCapLamports?: bigint;
+  /** Pauses: SOL arriving inside one is refunded whole ('during_pause'). Absent: none. */
+  pauses?: readonly PauseWindow[];
 }
 
 /** The rules from src/config/presale.ts. */
 export const presaleRules = (): PresaleRules => ({
   startMs: PRESALE_START_MS, endMs: PRESALE_END_MS, minLamports: MIN_LAMPORTS, maxLamports: MAX_LAMPORTS, hardCapLamports: HARD_CAP_LAMPORTS,
-  softCapLamports: SOFT_CAP_LAMPORTS,
+  softCapLamports: SOFT_CAP_LAMPORTS, pauses: PRESALE_PAUSE_WINDOWS,
 });
 
 /**
@@ -469,6 +550,7 @@ export function classifyContributions(incoming: IncomingTransfer[], rules: Presa
     if (!Number.isFinite(ms)) reasons.push('unknown_time');
     else if (Number.isFinite(rules.startMs) && ms < rules.startMs) reasons.push('before_start');
     else if (Number.isFinite(rules.endMs) && ms >= rules.endMs) reasons.push('after_end');
+    else if (rules.pauses && inPause(ms, rules.pauses)) reasons.push('during_pause');
     else if (t.lamports < rules.minLamports) reasons.push('under_min');
     else {
       const walletRoom = rules.maxLamports > w.eligible ? rules.maxLamports - w.eligible : 0n;

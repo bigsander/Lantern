@@ -8,7 +8,7 @@ import { useDevStates } from '../lib/devState';
 import { fmtCents, fmtCompact, fmtCount, fmtDate, fmtDay, fmtDuration, fmtPct, fmtUsdc, noWidow, relTime } from '../lib/format';
 import { RelTime } from '../components/RelTime';
 import { CurveChart, PriceChart } from '../components/charts';
-import { DeltaText, FundingProgress, OddsBar, fmtFunded, isDevnetFixture } from '../components/market';
+import { DeltaText, FundingProgress, OddsBar, SourceChip, fmtFunded, isDevnetFixture } from '../components/market';
 import { FundPanel, ResolutionPanel, TradePanel } from '../components/panels';
 import { MarketActivity } from '../components/MarketActivity';
 import { EmptyState, ErrorState, SampleMarketActions, SegmentedControl, Skeleton, StageBadge } from '../components/ui';
@@ -458,7 +458,7 @@ export default function MarketDetailPage() {
       <div className="detail-layout">
         <div className="detail-head">
           <Breadcrumb current={m.category} />
-          <div className="detail-badges"><StageBadge stage={m.stage} /><span className="card-cat">{m.category}</span>{m.sample && <span className="test-chip" title="Shown to illustrate how Lantern works: not on-chain">Sample</span>}<WatchButton id={m.id} />{!m.sample && <HeaderShare m={m} />}</div>
+          <div className="detail-badges"><StageBadge stage={m.stage} /><span className="card-cat">{m.category}</span><SourceChip sample={m.sample} /><WatchButton id={m.id} />{!m.sample && <HeaderShare m={m} />}</div>
           <h1 className="detail-title">{noWidow(m.question)}</h1>
           <p className="detail-meta">
             Proposed by <Address address={m.proposer} kind="Proposer address" /> · {m.stage === 'trading' ? <>Closes <RelTime iso={m.closesAt} /></> : m.stage === 'funding' ? <>Funding ends <RelTime iso={m.fundingEndsAt} /></> : m.stage === 'cancelled' ? <>Funding ended <RelTime iso={m.fundingEndsAt} /></> : <>Closed <RelTime iso={m.closesAt} /></>}

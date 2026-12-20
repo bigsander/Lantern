@@ -5,7 +5,7 @@ import {
   HARD_CAP_SOL, MAX_CONTRIBUTION_SOL, MIN_CONTRIBUTION_SOL, PRESALE_END_ISO, PRESALE_MULTISIG_LABEL, PRESALE_START_ISO, PRESALE_STATUS,
   SOFT_CAP_SOL, TOKENS_PER_SOL, TOTAL_PRESALE_TOKENS,
 } from '../../src/config/presale.ts';
-import { configProblems, PRESALE_END_MS, PRESALE_START_MS, presaleStatus, type PresaleStatus, type RefundReason } from '../../src/lib/presale.ts';
+import { configProblems, PRESALE_END_MS, PRESALE_START_MS, presaleStatus, reopeningText, type PresaleStatus, type RefundReason } from '../../src/lib/presale.ts';
 import type { PresaleReport } from '../../src/lib/presaleReport.ts';
 import type { VaultSafety } from '../lib/accounts.ts';
 import { ENV, loadPresale, loadVault } from '../lib/data.ts';
@@ -29,12 +29,12 @@ export function SafetyBadge({ safety }: { safety: VaultSafety | undefined }) {
   return <Pill tone="bad" title={facts}><ShieldAlert size={14} /> Unsafe: program-owned or has data</Pill>;
 }
 
-const STATUS_TONE: Record<PresaleStatus, Tone> = { upcoming: 'muted', live: 'accent', ended: 'muted' };
+const STATUS_TONE: Record<PresaleStatus, Tone> = { upcoming: 'muted', live: 'accent', paused: 'warn', ended: 'muted' };
 const LEDGER_LABEL: Record<LedgerStatus, string> = { valid: 'Valid', partial: 'Partial', refund: 'Refund', outgoing: 'Outgoing' };
 const LEDGER_TONE: Record<LedgerStatus, Tone> = { valid: 'ok', partial: 'warn', refund: 'warn', outgoing: 'bad' };
 const REASON: Record<RefundReason, string> = {
   under_min: 'under min', over_wallet_max: 'over wallet max', over_hard_cap: 'past hard cap',
-  after_end: 'after end', before_start: 'before start', unknown_time: 'no block time', soft_cap_missed: 'soft cap missed',
+  after_end: 'after end', before_start: 'before start', unknown_time: 'no block time', during_pause: 'during a pause', soft_cap_missed: 'soft cap missed',
 };
 const MAX_ROWS = 500;
 
@@ -121,6 +121,7 @@ function PresaleBody({ r, status, now, safety, reading }: { r: PresaleReport; st
         <Kpi label="Status" sub={<>
           {Number.isFinite(target) ? <>{status === 'live' ? 'Ends' : 'Opens'} in <b className="mono">{countdown(target - now)}</b><br /></> : null}
           {status === 'upcoming' && !Number.isFinite(PRESALE_START_MS) ? <>No start time · PRESALE_STATUS = '{PRESALE_STATUS}'<br /></> : null}
+          {status === 'paused' ? <>Paused on the website only · {reopeningText(now)}<br />Direct transfers still arrive; the snapshot refunds them (during_pause).<br /></> : null}
           End {PRESALE_END_ISO}{PRESALE_START_ISO ? <> · start {PRESALE_START_ISO}</> : null}
         </>}>
           <Pill tone={STATUS_TONE[status]}>{status}</Pill>

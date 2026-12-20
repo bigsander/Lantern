@@ -7,11 +7,13 @@ import { useAsync } from '../lib/useAsync';
 import { useLedgerVersion } from '../protocol/store';
 import { useDevStates } from '../lib/devState';
 import { fmtCompact } from '../lib/format';
+import { IS_DEVNET } from '../config';
+import { marketsForView } from '../data/marketSource';
 import { EmptyState, ErrorState, FilterTabs, PageIntro, SearchBar, StatRow } from '../components/ui';
 import { Select } from '../components/Select';
 import { Icon } from '../components/Icon';
 import { usePageMeta } from '../lib/pageMeta';
-import { MarketCard, MarketCardSkeleton, isDevnetFixture, trackSpotlight } from '../components/market';
+import { MarketCard, MarketCardSkeleton, aboutLantern, isDevnetFixture, trackSpotlight } from '../components/market';
 import { LanternMilestones } from '../components/LanternMilestones';
 import { SinceLastVisit } from '../components/SinceLastVisit';
 import { previousVisit, useWatchlist } from '../lib/watchlist';
@@ -59,12 +61,12 @@ function sortMarkets(xs: Market[], key: SortKey) {
 }
 
 /**
- * The market shown big above the grid: the most traded real market, else the fullest one being funded,
- * else the first one listed. On-chain markets come first: a sample is featured only when none qualifies.
+ * The market shown big above the grid: the most traded one trading, else the fullest one being funded.
+ * Never a market about $LANTERN itself or a devnet test market: Lantern is a prediction market, not a
+ * token page, so with no other candidate nothing is featured and the grid starts at once.
  */
 function pickFeatured(visible: Market[]): Market | undefined {
-  const onChain = visible.filter((m) => !m.sample && !isDevnetFixture(m.question));
-  return pickFrom(onChain) ?? pickFrom(visible.filter((m) => m.sample)) ?? visible[0];
+  return pickFrom(visible.filter((m) => !aboutLantern(m) && !isDevnetFixture(m.question)));
 }
 
 function pickFrom(real: Market[]): Market | undefined {
@@ -194,7 +196,12 @@ export default function MarketsPage() {
   useSearchShortcut();
   useSearchTracking(query);
 
-  const all = useMemo(() => markets.data ?? [], [markets.data]);
+  const loaded = useMemo(() => markets.data ?? [], [markets.data]);
+  // Sample markets (config: INCLUDE_SEED_MARKETS_ON_MAINNET) only under Demo, never mixed with on-chain ones.
+  const sampleCount = loaded.filter((m) => m.sample).length;
+  const demo = params.get('view') === 'demo' && sampleCount > 0;
+  const all = useMemo(() => marketsForView(loaded, demo ? 'demo' : 'live'), [loaded, demo]);
+  const liveCount = loaded.length - sampleCount;
   // Only categories that have markets, with how many; the one picked stays listed even if it empties.
   // Search: case-insensitive, extra spaces ignored, every word typed must start a word somewhere in the
   // question, category, rules or resolution source ("sol" finds "SOL" and "Solana", not "resolves").
@@ -232,7 +239,7 @@ export default function MarketsPage() {
   const featured = !filtersActive && visible.length > 0 ? pickFeatured(visible) : undefined;
   const gridMarkets = featured ? visible.filter((m) => m.id !== featured.id) : visible;
   const fixtureCount = all.filter((m) => isDevnetFixture(m.question)).length;
-  const sampleCount = all.filter((m) => m.sample).length;
+  const setView = (v: 'live' | 'demo') => setParam('view', v === 'demo' ? 'demo' : null);
 
   return (
     <div className={`container page${SEASON_ACTIVE ? ' has-snow' : ''}`}>
@@ -241,14 +248,13 @@ export default function MarketsPage() {
         <Link to="/propose" className="btn btn-secondary"><Icon as={PlusCircle} size="md" /> Propose a market</Link>
       </PageIntro>
       {fixtureCount > 0 && fixtureCount < all.length && <p className="page-note">Devnet test markets are dimmed.</p>}
-      {sampleCount > 0 && <p className="page-note">Markets marked Sample show how Lantern works. They aren’t on-chain and aren’t counted in the totals.</p>}
       <SinceLastVisit />
       <HowItWorksStrip />
 
       {/* Figures and $LANTERN milestones share one compact row, so markets start higher on the page. */}
       <div className="markets-overview">
         <StatRow
-          label="Lantern at a glance"
+          label={`Lantern at a glance (${IS_DEVNET ? 'Solana devnet, test USDC' : 'on-chain, Solana mainnet'})`}
           loading={stats.status === 'loading'}
           mobileCols={2}
           items={[
@@ -258,8 +264,16 @@ export default function MarketsPage() {
             { label: '24h volume', value: stats.data ? fmtCompact(stats.data.volume24h) : '–', unit: 'USDC' },
           ]}
         />
-        <LanternMilestones markets={all} loading={markets.status === 'loading'} />
+        <LanternMilestones markets={loaded.filter((m) => !m.sample)} loading={markets.status === 'loading'} />
       </div>
+
+      {sampleCount > 0 && (
+        <div className="view-switch">
+          <FilterTabs label="Which markets" value={demo ? 'demo' : 'live'} onChange={setView}
+            options={[{ value: 'live', label: IS_DEVNET ? 'Devnet markets' : 'Live markets', count: liveCount }, { value: 'demo', label: 'Demo', count: sampleCount }]} />
+          {demo && <p className="page-note view-note">Demo markets show how Lantern works with simulated data. They aren’t on Solana, hold no real money, and are never counted in any figure.</p>}
+        </div>
+      )}
 
       <div className="cat-tabs" role="group" aria-label="Category">
         {categoryTabs.map((c) => (
@@ -309,8 +323,13 @@ export default function MarketsPage() {
       {markets.status === 'success' && all.length === 0 && (
         <EmptyState
           icon={<Icon as={Sprout} size="lg" />}
-          title="No markets yet"
-          action={<Link to="/propose" className="btn btn-primary"><Icon as={PlusCircle} size="md" /> Propose the first market</Link>}
+          title="No live markets yet"
+          action={
+            <>
+              <Link to="/propose" className="btn btn-primary"><Icon as={PlusCircle} size="md" /> Propose the first market</Link>
+              {sampleCount > 0 && <button type="button" className="btn btn-ghost" onClick={() => setView('demo')}>See demo markets</button>}
+            </>
+          }
         >
           Lantern markets start with a proposal. Ask a yes/no question and the community can fund it.
         </EmptyState>

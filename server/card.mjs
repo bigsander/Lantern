@@ -47,6 +47,8 @@ const h = (type, style = {}, ...children) => ({
   props: { style: type === 'div' ? { display: 'flex', ...style } : style, children: children.length === 1 ? children[0] : children },
 });
 const pct = (p) => `${Math.round(p * 100)}%`;
+/** "% funded" exactly as the site shows it (fmtFunded in src/components/market.tsx): <1%, one decimal under 10%. */
+const funded = (p) => (p > 0 && p < 0.01 ? '<1%' : p > 0 && p < 0.1 ? `${(p * 100).toFixed(1)}%` : pct(Math.min(p, 1)));
 const cents = (p) => `${Math.round(p * 100)}¢`;
 const usd = (n) => n.toLocaleString('en-US', { maximumFractionDigits: 0 });
 
@@ -65,7 +67,7 @@ function bottom(m) {
   if (m.stage === 'funding') {
     const p = m.target > 0 ? m.raised / m.target : 0;
     return [
-      row(figure(pct(p), 'funded'), h('span', { fontSize: 28, fontWeight: 600, color: C.muted }, `${usd(m.raised)} of ${usd(m.target)} USDC`)),
+      row(figure(funded(p), 'funded'), h('span', { fontSize: 28, fontWeight: 600, color: C.muted }, `${usd(m.raised)} of ${usd(m.target)} USDC`)),
       bar([[p, C.fund]]),
       h('span', { fontSize: 26, fontWeight: 600, color: C.muted }, 'Trading opens when the vault is full'),
     ];

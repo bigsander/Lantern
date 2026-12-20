@@ -71,7 +71,7 @@
 }
 
 /* Presale link: last on desktop (beside $LANTERN and the wallet button); its green dot means "live now". */
-.nav-presale { gap: var(--sp-8); }
+.nav-presale { gap: var(--sp-8); position: relative; } /* keeps its screen-reader text inside the scrolling row */
 .live-indicator {
   position: relative; display: inline-block; width: 8px; height: 8px; flex-shrink: 0;
   border-radius: var(--radius-full); background: var(--ok); box-shadow: 0 0 0 3px rgba(74, 222, 128, 0.18);
@@ -82,14 +82,15 @@
 }
 @keyframes live-ping { 70%, 100% { transform: scale(2.2); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .live-indicator::after { display: none; } }
-/* Six links beside the logo and the wallet: a little less padding keeps them on one row from 1024px. */
-@media (min-width: 1024px) { .main-nav.has-presale .nav-link { padding: 0 var(--sp-12); } }
-/* Phones: six links don't fit across, so the row scrolls sideways, Presale first, and each edge fades
-   while there's more to see on that side. */
+/* Seven links (Roadmap and Presale included) beside the logo and the wallet, in a header at most 1200px
+   wide: tighter link padding keeps them on one row at every desktop width. */
+@media (min-width: 1024px) { .main-nav.has-presale .nav-link { padding: 0 var(--sp-8); } }
+/* Phones: the links don't fit across, so the row scrolls sideways (a live presale's link first), and
+   each edge fades while there's more to see on that side. */
 @media (max-width: 719px) {
   .main-nav.has-presale { overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; gap: var(--sp-4); }
   .main-nav.has-presale::-webkit-scrollbar { display: none; }
-  .main-nav.has-presale .nav-presale { order: -1; }
+  .main-nav.presale-live .nav-presale { order: -1; }
   .main-nav.more-after { --fade: linear-gradient(to right, #000 calc(100% - 40px), transparent); }
   .main-nav.more-before { --fade: linear-gradient(to right, transparent, #000 40px); }
   .main-nav.more-before.more-after { --fade: linear-gradient(to right, transparent, #000 40px, #000 calc(100% - 40px), transparent); }
@@ -808,8 +809,10 @@ button:not(:disabled), [role="button"], summary { cursor: pointer; }
   background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--hairline); color: var(--text); font: 700 var(--fs-12)/1.3 var(--font-ui);
 }
 .tier-badge { font-size: var(--fs-14); }
-/* Logo, nav, balance chip and wallet share 1152px: the label only fits from 1280px, the icon always. */
-@media (max-width: 1279px) { .lantern-btn-label { display: none; } .lantern-btn { padding: 0 var(--sp-12); min-width: 44px; } }
+/* Logo, seven links, the balance chip and the wallet share at most 1200px: the button shows its icon
+   only, at every width (its accessible name stays "$LANTERN utility"). */
+.lantern-btn-label { display: none; }
+.lantern-btn { padding: 0 var(--sp-12); min-width: 44px; }
 /* Phones: logo, this button and the wallet button share ~330px. The button is a 44px square (the tier
    pill, else the coin), the header's wallet button says "Connect", and while the wallet button is at its
    widest (connecting, wrong network) this one steps aside, so the wallet button keeps its full width. */

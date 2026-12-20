@@ -162,12 +162,12 @@ export function WalletAction({ label, onClick, disabledReason, hint, busy = fals
     return (
       <>
         <button type="button" className="btn btn-secondary btn-block btn-lg" disabled aria-describedby={noteId}>
-          {label}: sample market
+          {label}: demo market
         </button>
         <p className="panel-hint" id={noteId} role="note">
           <Icon as={Info} />
           <span>
-            This is a sample market, shown so you can see how Lantern works. It isn’t on-chain, so it can’t be funded, traded or settled.
+            This is a demo market, shown so you can see how Lantern works. It isn’t on Solana, so it can’t be funded, traded or settled.
             {/* An open question can be proposed for real; a closed one is about a date that has passed. */}
             {sample.open && <> <Link to={`/propose?sample=${encodeURIComponent(sample.slug)}`}>Propose it on-chain</Link></>}
           </span>

@@ -37,7 +37,7 @@ export function describeWalletError(e: unknown, action: 'connect' | 'transaction
   if (/insufficient|not enough|0x1\b|lamports/i.test(msg))
     return { title: 'Not enough funds', description: 'Your wallet doesn’t have enough USDC, or enough SOL for the network fee. Add funds or lower the amount, then try again.' };
 
-  if (name === 'SampleMarketError') return { title: 'Sample market', description: msg };
+  if (name === 'SampleMarketError') return { title: 'Demo market', description: msg };
 
   if (name === 'WalletDisconnectedError' || name === 'WalletNotConnectedError')
     return { title: 'Wallet disconnected', description: 'Your wallet disconnected. Press Connect wallet, then try again.' };

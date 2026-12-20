@@ -1,14 +1,14 @@
 {
   "siteName": "Lantern",
-  "pitch": "Yes/No prediction markets on Solana that anyone can create.",
+  "pitch": "Community-powered prediction markets on Solana.",
   "routes": {
     "404": {
       "title": "Page not found · Lantern",
       "description": "This page doesn’t exist on Lantern. Head back home or browse markets."
     },
     "/": {
-      "title": "Lantern: Yes/No prediction markets on Solana that anyone can create",
-      "description": "Propose a yes/no question, back the vault that takes the other side, and trade Yes or No in USDC once it’s funded. Built on Solana."
+      "title": "Lantern: community-powered prediction markets on Solana",
+      "description": "The future of prediction markets is community-powered. Trade real-world questions in USDC, or back the vaults that power each market. Built on Solana."
     },
     "/markets": {
       "title": "Markets · Lantern",
@@ -29,6 +29,10 @@
     "/leaderboard": {
       "title": "Leaderboard · Lantern",
       "description": "Every wallet that traded on Lantern or funded a vault, ranked by volume, profit or funding."
+    },
+    "/roadmap": {
+      "title": "Roadmap · Lantern",
+      "description": "Building Lantern one milestone at a time: trust and transparency, product development, community and future growth, with the status of every item and the next development update."
     },
     "/how-it-works": {
       "title": "How it works · Lantern",

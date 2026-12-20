@@ -2,7 +2,8 @@ import type { PointerEvent } from 'react';
 import { Link } from 'react-router';
 import { Users, Clock } from 'lucide-react';
 import type { Market, OutcomeLabel } from '../data/types';
-import { IS_DEVNET } from '../config';
+import { IS_DEVNET, NETWORK } from '../config';
+import { marketSource, SOURCE_LABEL, SOURCE_TITLE } from '../data/marketSource';
 import { fmtCents, fmtCompact, fmtCount, fmtPct, fmtUsdc, noWidow, nowMs } from '../lib/format';
 import { Sparkline } from './charts';
 import { Skeleton, StageBadge } from './ui';
@@ -87,6 +88,16 @@ export function isDevnetFixture(question: string) {
   return IS_DEVNET && /^Devnet (smoke|lifecycle|test)\b/i.test(question);
 }
 
+/** Live (mainnet), Devnet or Demo: where a market's data comes from (src/data/marketSource.ts). Nothing in preview builds. */
+export function SourceChip({ sample }: { sample?: boolean }) {
+  const source = marketSource({ sample }, NETWORK);
+  if (source === 'preview') return null;
+  return <span className={`source-chip is-${source}`} title={SOURCE_TITLE[source]}>{SOURCE_LABEL[source]}</span>;
+}
+
+/** A market about $LANTERN itself (its category, or its question): Lantern never features one. */
+export const aboutLantern = (m: Market) => m.category === 'Lantern' || /\$LANTERN\b/i.test(m.question);
+
 const RING_R = 20.25; // 44px box minus the 3.5px stroke, halved
 const RING_C = 2 * Math.PI * RING_R;
 
@@ -133,7 +144,7 @@ export function MarketCard({ m, preview = false, featured = false }: { m: Market
         <span className="card-tags">
           <span className="card-cat">{m.category}</span>
           {test && <span className="test-chip">Test</span>}
-          {m.sample && <span className="test-chip" title="Shown to illustrate how Lantern works: not on-chain">Sample</span>}
+          <SourceChip sample={m.sample} />
           {chip === 'new' && <span className="time-chip is-new">New</span>}
           {chip === 'soon' && <span className="time-chip is-soon"><Icon as={Clock} /> Ends soon</span>}
         </span>
@@ -189,7 +200,7 @@ export function MarketCard({ m, preview = false, featured = false }: { m: Market
       <div className="card-foot">
         {m.stage === 'funding' || m.stage === 'cancelled' ? (
           <>
-            <span><Icon as={Users} /> {fmtCount(m.backers)} backers</span>
+            <span><Icon as={Users} /> {fmtCount(m.backers)} {m.backers === 1 ? 'backer' : 'backers'}</span>
             <span><Icon as={Clock} /><span>Funding {m.stage === 'cancelled' ? 'ended' : 'ends'} <RelTime iso={m.fundingEndsAt} /></span></span>
           </>
         ) : (

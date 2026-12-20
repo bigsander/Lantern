@@ -1,7 +1,7 @@
 import { expect, test, TRADING_MARKET } from './fixtures';
 
 const PAGES = [
-  ['/', /Yes\/No/],
+  ['/', /The future of prediction markets is community.powered/],
   ['/markets', 'Markets'],
   [TRADING_MARKET, /SOL close above \$300/],
   ['/vault', /Vault/],
@@ -9,6 +9,8 @@ const PAGES = [
   ['/portfolio', 'Portfolio'],
   ['/leaderboard', 'Leaderboard'],
   ['/how-it-works', /How/],
+  ['/roadmap', /One milestone at a time/],
+  ['/presale', /Presale/],
 ] as const;
 
 for (const [path, heading] of PAGES) {

@@ -6,7 +6,7 @@
  * No web3.js import here: the RPC is any object with the three Connection methods used below, so
  * Node (the script, tests) and the browser (admin) pass their own Connection.
  */
-import {
+import { PRESALE_PAUSES,
   HARD_CAP_SOL, MAX_CONTRIBUTION_SOL, MAX_TOTAL_SUPPLY, MIN_CONTRIBUTION_SOL, PRESALE_MODEL, RAISED_SOL_SPLIT_PCT, SOFT_CAP_SOL,
   SUPPLY_SPLIT_PCT, TOKENS_PER_SOL, TOTAL_PRESALE_TOKENS,
 } from '../config/presale.ts';
@@ -205,7 +205,7 @@ export const presaleSettings = (start: string, end: string, decimals: number) =>
   model: PRESALE_MODEL, tokensPerSol: TOKENS_PER_SOL, totalPresaleTokens: TOTAL_PRESALE_TOKENS, maxTotalSupply: MAX_TOTAL_SUPPLY,
   softCapSol: SOFT_CAP_SOL, hardCapSol: HARD_CAP_SOL, minContributionSol: MIN_CONTRIBUTION_SOL, maxContributionSol: MAX_CONTRIBUTION_SOL,
   supplySplitPct: SUPPLY_SPLIT_PCT, raisedSolSplitPct: RAISED_SOL_SPLIT_PCT,
-  start: start || null, end, tokenDecimals: decimals,
+  start: start || null, end, pauses: PRESALE_PAUSES, tokenDecimals: decimals,
 });
 
 /** The mint as written to summary.json: token amounts as decimal strings, SOL as SOL. */

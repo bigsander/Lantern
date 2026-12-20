@@ -8,7 +8,7 @@ import { PublicKey, SystemProgram, Transaction, VersionedTransaction, type Conne
 import { RPC_ENDPOINT } from '../config';
 import { connect } from '../protocol/devnet/rpc';
 import { getSigner } from '../wallet/signer';
-import { MAX_TX_VERSION, PRESALE_WALLET_ADDRESS, transfersTo, type ParsedTxLike } from './presale';
+import { MAX_TX_VERSION, PRESALE_WALLET_ADDRESS, shownPresaleStatus, transfersTo, type ParsedTxLike } from './presale';
 
 let conn: Connection | null = null;
 const connection = () => (conn ??= connect(RPC_ENDPOINT));
@@ -172,6 +172,13 @@ async function statusOf(signature: string): Promise<'confirmed' | 'failed' | 'no
  * through the app's RPC and confirmed. Resolves to the signature.
  */
 export async function sendContribution(lamports: bigint, onStage: (s: SendStage) => void = () => {}): Promise<string> {
+  // The page's buttons are already off unless the presale is live; this makes sure no other path can send.
+  const status = shownPresaleStatus();
+  if (status !== 'live') {
+    throw new PresaleSendError('refused', status === 'paused'
+      ? 'The presale is temporarily paused, so nothing was sent.'
+      : 'The presale isn’t open for contributions right now, so nothing was sent.');
+  }
   const signer = getSigner();
   if (!signer) throw Object.assign(new Error('Your wallet isn’t connected.'), { name: 'WalletNotConnectedError' });
   const to = presaleKey();

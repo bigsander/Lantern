@@ -6,7 +6,7 @@ import type { Market } from '../data/types';
 import { useAsync } from '../lib/useAsync';
 import { useDevStates } from '../lib/devState';
 import { fmtDate, fmtPct, fmtShares, fmtUsdc, noWidow } from '../lib/format';
-import { FundingProgress, fmtFunded } from '../components/market';
+import { FundingProgress, SourceChip, fmtFunded } from '../components/market';
 import { TxLink } from '../components/TxLink';
 import { CurveChart, curvePriceAt } from '../components/charts';
 import { FundPanel } from '../components/panels';
@@ -118,7 +118,7 @@ export default function FundingCurvePage() {
       </nav>
       <div className="detail-layout">
         <div className="detail-head">
-          <div className="detail-badges"><StageBadge stage={m.stage} /><span className="card-cat">Funding curve</span>{m.sample && <span className="test-chip">Sample</span>}</div>
+          <div className="detail-badges"><StageBadge stage={m.stage} /><span className="card-cat">Funding curve</span><SourceChip sample={m.sample} /></div>
           <h1 className="detail-title">{noWidow(m.question)}</h1>
           <p className="detail-meta">{m.stage === 'funding' ? <>Funding ends <RelTime iso={m.fundingEndsAt} /></> : m.stage === 'cancelled' ? 'Funding ended without reaching the target' : 'Fully funded: trading opened when the last share was sold'}</p>
         </div>

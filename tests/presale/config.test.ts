@@ -5,11 +5,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  HARD_CAP_SOL, MAX_CONTRIBUTION_SOL, MAX_TOTAL_SUPPLY, MIN_CONTRIBUTION_SOL, PRESALE_END_ISO, PRESALE_MODEL, PRESALE_START_ISO, PRESALE_STATUS, RAISED_SOL_SPLIT_PCT,
+  HARD_CAP_SOL, MAX_CONTRIBUTION_SOL, MAX_TOTAL_SUPPLY, MIN_CONTRIBUTION_SOL, PRESALE_END_ISO, PRESALE_MODEL, PRESALE_REOPENS_ON, PRESALE_START_ISO, PRESALE_STATUS, RAISED_SOL_SPLIT_PCT,
   SOFT_CAP_SOL, SUPPLY_SPLIT_PCT, TOKENS_PER_SOL, TOTAL_PRESALE_TOKENS,
 } from '../../src/config/presale.ts';
 import { EARLY_LP_MIN_BALANCE, LANTERN_TIERS } from '../../src/config/lanternToken.ts';
-import {
+import { overridePresaleStatus,
   configProblems, HARD_CAP_LAMPORTS, mintPlan, mintPlanAt, nextPresaleChangeAt, PRESALE_PRICE_LAMPORTS, presaleStatusAt, shownPresaleStatus,
   SOFT_CAP_LAMPORTS,
 } from '../../src/lib/presale.ts';
@@ -113,8 +113,9 @@ test('nothing sold: nothing minted', () => {
   assert.equal(m.launchPriceLamports, 0);
 });
 
-test('the schedule: live from 19 Dec 2026 19:00 UTC (20:00 CET) to 31 Dec 2026 17:00 UTC (18:00 CET)', () => {
+test('the schedule: live from 19 Dec 2026 19:00 UTC (20:00 CET) to 31 Dec 2026 17:00 UTC (18:00 CET), never paused', () => {
   assert.equal(PRESALE_STATUS, 'live');
+  assert.equal(PRESALE_REOPENS_ON, '', 'no reopening date: the presale isn’t paused');
   assert.equal(PRESALE_START_ISO, '2026-12-19T19:00:00Z');
   assert.equal(PRESALE_END_ISO, '2026-12-31T17:00:00Z');
   assert.ok(Date.parse(PRESALE_START_ISO) < Date.parse(PRESALE_END_ISO));
@@ -138,12 +139,21 @@ test('status over time: a live presale with a start time opens at the start, nev
 
 test('what the site shows (page, header link, banner): live inside the window, never live with a setup problem', () => {
   const t = (iso: string) => Date.parse(iso);
-  assert.equal(shownPresaleStatus(t('2026-12-19T18:59:59Z'), false), 'upcoming');
-  assert.equal(shownPresaleStatus(t('2026-12-20T12:00:00Z'), false), 'live');
-  assert.equal(shownPresaleStatus(t('2026-12-20T12:00:00Z'), true), 'upcoming', 'a setup problem keeps it from showing as live');
-  assert.equal(shownPresaleStatus(t('2026-12-31T17:00:00Z'), false), 'ended');
-  assert.equal(shownPresaleStatus(t('2026-12-31T17:00:00Z'), true), 'ended');
-  assert.equal(shownPresaleStatus(t('2026-12-20T12:00:00Z')), 'live', 'the current config has no setup problem');
+  // As configured to be live (the state the presale reopens in), through the same switch the previews use.
+  overridePresaleStatus('live');
+  try {
+    assert.equal(shownPresaleStatus(t('2026-12-19T18:59:59Z'), false), 'upcoming');
+    assert.equal(shownPresaleStatus(t('2026-12-20T12:00:00Z'), false), 'live');
+    assert.equal(shownPresaleStatus(t('2026-12-20T12:00:00Z'), true), 'upcoming', 'a setup problem keeps it from showing as live');
+    assert.equal(shownPresaleStatus(t('2026-12-31T17:00:00Z'), false), 'ended');
+    assert.equal(shownPresaleStatus(t('2026-12-31T17:00:00Z'), true), 'ended');
+    assert.equal(shownPresaleStatus(t('2026-12-20T12:00:00Z')), 'live', 'the current config has no setup problem');
+  } finally {
+    overridePresaleStatus(null);
+  }
+  // As configured now: live inside the window, closed at its end.
+  assert.equal(shownPresaleStatus(t('2026-12-20T12:00:00Z')), 'live');
+  assert.equal(shownPresaleStatus(t('2026-12-31T17:00:00Z')), 'ended');
 });
 
 test('the header and banner move on by themselves at the start and at the end', () => {

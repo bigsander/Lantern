@@ -6,10 +6,11 @@
 export interface SocialLink {
   label: string;
   url: string;
-  icon: 'x' | 'telegram';
+  icon: 'x' | 'telegram' | 'github';
 }
 
 export const SOCIAL_LINKS: SocialLink[] = [
   { label: 'Lantern on X', url: 'https://x.com/LanternPreps', icon: 'x' },
   { label: 'Lantern on Telegram', url: 'https://t.me/LanternMarkets', icon: 'telegram' },
+  { label: 'Lantern source code on GitHub', url: 'https://github.com/bigsander/Lantern', icon: 'github' },
 ];
