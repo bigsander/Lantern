@@ -251,7 +251,7 @@ export default function MarketsPage() {
       <SinceLastVisit />
       <HowItWorksStrip />
 
-      {/* Figures and $LANTERN milestones share one compact row, so markets start higher on the page. */}
+      {/* One card, two rows: the four figures, then $LANTERN milestones across the full width. */}
       <div className="markets-overview">
         <StatRow
           label={`Lantern at a glance (${IS_DEVNET ? 'Solana devnet, test USDC' : 'on-chain, Solana mainnet'})`}

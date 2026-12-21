@@ -429,28 +429,29 @@ a.milestone:hover { background: var(--surface-2); border-color: var(--muted); co
 .presale-plan h3, .presale-subtitle { margin: 0 0 var(--sp-8); font-size: var(--fs-14); }
 .presale-subtitle { margin-top: var(--sp-24); }
 /* ---------- Markets: one overview row (figures + $LANTERN milestones) and the stage bar ---------- */
+/* Two stacked rows in one card: the four figures in equal columns (two per row on phones), each one's
+   note wrapping under its value inside its own column; then $LANTERN milestones across the full width. */
 .markets-overview {
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; margin-bottom: var(--sp-24);
+  display: grid; grid-template-columns: minmax(0, 1fr); margin-bottom: var(--sp-24);
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.03);
 }
 .markets-overview .stat-row { margin: 0; background: none; border: 0; border-radius: 0; }
 .markets-overview .stat { padding: var(--sp-12) var(--sp-16); }
 .markets-overview .stat dt { font-size: var(--fs-12); letter-spacing: 0.02em; }
-.markets-overview .stat dd { min-height: 0; flex-wrap: nowrap; white-space: nowrap; }
+.markets-overview .stat dd { min-height: 0; min-width: 0; }
+.markets-overview .stat-value, .markets-overview .stat-unit { white-space: nowrap; }
 .markets-overview .stat-value { font-size: var(--fs-20); }
 .markets-overview .stat-unit { font-size: var(--fs-12); }
-.markets-overview .milestones { align-self: stretch; margin: 0; padding: var(--sp-8) var(--sp-12); gap: var(--sp-12); background: none; border: 0; border-left: 1px solid var(--line); border-radius: 0; }
+.markets-overview .stat-hint { margin-top: 2px; overflow-wrap: break-word; }
+.markets-overview .milestones { margin: 0; padding: var(--sp-8) var(--sp-16); gap: var(--sp-16); background: none; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
 .markets-overview .milestone { min-height: 40px; padding: 2px var(--sp-8); }
-/* More chips than room: they scroll sideways, fading at the edge so the cut reads as intended. */
+/* More chips than room (phones): they scroll sideways, fading at the edge so the cut reads as intended. */
 .markets-overview .milestone-list { padding-right: var(--sp-24); mask-image: linear-gradient(90deg, #000 calc(100% - 32px), transparent); }
-@media (max-width: 1023px) {
-  .markets-overview { grid-template-columns: minmax(0, 1fr); }
-  .markets-overview .milestones { border-left: 0; border-top: 1px solid var(--line); }
-}
 @media (max-width: 719px) {
   .markets-overview { margin-bottom: var(--sp-16); }
   .markets-overview .stat-value { font-size: var(--fs-18); }
+  .markets-overview .milestones { padding: var(--sp-12); gap: var(--sp-8); }
 }
 .filter-bar { display: flex; align-items: center; gap: var(--sp-8); margin-bottom: var(--sp-24); }
 .filter-bar .filter-tabs { margin: 0; min-width: 0; }
