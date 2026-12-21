@@ -337,6 +337,20 @@ export function presaleMilestone(raised: bigint, soft: bigint = SOFT_CAP_LAMPORT
   return { stage: 'initial', from: 0n, to: soft, pct: pct(r, soft), remaining: soft - r };
 }
 
+/** SOL raised within the view's stage (above `from`), in lamports. */
+export const raisedInStage = (v: MilestoneView): bigint => v.to - v.remaining - v.from;
+
+/**
+ * A stage's progress as text, the same way market funding is shown: "<1%" once anything is raised in
+ * the stage but less than 1% (never a bare "0%" beside SOL that did arrive), one decimal under 10%,
+ * whole percent otherwise, and 100% only when the stage is full.
+ */
+export function milestonePercentText(v: MilestoneView): string {
+  if (v.pct >= 100) return '100%';
+  if (raisedInStage(v) > 0n && v.pct < 1) return '<1%';
+  return v.pct < 10 && v.pct > 0 ? `${v.pct.toFixed(1)}%` : `${Math.floor(v.pct)}%`;
+}
+
 export interface ContributionCheck {
   /** Why this amount can't be sent, or null. */
   error: string | null;

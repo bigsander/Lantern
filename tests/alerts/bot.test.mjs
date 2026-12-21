@@ -65,7 +65,7 @@ test('/presale: the vault balance in SOL, the page\'s stage, rate, wallet limits
   assert.equal(chatId, -1001);
   assert.equal(thread, undefined, 'not in a topic: no thread');
   assert.match(html, /^🔥 <b>\$LANTERN presale: live now<\/b>/);
-  assert.match(html, new RegExp(`0% of the ${cfg.SOFT_CAP_SOL} SOL initial target`));
+  assert.match(html, new RegExp(`<1% of the ${cfg.SOFT_CAP_SOL} SOL initial target`), '0.001 SOL raised: "<1%", not "0%"');
   assert.match(html, /<b>Raised:<\/b> 0\.001 SOL/);
   assert.match(html, new RegExp(`<b>Rate:</b> ${cfg.TOKENS_PER_SOL.toLocaleString('en-US')} \\$LANTERN per SOL`));
   assert.match(html, new RegExp(`<b>Per wallet:</b> ${cfg.MIN_CONTRIBUTION_SOL} to ${cfg.MAX_CONTRIBUTION_SOL} SOL`));
@@ -100,6 +100,7 @@ test('/stats and /markets: presale SOL and the market counts the site uses; a fa
   assert.match(stats.html, /Solana mainnet/);
   assert.match(stats.html, new RegExp(`<b>Presale raised:</b> 25 SOL \\(25% of the ${cfg.SOFT_CAP_SOL} SOL initial target\\)`));
   assert.match(stats.html, /<b>Markets:<\/b> 2 live for trading · 1 funding/);
+  assert.deepEqual(stats.buttons.map((b) => b.url), ['https://lanternmarkets.fun/vault', 'https://lanternmarkets.fun/leaderboard'], 'the vaults page is /vault');
   assert.doesNotMatch(stats.html, /USDC/);
   const m = (await run('/markets', { secret: 'bot-secret', markets: new Error('rpc down') }));
   assert.equal(m.res.status, 200);

@@ -1,6 +1,6 @@
 import { CheckCircle2 } from 'lucide-react';
 import { HARD_CAP_SOL, PRESALE_END_ISO, SOFT_CAP_SOL } from '../config/presale';
-import { formatSol, presaleMilestone, PRESALE_END_MS, PRESALE_START_MS, reopeningText, type PresaleStatus } from '../lib/presale';
+import { formatSol, milestonePercentText, presaleMilestone, raisedInStage, PRESALE_END_MS, PRESALE_START_MS, reopeningText, type PresaleStatus } from '../lib/presale';
 import { fmtDate } from '../lib/format';
 import { Icon } from './Icon';
 
@@ -30,7 +30,10 @@ export function PresaleMilestone({ raised, loading, status, now, compact = false
   const extended = read && v.stage !== 'initial';
   const target = extended ? HARD_CAP_SOL : SOFT_CAP_SOL;
   const sol = (l: bigint, dp = 3) => formatSol(l, dp);
-  const valueText = read ? `${sol(raised)} SOL raised: ${v.pct}% of the ${extended ? `${SOFT_CAP_SOL}–${n(HARD_CAP_SOL)} SOL extended stage` : `${SOFT_CAP_SOL} SOL initial target`}` : 'Not read yet';
+  const pctText = milestonePercentText(v);
+  // Any SOL in the stage shows at least a sliver, as market funding bars do.
+  const barWidth = !read ? '0%' : raisedInStage(v) > 0n ? `max(${v.pct}%, 4px)` : `${v.pct}%`;
+  const valueText = read ? `${sol(raised)} SOL raised: ${pctText} of the ${extended ? `${SOFT_CAP_SOL}–${n(HARD_CAP_SOL)} SOL extended stage` : `${SOFT_CAP_SOL} SOL initial target`}` : 'Not read yet';
   const clock = status === 'live' ? <>Ends in <b className="mono">{timeLeft(PRESALE_END_MS, now)}</b></>
     : status === 'upcoming' && Number.isFinite(PRESALE_START_MS) ? <>Opens in <b className="mono">{timeLeft(PRESALE_START_MS, now)}</b></>
     : status === 'paused' ? <>Paused · {reopeningText(now)}</>
@@ -58,13 +61,13 @@ export function PresaleMilestone({ raised, loading, status, now, compact = false
       <div className="pms-bar">
         <div className="funding-track pms-track" role="progressbar" aria-label={extended ? `Progress from ${SOFT_CAP_SOL} to ${n(HARD_CAP_SOL)} SOL` : `Progress toward ${SOFT_CAP_SOL} SOL`}
           aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(read ? v.pct : 0)} aria-valuetext={valueText}>
-          <span style={{ width: `${read ? v.pct : 0}%` }} />
+          <span style={{ width: barWidth }} />
         </div>
         <div className="pms-ends mono" aria-hidden><span>{extended ? SOFT_CAP_SOL : 0} SOL</span><span>{n(target)} SOL</span></div>
       </div>
       <dl className="pms-stats">
         <div><dt>Raised</dt><dd><b className="mono">{read ? sol(raised) : loading ? '…' : '–'}</b> SOL</dd></div>
-        <div><dt>Progress</dt><dd><b className="mono">{read ? `${v.pct < 10 && v.pct > 0 ? v.pct.toFixed(1) : Math.floor(v.pct)}%` : '–'}</b></dd></div>
+        <div><dt>Progress</dt><dd><b className="mono">{read ? pctText : '–'}</b></dd></div>
         <div><dt>{extended ? 'To the hard cap' : `To ${SOFT_CAP_SOL} SOL`}</dt><dd><b className="mono">{read ? sol(v.remaining) : '–'}</b> SOL</dd></div>
         {clock && <div><dt>{status === 'paused' ? 'Status' : 'Deadline'}</dt><dd>{clock}</dd></div>}
       </dl>

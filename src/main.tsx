@@ -91,6 +91,7 @@ createRoot(document.getElementById('root')!).render(
             <Route path="markets/:id" element={<MarketDetailPage />} />
             <Route path="markets/:id/funding" element={<FundingCurvePage />} />
             <Route path="vault" element={<VaultPage />} />
+            <Route path="vaults" element={<Navigate to="/vault" replace />} />
             <Route path="propose" element={<ProposePage />} />
             <Route path="portfolio" element={<PortfolioPage />} />
             <Route path="leaderboard" element={<LeaderboardPage />} />

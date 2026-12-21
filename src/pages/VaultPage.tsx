@@ -6,6 +6,7 @@ import { api } from '../data/api';
 import { useAsync } from '../lib/useAsync';
 import { useDevStates } from '../lib/devState';
 import { fmtCompact, fmtPct, fmtShares, fmtSigned, fmtUsdc, signClass } from '../lib/format';
+import { fmtStatAmount } from '../components/glance';
 import { EmptyState, ErrorState, PageIntro, Skeleton, StageBadge, StatRow } from '../components/ui';
 import { Icon } from '../components/Icon';
 import { usePageMeta } from '../lib/pageMeta';
@@ -71,6 +72,10 @@ export default function VaultPage() {
   const open = real.filter((r) => r.stage === 'trading' || r.stage === 'resolving' || r.stage === 'funding');
   const total = open.reduce((a, r) => a + r.size, 0);
   const fees = real.reduce((a, r) => a + r.lpFees, 0);
+  const active = real.filter((r) => r.stage === 'trading' || r.stage === 'resolving').length;
+  const funding = real.filter((r) => r.stage === 'funding').length;
+  // Zero said in words, only once the vaults have loaded (a failed read is never shown as "empty").
+  const zero = (n: number) => res.status === 'success' && n === 0;
 
   return (
     <div className="container page">
@@ -80,10 +85,10 @@ export default function VaultPage() {
       />
       <EarlyLpStatus />
       <StatRow label="Vault totals" mobileCols={2} loading={res.status === 'loading'} items={[
-        { label: 'In open vaults', value: fmtCompact(total), unit: 'USDC' },
-        { label: 'Fees earned by LPs', value: fmtUsdc(fees, 2), unit: 'USDC' },
-        { label: 'Trading or resolving', value: String(real.filter((r) => r.stage === 'trading' || r.stage === 'resolving').length) },
-        { label: 'Funding now', value: String(real.filter((r) => r.stage === 'funding').length) },
+        { label: 'In open vaults', value: fmtStatAmount(total), unit: 'USDC', empty: zero(total) ? { text: 'Empty', hint: 'Fills as backers fund markets' } : undefined },
+        { label: 'Fees earned by LPs', value: fmtUsdc(fees, 2), unit: 'USDC', empty: zero(fees) ? { text: 'None yet', hint: 'Vaults earn 1.2% of every trade' } : undefined },
+        { label: 'Trading or resolving', value: String(active), empty: zero(active) ? { text: 'None open', hint: 'Opens when a vault is fully funded' } : undefined },
+        { label: 'Funding now', value: String(funding), empty: zero(funding) ? { text: 'None open', hint: <Link to="/propose">Propose a market</Link> } : undefined },
       ]} />
 
       {w.status === 'connected' && w.address && <YourStakes address={w.address} />}

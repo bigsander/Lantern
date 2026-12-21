@@ -6,7 +6,7 @@ import { CATEGORIES, STAGES, STAGE_LABEL, type Category, type Market, type Stage
 import { useAsync } from '../lib/useAsync';
 import { useLedgerVersion } from '../protocol/store';
 import { useDevStates } from '../lib/devState';
-import { fmtCompact } from '../lib/format';
+import { glanceItems } from '../components/glance';
 import { IS_DEVNET } from '../config';
 import { marketsForView } from '../data/marketSource';
 import { EmptyState, ErrorState, FilterTabs, PageIntro, SearchBar, StatRow } from '../components/ui';
@@ -257,12 +257,7 @@ export default function MarketsPage() {
           label={`Lantern at a glance (${IS_DEVNET ? 'Solana devnet, test USDC' : 'on-chain, Solana mainnet'})`}
           loading={stats.status === 'loading'}
           mobileCols={2}
-          items={[
-            { label: 'Trading', value: stats.data?.live ?? '–' },
-            { label: 'Funding', value: stats.data?.funding ?? '–' },
-            { label: 'In vaults', value: stats.data ? fmtCompact(stats.data.vaultTotal) : '–', unit: 'USDC' },
-            { label: '24h volume', value: stats.data ? fmtCompact(stats.data.volume24h) : '–', unit: 'USDC' },
-          ]}
+          items={glanceItems(stats.data, 'Funding')}
         />
         <LanternMilestones markets={loaded.filter((m) => !m.sample)} loading={markets.status === 'loading'} />
       </div>

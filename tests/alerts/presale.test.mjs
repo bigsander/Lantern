@@ -47,6 +47,7 @@ const deps = (over = {}) => ({
   allocationTokens: (l, total) => lib.allocationTokens(l, total, 'fixed_rate'),
   // The page's stages with a 100 SOL soft cap and a 600 SOL hard cap.
   milestone: (raised) => lib.presaleMilestone(raised, 100n * SOL, 600n * SOL),
+  percentText: (view) => lib.milestonePercentText(view),
   formatSol: (l, d) => lib.formatSol(l, d),
   formatTokens: (n) => fmtNumber(Math.floor(n)),
   decodeBase58: bs58.decode,
@@ -76,7 +77,7 @@ test('a contribution: amount, estimated $LANTERN, short sender, the page\'s stag
 test('past the soft cap: the extended stage toward the hard cap, then the hard cap reached', async () => {
   const buy = { signature: 's', timestamp: 1_800_000_000, instructions: [transfer(BUYER, WALLET, SOL)] };
   const [low] = await presaleAlerts(buy, deps({ getBalance: async () => SOL / 1000n }));
-  assert.match(low.html, /0% of the 100 SOL initial target/);
+  assert.match(low.html, /▱▱▱▱▱▱▱▱▱▱ <1% of the 100 SOL initial target/, 'SOL arrived: "<1%", not "0%"');
   assert.match(low.html, /<b>Raised:<\/b> 0\.001 SOL/, 'the same 3 decimals as the page');
   const [ext] = await presaleAlerts(buy, deps({ getBalance: async () => 150n * SOL }));
   assert.match(ext.html, /▰▱▱▱▱▱▱▱▱▱ 10% of the 100–600 SOL extended stage/);

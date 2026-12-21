@@ -22,7 +22,12 @@ export function Skeleton({ w, h = 14, className = '' }: { w?: number | string; h
   return <span className={`skeleton ${className}`} style={{ width: w, height: h }} aria-hidden />;
 }
 
-export interface StatItem { label: string; value: ReactNode; unit?: string }
+/**
+ * One figure. `empty` replaces a figure that is zero with what that means and what changes it (e.g.
+ * "None open" / "Opens when a vault fills"), so a new network reads as early rather than broken.
+ * It never stands in for a number: pass it only when the real value is 0.
+ */
+export interface StatItem { label: string; value: ReactNode; unit?: string; empty?: { text: string; hint?: ReactNode } }
 
 export function StatRow({ items, loading = false, label, mobileCols = 4 }: { items: StatItem[]; loading?: boolean; label: string; mobileCols?: 2 | 4 }) {
   return (
@@ -31,7 +36,12 @@ export function StatRow({ items, loading = false, label, mobileCols = 4 }: { ite
         <div className="stat" key={s.label}>
           <dt>{s.label}</dt>
           <dd>
-            {loading ? <Skeleton w={80} h={26} /> : (
+            {loading ? <Skeleton w={80} h={26} /> : s.empty ? (
+              <>
+                <span className="stat-value is-empty">{s.empty.text}</span>
+                {s.empty.hint && <span className="stat-hint">{s.empty.hint}</span>}
+              </>
+            ) : (
               <>
                 <span className="stat-value">{s.value}</span>
                 {s.unit && <span className="stat-unit">{s.unit}</span>}

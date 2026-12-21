@@ -49,7 +49,7 @@ export async function presaleReply({ lib, cfg, getBalance, now }) {
   if (walletSet) {
     try { raised = await getBalance(lib.PRESALE_WALLET_ADDRESS); } catch (e) { console.warn('[bot] presale balance read failed:', e?.message ?? e); }
   }
-  if (raised != null) lines.push(...presaleProgressLines(raised, { milestone: (r) => lib.presaleMilestone(r), formatSol: lib.formatSol }), '');
+  if (raised != null) lines.push(...presaleProgressLines(raised, { milestone: (r) => lib.presaleMilestone(r), percentText: lib.milestonePercentText, formatSol: lib.formatSol }), '');
   else if (walletSet) lines.push('📈 <b>Raised:</b> not readable right now: see the presale page', '');
   const rate = lib.PRESALE_MODEL === 'fixed_rate' ? `${fmtNumber(cfg.TOKENS_PER_SOL)} $LANTERN per SOL` : 'pro rata to the SOL raised';
   lines.push(
@@ -73,7 +73,7 @@ export async function statsReply({ lib, getBalance, listMarkets, network }) {
       const raised = await getBalance(lib.PRESALE_WALLET_ADDRESS);
       const m = lib.presaleMilestone(raised);
       const stage = m.stage === 'initial' ? `of the ${escapeHtml(lib.formatSol(m.to, 0))} SOL initial target` : m.stage === 'full' ? 'hard cap reached' : 'of the extended stage';
-      raisedLine = `🔥 <b>Presale raised:</b> ${escapeHtml(lib.formatSol(raised, 3))} SOL (${m.stage === 'full' ? stage : `${m.pct < 10 && m.pct > 0 ? m.pct.toFixed(1) : Math.floor(m.pct)}% ${stage}`})`;
+      raisedLine = `🔥 <b>Presale raised:</b> ${escapeHtml(lib.formatSol(raised, 3))} SOL (${m.stage === 'full' ? stage : `${lib.milestonePercentText(m)} ${stage}`})`;
     } catch (e) { console.warn('[bot] presale balance read failed:', e?.message ?? e); }
   }
   let counts = null;
@@ -88,7 +88,7 @@ export async function statsReply({ lib, getBalance, listMarkets, network }) {
       '',
       'Vault totals, volume and trader rankings are live on the site.',
     ].join('\n'),
-    buttons: [{ text: 'Live vaults', url: `${site()}/vaults` }, { text: 'Leaderboard', url: `${site()}/leaderboard` }],
+    buttons: [{ text: 'Live vaults', url: `${site()}/vault` }, { text: 'Leaderboard', url: `${site()}/leaderboard` }],
   };
 }
 
@@ -104,7 +104,7 @@ export async function marketsReply({ listMarkets, network }) {
       '• Vault backers earn 1.2% of every trade; 0.3% goes to the protocol',
       `• Right now: ${countsLine(counts)}`,
     ].join('\n'),
-    buttons: [{ text: 'Browse markets', url: `${site()}/markets` }, { text: 'Open vaults', url: `${site()}/vaults` }],
+    buttons: [{ text: 'Browse markets', url: `${site()}/markets` }, { text: 'Open vaults', url: `${site()}/vault` }],
   };
 }
 

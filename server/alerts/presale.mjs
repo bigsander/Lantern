@@ -33,20 +33,18 @@ export function incomingTransfers(tx, wallet, decodeBase58) {
   return out;
 }
 
-/** A stage's progress as the /presale page shows it: one decimal under 10%, whole percent otherwise. */
-export const stagePercent = (pct) => `${pct < 10 && pct > 0 ? pct.toFixed(1) : Math.floor(pct)}%`;
-
 /**
  * The progress lines, in the /presale page's two stages (src/lib/presale.ts presaleMilestone): toward
  * the soft cap (the initial target), then from it toward the hard cap (the extended target). `raised`
- * is the presale wallet's balance in lamports, the same number the page shows.
+ * is the presale wallet's balance in lamports, the same number the page shows. p: { milestone(raised),
+ * percentText(view), formatSol } from src/lib/presale.ts.
  */
 export function presaleProgressLines(raised, p) {
   const m = p.milestone(raised);
   const sol = (l, dp = 3) => escapeHtml(p.formatSol(l, dp));
   const extended = m.stage !== 'initial';
   const lines = [
-    `📊 <b>Progress:</b> ${progressBar(m.pct / 100)} ${stagePercent(m.pct)} of the ${extended ? `${sol(m.from, 0)}–${sol(m.to, 0)} SOL extended stage` : `${sol(m.to, 0)} SOL initial target`}`,
+    `📊 <b>Progress:</b> ${progressBar(m.pct / 100)} ${p.percentText(m)} of the ${extended ? `${sol(m.from, 0)}–${sol(m.to, 0)} SOL extended stage` : `${sol(m.to, 0)} SOL initial target`}`,
     `📈 <b>Raised:</b> ${sol(raised)} SOL`,
   ];
   if (m.stage === 'full') lines.push('✅ <b>Hard cap reached:</b> SOL sent from now on is refunded');
@@ -86,7 +84,7 @@ export function presaleMessage({ sender, lamports, raised, signature }, p) {
 }
 
 /**
- * deps: { wallet, minLamports, maxLamports?, model, tokensPerSol, isLive(ms), allocationTokens, milestone(raised),
+ * deps: { wallet, minLamports, maxLamports?, model, tokensPerSol, isLive(ms), allocationTokens, milestone(raised), percentText(view),
  * formatSol, formatTokens, decodeBase58, getBalance(wallet) → lamports (bigint) }.
  * Only while the presale is live at the transaction's time: SOL arriving before it opens or after it
  * closes isn't a contribution, so it isn't announced as one.

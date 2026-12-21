@@ -14,7 +14,7 @@ import { Icon } from '../components/Icon';
 import { ContractLine } from '../components/ContractLine';
 import { SinceLastVisit } from '../components/SinceLastVisit';
 import { usePageMeta } from '../lib/pageMeta';
-import { fmtCompact } from '../lib/format';
+import { glanceItems } from '../components/glance';
 import { Snowfall } from '../components/Snowfall';
 import { ChapterFund, ChapterPropose, ChapterTrade, HeroLantern } from '../components/LanternArt';
 import { PresaleStatusNote } from '../components/home/PresaleStatusNote';
@@ -96,12 +96,7 @@ export default function LandingPage() {
           label={`Lantern at a glance (${IS_DEVNET ? 'Solana devnet, test USDC' : 'on-chain, Solana mainnet'})`}
           loading={stats.status === 'loading'}
           mobileCols={2}
-          items={[
-            { label: 'Trading', value: stats.data?.live ?? '–' },
-            { label: 'Being funded', value: stats.data?.funding ?? '–' },
-            { label: 'In vaults', value: stats.data ? fmtCompact(stats.data.vaultTotal) : '–', unit: 'USDC' },
-            { label: '24h volume', value: stats.data ? fmtCompact(stats.data.volume24h) : '–', unit: 'USDC' },
-          ]}
+          items={glanceItems(stats.data, 'Being funded')}
         />
         <div className="section-head">
           <h2 id="live-title" className="section-heading">{IS_DEVNET ? 'Devnet markets' : 'Live markets'}</h2>

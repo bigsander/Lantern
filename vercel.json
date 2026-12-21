@@ -11,6 +11,7 @@
       "includeFiles": "{server/**,idl/lantern.json,deployments/*.json,src/protocol/txVersion.js,src/config/presale.ts,src/lib/presale.ts}"
     }
   },
+  "redirects": [{ "source": "/vaults", "destination": "/vault", "permanent": true }],
   "rewrites": [
     {
       "source": "/m/:id",

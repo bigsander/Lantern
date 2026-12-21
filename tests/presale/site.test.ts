@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HARD_CAP_SOL, SOFT_CAP_SOL } from '../../src/config/presale.ts';
-import { HARD_CAP_LAMPORTS, presaleMilestone, SOFT_CAP_LAMPORTS } from '../../src/lib/presale.ts';
+import { HARD_CAP_LAMPORTS, milestonePercentText, presaleMilestone, raisedInStage, SOFT_CAP_LAMPORTS } from '../../src/lib/presale.ts';
 import { decodeMultisigFacts } from '../../src/lib/squadsFacts.ts';
 
 const SOL = 1_000_000_000n;
@@ -48,6 +48,22 @@ function multisig(threshold: number, perms: number[], rentCollector = false) {
   for (const p of perms) b.push(...Array(32).fill(3), p);
   return Uint8Array.from(b);
 }
+
+test('stage progress as text: "<1%" once SOL is in the stage, never a bare "0%" beside it', () => {
+  const SOL = 1_000_000_000n;
+  const text = (raised: bigint) => milestonePercentText(presaleMilestone(raised, 100n * SOL, 600n * SOL));
+  assert.equal(text(0n), '0%', 'nothing raised: 0% is the truth');
+  assert.equal(text(1n), '<1%', 'one lamport');
+  assert.equal(text(SOL / 1000n), '<1%', '0.001 SOL, the vault today');
+  assert.equal(text(SOL / 2n), '<1%');
+  assert.equal(text(SOL), '1.0%');
+  assert.equal(text((25n * SOL) / 2n), '12%');
+  assert.equal(text(99n * SOL), '99%');
+  assert.equal(text(100n * SOL), '0%', 'at the soft cap the extended stage starts from zero (the page says the milestone was achieved)');
+  assert.equal(text(100n * SOL + SOL / 10n), '<1%');
+  assert.equal(text(600n * SOL), '100%');
+  assert.equal(raisedInStage(presaleMilestone(150n * SOL, 100n * SOL, 600n * SOL)), 50n * SOL);
+});
 
 test('multisig facts: threshold, members and voters from the account bytes', () => {
   assert.deepEqual(decodeMultisigFacts(multisig(2, [7, 7, 7])), { threshold: 2, members: 3, voters: 3 });

@@ -29,6 +29,7 @@ export async function presaleSource({ decodeBase58, getBalance }) {
     allocationTokens: (lamports, total) => lib.allocationTokens(lamports, total),
     // The page's two stages: the soft cap (initial target), then up to the hard cap.
     milestone: (raised) => lib.presaleMilestone(raised),
+    percentText: (view) => lib.milestonePercentText(view),
     formatSol: (lamports, decimals) => lib.formatSol(lamports, decimals),
     formatTokens: (n) => fmtNumber(Math.floor(n)),
     decodeBase58,
