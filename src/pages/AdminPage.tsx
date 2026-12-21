@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+﻿import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   fetchAdminState,
   saveAdminState,
@@ -214,11 +214,21 @@ export default function AdminPage() {
           <div className="admin-field">
             <label>Presale Base SOL (odmik)</label>
             <input
-              type="number"
-              step="0.1"
+              type="text"
+              inputMode="decimal"
               className="admin-input"
-              value={config.presaleBaseSol}
-              onChange={(e) => setConfig({ ...config, presaleBaseSol: Number(e.target.value) || 0 })}
+              value={String(config.presaleBaseSol)}
+              onFocus={(e) => e.currentTarget.select()}
+              onChange={(e) => {
+                const raw = e.target.value.replace(',', '.').replace(/[^0-9.-]/g, '');
+                if (raw === '' || raw === '-' || raw === '.') {
+                  setConfig({ ...config, presaleBaseSol: 0 });
+                  return;
+                }
+                const cleaned = raw.replace(/^0+(?=\d)/, '');
+                const num = Number(cleaned);
+                setConfig({ ...config, presaleBaseSol: Number.isFinite(num) ? num : 0 });
+              }}
             />
           </div>
           <div className="admin-field">
