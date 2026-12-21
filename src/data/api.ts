@@ -230,7 +230,7 @@ export const api = {
         return markets
           .filter((m) => m.state !== 'cancelled')
           .map((m) => ({
-            marketId: m.slug, sample: sample || undefined, question: m.question, stage: stageOf(m, now), size: toUsdc(m.raised), lpFees: toUsdc(m.lpFees),
+            marketId: m.slug, sample: sample || undefined, question: m.question, stage: stageOf(m, now), size: toUsdc(m.raised), held: toUsdc(m.vault), lpFees: toUsdc(m.lpFees),
             value: toUsdc(l.lpMarkValue(m)), backers: m.backers, volume: toUsdc(m.volume),
           }))
           .sort((a, b) => ORDER[a.stage] - ORDER[b.stage] || b.size - a.size);

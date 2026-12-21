@@ -35,6 +35,15 @@ test('with activity, figures stay plain numbers (the zero wording is only for re
   for (const v of await values.allTextContents()) expect(v).toMatch(/^(<1|[\d.,]+[KMB]?)$/);
 });
 
+test('the home page\'s "In vaults" and the vaults page\'s "In open vaults" are the same USDC', async ({ page }) => {
+  const valueOf = (label: string) => page.locator('.stat').filter({ has: page.locator('dt', { hasText: new RegExp(`^${label}$`) }) }).locator('.stat-value');
+  await page.goto('/');
+  const home = await valueOf('In vaults').textContent();
+  expect(home).toMatch(/^(<1|[\d.,]+[KMB]?)$/);
+  await page.goto('/vault');
+  await expect(valueOf('In open vaults')).toHaveText(home!);
+});
+
 test('/vaults goes to the vaults page', async ({ page }) => {
   await page.goto('/vaults');
   await expect(page).toHaveURL(/\/vault$/);

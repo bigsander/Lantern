@@ -187,7 +187,13 @@ export interface VaultRow {
   sample?: boolean;
   question: string;
   stage: Stage;
+  /** USDC backers put in (the market's raised total). */
   size: number;
+  /**
+   * USDC the vault account holds now: what backers put in, plus the proposal bond (and a challenge bond)
+   * it holds, and traders' USDC once trading opens. The same figure as the home page's "In vaults".
+   */
+  held: number;
   lpFees: number;
   value: number;
   backers: number;

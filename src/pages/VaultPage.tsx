@@ -70,7 +70,9 @@ export default function VaultPage() {
   const demoCount = rows.length - real.length;
   const shown = showDemo ? rows : real;
   const open = real.filter((r) => r.stage === 'trading' || r.stage === 'resolving' || r.stage === 'funding');
+  // Headline: the USDC the open vaults hold (the home page's "In vaults"); underneath, what backers put in.
   const total = open.reduce((a, r) => a + r.size, 0);
+  const held = open.reduce((a, r) => a + r.held, 0);
   const fees = real.reduce((a, r) => a + r.lpFees, 0);
   const active = real.filter((r) => r.stage === 'trading' || r.stage === 'resolving').length;
   const funding = real.filter((r) => r.stage === 'funding').length;
@@ -85,7 +87,7 @@ export default function VaultPage() {
       />
       <EarlyLpStatus />
       <StatRow label="Vault totals" mobileCols={2} loading={res.status === 'loading'} items={[
-        { label: 'In open vaults', value: fmtStatAmount(total), unit: 'USDC', empty: zero(total) ? { text: 'Empty', hint: 'Fills as backers fund markets' } : undefined },
+        { label: 'In open vaults', value: fmtStatAmount(held), unit: 'USDC', hint: held > total ? `${fmtStatAmount(total)} from backers, the rest bonds and traders’ USDC` : undefined, empty: zero(held) ? { text: 'Empty', hint: 'Fills as backers fund markets' } : undefined },
         { label: 'Fees earned by LPs', value: fmtUsdc(fees, 2), unit: 'USDC', empty: zero(fees) ? { text: 'None yet', hint: 'Vaults earn 1.2% of every trade' } : undefined },
         { label: 'Trading or resolving', value: String(active), empty: zero(active) ? { text: 'None open', hint: 'Opens when a vault is fully funded' } : undefined },
         { label: 'Funding now', value: String(funding), empty: zero(funding) ? { text: 'None open', hint: <Link to="/propose">Propose a market</Link> } : undefined },
