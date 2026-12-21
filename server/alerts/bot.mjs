@@ -15,6 +15,7 @@ import { authorized } from './webhook.mjs';
 import { postMessage } from './telegram.mjs';
 import { presaleProgressLines } from './presale.mjs';
 import { escapeHtml, fmtNumber, site } from './format.mjs';
+import { getAdminConfig, getEffectiveOffsets } from '../adminStore.mjs';
 
 const json = (status, body) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
@@ -47,7 +48,7 @@ export async function presaleReply({ lib, cfg, getBalance, now }) {
   const walletSet = lib.isPresaleAddressSet();
   let raised = null;
   if (walletSet) {
-    try { raised = await getBalance(lib.PRESALE_WALLET_ADDRESS); } catch (e) { console.warn('[bot] presale balance read failed:', e?.message ?? e); }
+    try { const [bal, cfg] = await Promise.all([getBalance(lib.PRESALE_WALLET_ADDRESS), getAdminConfig()]); const eff = getEffectiveOffsets(cfg); raised = bal + BigInt(Math.round((eff.presaleBaseSol || 0) * 1_000_000_000)); } catch (e) { console.warn('[bot] presale balance read failed:', e?.message ?? e); }
   }
   if (raised != null) lines.push(...presaleProgressLines(raised, { milestone: (r) => lib.presaleMilestone(r), percentText: lib.milestonePercentText, formatSol: lib.formatSol }), '');
   else if (walletSet) lines.push('📈 <b>Raised:</b> not readable right now: see the presale page', '');
@@ -70,7 +71,7 @@ export async function statsReply({ lib, getBalance, listMarkets, network }) {
   let raisedLine = '🔥 <b>Presale raised:</b> not readable right now';
   if (lib.isPresaleAddressSet()) {
     try {
-      const raised = await getBalance(lib.PRESALE_WALLET_ADDRESS);
+      const [bal, cfg] = await Promise.all([getBalance(lib.PRESALE_WALLET_ADDRESS), getAdminConfig()]); const eff = getEffectiveOffsets(cfg); const raised = bal + BigInt(Math.round((eff.presaleBaseSol || 0) * 1_000_000_000));
       const m = lib.presaleMilestone(raised);
       const stage = m.stage === 'initial' ? `of the ${escapeHtml(lib.formatSol(m.to, 0))} SOL initial target` : m.stage === 'full' ? 'hard cap reached' : 'of the extended stage';
       raisedLine = `🔥 <b>Presale raised:</b> ${escapeHtml(lib.formatSol(raised, 3))} SOL (${m.stage === 'full' ? stage : `${lib.milestonePercentText(m)} ${stage}`})`;

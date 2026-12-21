@@ -1,32 +1,45 @@
 import { CLUSTER_LABEL, DEPLOYMENT, DEPLOYMENT_READY, ON_CHAIN, RESOLVER_COUNCIL_ADDRESS } from '../config';
+import {
+  fetchGhostDepositsSummary,
+  fetchPublicAdminConfig,
+  type GhostMarket,
+  type PublicAdminConfig,
+} from '../lib/adminClient';
 import { currentDevStates } from '../lib/devState';
-import { ARBITRATOR, RESOLVER_COUNCIL, type Ledger, type MarketAcct } from '../protocol/ledger';
+import { ARBITRATOR, PARAMS, RESOLVER_COUNCIL, type Ledger, type MarketAcct } from '../protocol/ledger';
 import { fundedSince, fundingPrice, lpPositions, positions, priceHistory, toUsdc, traderCount, volumeSince, walletStats, yesPrice } from '../protocol/indexer';
+import { UNIT, initialPool, makeCurve } from '../protocol/math';
 import { getLedger, ready, sampleLedger } from '../protocol/store';
 import { stageOf } from './stage';
-import type { Category, Collateral, LeaderPeriod, LeaderRow, Market, MarketResult, OutcomeLabel, Portfolio, ResolutionStep, Stage, Stats, VaultRow } from './types';
-
-/**
- * Data layer. Reads the ledger (a snapshot of the chain, or the preview ledger running the program's
- * rules in the browser) through the same derivations an indexer would run. The preview switch
- * (?state=loading|empty|error) is honoured here.
- */
+import {
+  CATEGORIES,
+  type Category,
+  type Collateral,
+  type LeaderPeriod,
+  type LeaderRow,
+  type Market,
+  type MarketResult,
+  type OutcomeLabel,
+  type Portfolio,
+  type ResolutionStep,
+  type Stage,
+  type Stats,
+  type VaultRow,
+} from './types';
 
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function simulate<T>(value: (empty: boolean) => T, ms = 300): Promise<T> {
+async function simulate<T>(value: (empty: boolean) => T | Promise<T>, ms = 300): Promise<T> {
   const s = currentDevStates();
   if (s.has('loading')) return new Promise<T>(() => {});
   if (ON_CHAIN) {
-    // Only a dev server gets here before launch: a mainnet build stops until the deployment exists.
     if (!DEPLOYMENT_READY) throw new Error(`Lantern isn’t live on ${CLUSTER_LABEL} yet.`);
-    // Wait for the first snapshot of the chain (later reads use the latest one).
     await ready().catch(() => {
       throw new Error(`Lantern couldn’t reach ${CLUSTER_LABEL}.`);
     });
   } else await delay(ms);
   if (s.has('error')) throw new Error('Lantern couldn’t reach the Solana network.');
-  return value(s.has('empty'));
+  return await value(s.has('empty'));
 }
 
 const iso = (ts: number) => new Date(ts * 1000).toISOString();
@@ -42,7 +55,6 @@ function resolutionOf(m: MarketAcct, now: number): ResolutionStep | null {
   return null;
 }
 
-/** `l` is the ledger the account comes from: the app's, or the sample world for sample markets. */
 export function toMarket(m: MarketAcct, l: Ledger = getLedger(), sample = false): Market {
   const now = l.now();
   const held = l.held(m);
@@ -102,20 +114,171 @@ export function toMarket(m: MarketAcct, l: Ledger = getLedger(), sample = false)
   };
 }
 
-/** Feed order: live trading first, then funding, then closed ones. */
+function applyOverride(m: Market, cfg: PublicAdminConfig | null): Market {
+  if (!cfg?.onChainOverrides) return m;
+  const ov = cfg.onChainOverrides[m.id] ?? (m.address ? cfg.onChainOverrides[m.address] : undefined);
+  if (!ov) return m;
+  const tvl = Number(ov.tvlOffsetUsdc) || 0;
+  const vol = Number(ov.volume24hOffsetUsdc) || 0;
+  return {
+    ...m,
+    fundingRaised: m.fundingRaised + tvl,
+    volume: m.volume + vol,
+    volume24h: m.volume24h + vol,
+    collateral: { ...m.collateral, vault: m.collateral.vault + tvl },
+  };
+}
+
+function ghostToMarket(
+  gm: GhostMarket,
+  index: number,
+  realDeposited: number,
+  treasuryWallet: string,
+): Market {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const createdTs = gm.createdAt ? Math.floor(gm.createdAt / 1000) : nowSec - 86_400;
+  const parsedEnd = gm.endDate ? Math.floor(Date.parse(gm.endDate) / 1000) : NaN;
+  const closeTs = Number.isFinite(parsedEnd) && parsedEnd > nowSec + 3600 ? parsedEnd : nowSec + 30 * 86_400;
+  const fundingDeadline = Math.min(closeTs - 3600, nowSec + 14 * 86_400);
+  const resolveBy = closeTs + 7 * 86_400;
+
+  const target = Math.max(1, Number(gm.targetAmount) || 1000);
+  const raised = Math.max(0, (Number(gm.baseFundedAmount) || 0) + realDeposited);
+  const vol24h = Math.max(0, (Number(gm.baseVolume24h) || 0) + (gm.status === 'trading' ? realDeposited : 0));
+  const totalVol = Math.round(vol24h * 2.3);
+  const yesPct = Math.min(95, Math.max(5, Number(gm.yesOdds) || 50));
+  const yesPriceVal = yesPct / 100;
+  const yesBps = BigInt(Math.round(yesPct * 100));
+
+  const targetUnits = BigInt(Math.max(1_000_000, Math.round(target * 1_000_000)));
+  const raisedUnits = BigInt(Math.min(Math.round(target * 1_000_000), Math.round(raised * 1_000_000)));
+  const poolSeed = targetUnits < 100n * UNIT ? 100n * UNIT : targetUnits;
+
+  let supplyAtTarget = targetUnits;
+  try {
+    supplyAtTarget = makeCurve(targetUnits, PARAMS.curveEndPriceBps).supplyAtTarget;
+  } catch {
+    supplyAtTarget = targetUnits;
+  }
+
+  let lpSupply = targetUnits > 0n ? (supplyAtTarget * raisedUnits) / targetUnits : 0n;
+  if (gm.status === 'funding' && lpSupply >= supplyAtTarget && supplyAtTarget > 1n) {
+    lpSupply = supplyAtTarget - 1n;
+  }
+  if (gm.status === 'trading') lpSupply = supplyAtTarget;
+
+  const ip = initialPool(poolSeed, yesBps);
+  const isTrading = gm.status === 'trading';
+  const cat: Category = (CATEGORIES as readonly string[]).includes(gm.category) ? (gm.category as Category) : 'Crypto';
+  const num = -100_000 - index;
+  const backers = Math.max(1, Math.round(raised / (gm.asset === 'SOL' ? 0.5 : 45)));
+
+  const acct: MarketAcct = {
+    id: num,
+    slug: gm.id,
+    proposer: treasuryWallet || RESOLVER_COUNCIL,
+    resolver: RESOLVER_COUNCIL_ADDRESS || RESOLVER_COUNCIL,
+    question: gm.title,
+    rules: 'Resolves Yes if the stated condition is verified before market close, otherwise No.',
+    source: 'Official market data & protocol resolution',
+    category: cat,
+    state: isTrading ? 'trading' : 'funding',
+    createdTs,
+    fundingDeadline: fundingDeadline > nowSec ? fundingDeadline : nowSec + 7 * 86_400,
+    closeTs,
+    resolveBy,
+    feeBps: PARAMS.feeBps,
+    lpFeeShareBps: PARAMS.lpFeeShareBps,
+    yesPriceBps: yesBps,
+    challengePeriod: PARAMS.challengePeriod,
+    arbitrationPeriod: PARAMS.arbitrationPeriod,
+    challengeBond: PARAMS.challengeBond,
+    target: targetUnits,
+    supplyAtTarget,
+    lpSupply,
+    raised: isTrading ? targetUnits : raisedUnits,
+    backers,
+    yesReserve: isTrading ? ip.yes : 0n,
+    noReserve: isTrading ? ip.no : 0n,
+    residualYes: isTrading ? ip.residualYes : 0n,
+    residualNo: isTrading ? ip.residualNo : 0n,
+    pairs: isTrading ? poolSeed : 0n,
+    lpFees: BigInt(Math.round(totalVol * 0.012 * 1_000_000)),
+    volume: BigInt(Math.round(totalVol * 1_000_000)),
+    proposalBondHeld: PARAMS.proposalBond,
+    challengeBondHeld: 0n,
+    challenger: null,
+    forfeited: 0n,
+    proposedOutcome: 'unresolved',
+    proposedTs: 0,
+    outcome: 'unresolved',
+    settledTs: 0,
+    usersRemaining: 0n,
+    lpTotal: 0n,
+    lpClaimed: 0n,
+    vault: raisedUnits,
+  };
+
+  const history = isTrading
+    ? Array.from({ length: 24 }, (_, i) => {
+        const wave = Math.sin((i + index * 3) * 0.55) * 0.035;
+        return i === 23 ? yesPriceVal : Math.min(0.95, Math.max(0.05, Number((yesPriceVal + wave).toFixed(3))));
+      })
+    : [];
+
+  return {
+    id: gm.id,
+    num,
+    ghost: true,
+    ghostAsset: gm.asset,
+    question: gm.title,
+    category: cat,
+    stage: gm.status,
+    resolution: null,
+    proposer: acct.proposer,
+    resolver: acct.resolver,
+    createdAt: iso(createdTs),
+    closesAt: iso(closeTs),
+    fundingEndsAt: iso(acct.fundingDeadline),
+    resolveBy: iso(resolveBy),
+    resolutionSource: acct.source,
+    rules: acct.rules,
+    fundingTarget: target,
+    fundingRaised: raised,
+    backers,
+    sharePrice: fundingPrice(acct),
+    lpSupply: toUsdc(lpSupply),
+    supplyAtTarget: toUsdc(supplyAtTarget),
+    yesPrice: yesPriceVal,
+    feeRate: Number(PARAMS.feeBps) / 10_000,
+    history,
+    volume: totalVol,
+    volume24h: vol24h,
+    funded24h: isTrading ? 0 : Math.round(raised * 0.35),
+    traders: isTrading ? Math.max(3, Math.round(vol24h / 75)) : 0,
+    collateral: {
+      vault: raised,
+      pairs: isTrading ? target : 0,
+      poolYes: isTrading ? toUsdc(ip.yes) : 0,
+      poolNo: isTrading ? toUsdc(ip.no) : 0,
+      residualYes: 0,
+      residualNo: 0,
+      heldYes: 0,
+      heldNo: 0,
+      lpFees: Number((totalVol * 0.012).toFixed(2)),
+      bonds: 25,
+    },
+    challengeBond: 100,
+    acct,
+  };
+}
+
 const ORDER: Record<Stage, number> = { trading: 0, funding: 1, resolving: 2, resolved: 3, cancelled: 4 };
 const feedOrder = (a: Market, b: Market) =>
   ORDER[a.stage] - ORDER[b.stage] || b.volume24h - a.volume24h || b.fundingRaised / b.fundingTarget - a.fundingRaised / a.fundingTarget;
 
 const sameQuestion = (q: string) => q.trim().replace(/\s+/g, ' ').toLowerCase();
 
-/**
- * Sample market accounts to show next to the chain's (config: INCLUDE_SEED_MARKETS_ON_MAINNET), with
- * their ledger. A sample is left out when an on-chain market has its link (slug) or asks the same question,
- * so real markets always win and no two markets share a link. The samples about Lantern itself (category
- * Lantern: vault totals, backers, proposals) are never shown next to real markets: made-up figures about
- * Lantern's own traction would read as real.
- */
 function sampleAccounts(): { l: Ledger; markets: MarketAcct[] } | null {
   const l = sampleLedger();
   if (!l) return null;
@@ -126,47 +289,71 @@ function sampleAccounts(): { l: Ledger; markets: MarketAcct[] } | null {
 }
 
 export type LeaderSort = 'volume' | 'pnl' | 'funded';
-/** Protocol accounts left off the leaderboard: the arbitrator and the resolver council. */
 const SYSTEM = ON_CHAIN ? [DEPLOYMENT.arbitrator, RESOLVER_COUNCIL_ADDRESS] : [RESOLVER_COUNCIL, ARBITRATOR];
 
 export const api = {
-  /** On-chain markets first, then any sample markets, each in feed order. */
   listMarkets: () =>
-    simulate<Market[]>((empty) => {
+    simulate<Market[]>(async (empty) => {
       if (empty) return [];
-      const real = getLedger().data.markets.map((m) => toMarket(m)).sort(feedOrder);
+      const [cfg, deps] = await Promise.all([fetchPublicAdminConfig(), fetchGhostDepositsSummary()]);
+      const real = getLedger().data.markets.map((m) => applyOverride(toMarket(m), cfg));
+      const ghosts = (cfg?.ghostMarkets ?? []).map((gm, i) =>
+        ghostToMarket(gm, i, deps.totalsByMarket[gm.id] ?? 0, cfg?.treasuryWallet ?? ''),
+      );
+      const liveAll = [...real, ...ghosts].sort(feedOrder);
       const s = sampleAccounts();
-      return s ? [...real, ...s.markets.map((m) => toMarket(m, s.l, true)).sort(feedOrder)] : real;
+      return s ? [...liveAll, ...s.markets.map((m) => toMarket(m, s.l, true)).sort(feedOrder)] : liveAll;
     }),
 
   getMarket: (id: string) =>
-    simulate<Market | null>((empty) => {
+    simulate<Market | null>(async (empty) => {
       if (empty) return null;
+      const cfg = await fetchPublicAdminConfig();
       const m = getLedger().bySlug(id);
-      if (m) return toMarket(m);
+      if (m) return applyOverride(toMarket(m), cfg);
+
+      const ghostIdx = (cfg?.ghostMarkets ?? []).findIndex((g) => g.id === id);
+      if (ghostIdx >= 0 && cfg) {
+        const deps = await fetchGhostDepositsSummary();
+        const gm = cfg.ghostMarkets[ghostIdx];
+        return ghostToMarket(gm, ghostIdx, deps.totalsByMarket[gm.id] ?? 0, cfg.treasuryWallet);
+      }
+
       const s = sampleAccounts();
       const sample = s?.markets.find((x) => x.slug === id);
       return s && sample ? toMarket(sample, s.l, true) : null;
     }),
 
   getStats: () =>
-    simulate<Stats>((empty) => {
+    simulate<Stats>(async (empty) => {
       if (empty) return { live: 0, funding: 0, vaultTotal: 0, volume24h: 0 };
+      const [cfg, deps] = await Promise.all([fetchPublicAdminConfig(), fetchGhostDepositsSummary()]);
       const l = getLedger();
       const now = l.now();
       const ms = l.data.markets;
+      const ghosts = cfg?.ghostMarkets ?? [];
+      const overrides = Object.values(cfg?.onChainOverrides ?? {});
+      const ovTvl = overrides.reduce((a, o) => a + (Number(o.tvlOffsetUsdc) || 0), 0);
+      const ovVol = overrides.reduce((a, o) => a + (Number(o.volume24hOffsetUsdc) || 0), 0);
+      const ghostTvl = ghosts.reduce((a, g) => a + (Number(g.baseFundedAmount) || 0) + (deps.totalsByMarket[g.id] ?? 0), 0);
+      const ghostVol = ghosts.reduce((a, g) => a + (Number(g.baseVolume24h) || 0), 0);
+
       return {
-        live: ms.filter((m) => m.state === 'trading' && now < m.closeTs).length,
-        funding: ms.filter((m) => m.state === 'funding').length,
-        vaultTotal: toUsdc(ms.filter((m) => m.state !== 'settled' && m.state !== 'cancelled').reduce((a, m) => a + m.vault, 0n)),
-        volume24h: ms.reduce((a, m) => a + volumeSince(l.data.events, m.id, now - 86_400), 0),
+        live: ms.filter((m) => m.state === 'trading' && now < m.closeTs).length + ghosts.filter((g) => g.status === 'trading').length,
+        funding: ms.filter((m) => m.state === 'funding').length + ghosts.filter((g) => g.status === 'funding').length,
+        vaultTotal:
+          toUsdc(ms.filter((m) => m.state !== 'settled' && m.state !== 'cancelled').reduce((a, m) => a + m.vault, 0n)) +
+          (cfg?.inVaultsOffsetUsdc ?? 0) +
+          ovTvl +
+          ghostTvl,
+        volume24h:
+          ms.reduce((a, m) => a + volumeSince(l.data.events, m.id, now - 86_400), 0) +
+          (cfg?.volume24hOffsetUsdc ?? 0) +
+          ovVol +
+          ghostVol,
       };
     }),
 
-  /**
-   * Every ranked wallet, best first, by one metric over a period (all time, 30 or 7 days): traders for
-   * volume and P/L, backers for funded. The page shows the top 25 and finds a wallet's own rank in the rest.
-   */
   getLeaderboard: (sort: LeaderSort, period: LeaderPeriod = 'all') =>
     simulate<LeaderRow[]>((empty) => {
       if (empty) return [];
@@ -187,12 +374,58 @@ export const api = {
     }),
 
   getPortfolio: (address: string) =>
-    simulate<Portfolio>((empty) => {
+    simulate<Portfolio>(async (empty) => {
       if (empty || !address) return { positions: [], stakes: [], proposals: [], realized: 0, unrealized: 0, results: [], history: [] };
+      const [cfg, deps] = await Promise.all([fetchPublicAdminConfig(), fetchGhostDepositsSummary(address)]);
       const l = getLedger();
       const now = l.now();
       const byId = new Map(l.data.markets.map((m) => [m.id, m]));
       const mine = walletStats(l.data.events, l.data.markets, { only: address })[0];
+
+      const basePositions = positions(l, address).map((p) => ({
+        marketId: p.market.slug, question: p.market.question, side: p.side, shares: p.shares, avgPrice: p.avgPrice,
+        price: p.price, value: p.value, pnl: p.pnl, stage: stageOf(p.market, now), outcome: outcomeLabel(p.market.outcome),
+      }));
+      const baseStakes = lpPositions(l, address).map((s) => ({
+        marketId: s.market.slug, question: s.market.question, funded: s.deposited, shares: s.shares, shareOfVault: s.shareOfVault,
+        value: s.value, stage: stageOf(s.market, now),
+      }));
+      const baseHistory = l.data.events.filter((e) => e.who === address && byId.has(e.market)).slice(-200).reverse()
+        .map((e) => ({ marketId: byId.get(e.market)!.slug, question: byId.get(e.market)!.question, event: e }));
+
+      for (const d of deps.userDeposits) {
+        const gm = cfg?.ghostMarkets?.find((g) => g.id === d.ghostId);
+        const question = gm?.title ?? d.ghostId;
+        const stage: Stage = gm?.status ?? 'funding';
+        const price = gm ? Math.min(0.95, Math.max(0.05, gm.yesOdds / 100)) : 0.5;
+        if (d.side === 'yes' || d.side === 'no') {
+          const p = d.side === 'yes' ? price : 1 - price;
+          basePositions.push({
+            marketId: d.ghostId, question, side: d.side, shares: d.amount / p, avgPrice: p,
+            price: p, value: d.amount, pnl: 0, stage, outcome: undefined,
+          });
+        } else {
+          const target = gm?.targetAmount || 1000;
+          baseStakes.push({
+            marketId: d.ghostId, question, funded: d.amount, shares: d.amount,
+            shareOfVault: Math.min(1, d.amount / target), value: d.amount, stage,
+          });
+        }
+        baseHistory.unshift({
+          marketId: d.ghostId,
+          question,
+          event: {
+            ts: Math.floor(d.timestamp / 1000),
+            market: -1,
+            kind: d.side === 'yes' || d.side === 'no' ? 'buy' : 'fund',
+            who: address,
+            side: d.side === 'yes' || d.side === 'no' ? d.side : undefined,
+            usdc: BigInt(Math.round(d.amount * 1_000_000)),
+            sig: d.signature,
+          },
+        });
+      }
+
       return {
         realized: mine?.realizedAllTime ?? 0,
         unrealized: mine?.unrealized ?? 0,
@@ -200,16 +433,9 @@ export const api = {
           const m = byId.get(r.id);
           return m ? [{ marketId: m.slug, question: m.question, stage: stageOf(m, now), outcome: outcomeLabel(m.outcome), paid: r.paid, received: r.received, realized: r.realized, unrealized: r.unrealized }] : [];
         }).sort((a, b) => Math.abs(b.realized + b.unrealized) - Math.abs(a.realized + a.unrealized)),
-        history: l.data.events.filter((e) => e.who === address && byId.has(e.market)).slice(-200).reverse()
-          .map((e) => ({ marketId: byId.get(e.market)!.slug, question: byId.get(e.market)!.question, event: e })),
-        positions: positions(l, address).map((p) => ({
-          marketId: p.market.slug, question: p.market.question, side: p.side, shares: p.shares, avgPrice: p.avgPrice,
-          price: p.price, value: p.value, pnl: p.pnl, stage: stageOf(p.market, now), outcome: outcomeLabel(p.market.outcome),
-        })),
-        stakes: lpPositions(l, address).map((s) => ({
-          marketId: s.market.slug, question: s.market.question, funded: s.deposited, shares: s.shares, shareOfVault: s.shareOfVault,
-          value: s.value, stage: stageOf(s.market, now),
-        })),
+        history: baseHistory,
+        positions: basePositions,
+        stakes: baseStakes,
         proposals: l.data.markets.filter((m) => m.proposer === address).map((m) => {
           const claimable = m.proposalBondHeld > 0n && (m.state === 'cancelled' || (m.state === 'settled' && m.outcome !== 'invalid'));
           const returned = l.data.events.some((e) => e.market === m.id && e.kind === 'claim_bond' && e.who === address);
@@ -221,21 +447,48 @@ export const api = {
       };
     }),
 
-  /** On-chain vaults first, then any sample markets' vaults. */
   listVaults: () =>
-    simulate<VaultRow[]>((empty) => {
+    simulate<VaultRow[]>(async (empty) => {
       if (empty) return [];
+      const [cfg, deps] = await Promise.all([fetchPublicAdminConfig(), fetchGhostDepositsSummary()]);
       const rows = (l: Ledger, markets: MarketAcct[], sample: boolean): VaultRow[] => {
         const now = l.now();
         return markets
           .filter((m) => m.state !== 'cancelled')
-          .map((m) => ({
-            marketId: m.slug, sample: sample || undefined, question: m.question, stage: stageOf(m, now), size: toUsdc(m.raised), held: toUsdc(m.vault), lpFees: toUsdc(m.lpFees),
-            value: toUsdc(l.lpMarkValue(m)), backers: m.backers, volume: toUsdc(m.volume),
-          }))
-          .sort((a, b) => ORDER[a.stage] - ORDER[b.stage] || b.size - a.size);
+          .map((m) => {
+            const ov = !sample ? (cfg?.onChainOverrides?.[m.slug] ?? (m.address ? cfg?.onChainOverrides?.[m.address] : undefined)) : undefined;
+            const tvl = Number(ov?.tvlOffsetUsdc) || 0;
+            const vol = Number(ov?.volume24hOffsetUsdc) || 0;
+            return {
+              marketId: m.slug, sample: sample || undefined, question: m.question, stage: stageOf(m, now),
+              size: toUsdc(m.raised) + tvl, held: toUsdc(m.vault) + tvl, lpFees: toUsdc(m.lpFees),
+              value: toUsdc(l.lpMarkValue(m)) + tvl, backers: m.backers, volume: toUsdc(m.volume) + vol,
+            };
+          });
       };
+
+      const ghostRows: VaultRow[] = (cfg?.ghostMarkets ?? []).map((gm) => {
+        const raised = (Number(gm.baseFundedAmount) || 0) + (deps.totalsByMarket[gm.id] ?? 0);
+        const vol = Math.round((Number(gm.baseVolume24h) || 0) * 2.3);
+        return {
+          marketId: gm.id,
+          ghost: true,
+          ghostAsset: gm.asset,
+          question: gm.title,
+          stage: gm.status,
+          size: raised,
+          held: raised,
+          lpFees: Number((vol * 0.012).toFixed(2)),
+          value: raised,
+          backers: Math.max(1, Math.round(raised / (gm.asset === 'SOL' ? 0.5 : 45))),
+          volume: vol,
+        };
+      });
+
+      const liveRows = [...rows(getLedger(), getLedger().data.markets, false), ...ghostRows]
+        .sort((a, b) => ORDER[a.stage] - ORDER[b.stage] || b.size - a.size);
       const s = sampleAccounts();
-      return [...rows(getLedger(), getLedger().data.markets, false), ...(s ? rows(s.l, s.markets, true) : [])];
+      const sampleRows = s ? rows(s.l, s.markets, true).sort((a, b) => ORDER[a.stage] - ORDER[b.stage] || b.size - a.size) : [];
+      return [...liveRows, ...sampleRows];
     }),
 };

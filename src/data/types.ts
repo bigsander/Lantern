@@ -45,6 +45,8 @@ export interface Market {
   address?: string;
   /** A sample market shown next to the on-chain ones (config: INCLUDE_SEED_MARKETS_ON_MAINNET): not on-chain, read-only. */
   sample?: boolean;
+  ghost?: boolean;
+  ghostAsset?: 'USDC' | 'SOL';
   question: string;
   category: Category;
   stage: Stage;
@@ -185,6 +187,8 @@ export interface VaultRow {
   marketId: string;
   /** A sample market's vault (see Market.sample). */
   sample?: boolean;
+  ghost?: boolean;
+  ghostAsset?: 'USDC' | 'SOL';
   question: string;
   stage: Stage;
   /** USDC backers put in (the market's raised total). */

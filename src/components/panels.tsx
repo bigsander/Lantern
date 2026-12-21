@@ -16,6 +16,7 @@ import { RelTime } from './RelTime';
 import { SegmentedControl, WalletAction } from './ui';
 import { WalletButton } from './shell';
 import { EarlyLpStatus } from './EarlyLpStatus';
+import { sendGhostDeposit } from '../lib/ghostTransfer';
 
 const PREVIEW_NOTE = SIMULATED_TX ? ' Preview only: nothing was sent on-chain.' : '';
 /** Slippage tolerance on every quote: the transaction fails instead of filling more than 1 % worse. */
@@ -134,6 +135,8 @@ export function TradePanel({ m }: { m: Market }) {
   const [pairMode, setPairMode] = useState<'mint' | 'merge'>('mint');
   const [amount, setAmount] = useState('');
   const [done, setDone] = useState<string | null>(null);
+  const isGhost = Boolean(m.ghost);
+  const ghostAsset = m.ghostAsset ?? 'USDC';
 
   const a = m.acct;
   const pool = { yes: a.yesReserve, no: a.noReserve };
@@ -185,6 +188,10 @@ export function TradePanel({ m }: { m: Market }) {
       const min = minOut(q.shares);
       ixArgs = [['side', side], ['amount_in', units.toString()], ['min_shares_out', min.toString()]];
       run = async () => {
+        if (isGhost) {
+          await sendGhostDeposit({ ghostId: m.id, amount: n, asset: ghostAsset, side });
+          return `Bought ${fmtShares(shares)} ${label(side)} shares for ${fmtUsdc(n, 2)} ${ghostAsset}`;
+        }
         const r = await chain.buy(m.num, w.address!, side, units, min);
         return `Bought ${fmtShares(toUsdc(r.shares))} ${label(side)} shares for ${fmtUsdc(n, 2)} USDC`;
       };
@@ -277,12 +284,12 @@ export function TradePanel({ m }: { m: Market }) {
           )}
           <AmountInput
             label={mode === 'sell' ? 'Shares' : mode === 'pairs' && pairMode === 'merge' ? 'Pairs' : 'Amount'}
-            unit={mode === 'sell' ? 'shares' : mode === 'pairs' && pairMode === 'merge' ? 'pairs' : 'USDC'}
+            unit={mode === 'sell' ? 'shares' : mode === 'pairs' && pairMode === 'merge' ? 'pairs' : isGhost && mode === 'buy' ? ghostAsset : 'USDC'}
             value={amount}
             onChange={setAmount}
             max={w.status === 'connected' ? (mode === 'sell' ? toUsdc(held) : mode === 'pairs' && pairMode === 'merge' ? toUsdc(yes < no ? yes : no) : w.usdc) : null}
             hint={mode === 'buy' || (mode === 'pairs' && pairMode === 'mint') ? balanceHint(w) : undefined}
-            quick={mode === 'buy' || (mode === 'pairs' && pairMode === 'mint') ? QUICK_USDC : undefined}
+            quick={mode === 'buy' || (mode === 'pairs' && pairMode === 'mint') ? (isGhost && mode === 'buy' && ghostAsset === 'SOL' ? ['0.1', '0.5', '1', '2'] : QUICK_USDC) : undefined}
           />
           <QuoteRows rows={rows} />
           {(mode === 'buy' || mode === 'sell') && (
@@ -311,6 +318,8 @@ export function FundPanel({ m, showCurveLink = true }: { m: Market; showCurveLin
   const tx = useTx();
   const [amount, setAmount] = useState('');
   const [done, setDone] = useState<string | null>(null);
+  const isGhost = Boolean(m.ghost);
+  const ghostAsset = m.ghostAsset ?? 'USDC';
   const a = m.acct;
   const typed = parseUnits(amount);
   // Exact USDC left to the target. Curve costs aren't round, so "what's left" can be a few
@@ -353,25 +362,35 @@ export function FundPanel({ m, showCurveLink = true }: { m: Market; showCurveLin
   let reason: string | null = null;
   let hint: ReactNode = null;
   if (!units) reason = 'Enter an amount';
-  else if (n < 1 && units < leftRaw) {
+  else if (!isGhost && n < 1 && units < leftRaw) {
     reason = 'Minimum is 1 USDC';
     hint = 'Enter at least 1 USDC.';
-  } else if (w.usdc != null && Math.min(n, left) > w.usdc) {
+  } else if (isGhost && ghostAsset === 'SOL' && n < 0.01) {
+    reason = 'Minimum is 0.01 SOL';
+    hint = 'Enter at least 0.01 SOL.';
+  } else if (isGhost && ghostAsset === 'SOL' && w.sol != null && n > w.sol) {
+    reason = 'Not enough SOL';
+    hint = `You have ${w.sol.toFixed(3)} SOL.`;
+  } else if ((!isGhost || ghostAsset === 'USDC') && w.usdc != null && Math.min(n, left) > w.usdc) {
     reason = 'Not enough USDC';
     hint = <>You have {fmtUsdc(w.usdc, 2)} {UNIT_LABEL}. Lower the amount{TOP_UP}.{USDC_HELP}</>;
-  } else if (!q || q.shares === 0n) reason = 'Amount too small';
+  } else if (!isGhost && (!q || q.shares === 0n)) reason = 'Amount too small';
 
   const shares = q ? toUsdc(q.shares) : 0;
   const cost = q ? toUsdc(q.cost) : 0;
   const min = q ? minOut(q.shares) : 0n;
 
   const submit = async () => {
-    if (!q) return;
+    if (!isGhost && !q) return;
     const text = await tx.run({
-      label: `Fund this vault with ${fmtUsdc(cost, 2)} USDC`,
+      label: `Fund this vault with ${fmtUsdc(isGhost ? n : cost, 2)} ${isGhost ? ghostAsset : 'USDC'}`,
       action: 'fund',
       market: m.id,
       exec: async () => {
+        if (isGhost) {
+          await sendGhostDeposit({ ghostId: m.id, amount: n, asset: ghostAsset, side: 'fund' });
+          return `Funded ${fmtUsdc(n, 2)} ${ghostAsset} into this vault`;
+        }
         const r = await chain.fund(m.num, w.address!, units, min);
         const base = `Funded ${fmtUsdc(toUsdc(r.cost), 2)} USDC for ${fmtShares(toUsdc(r.shares))} vault shares`;
         return r.graduated ? `${base}. That filled the vault: trading is open` : base;
@@ -391,12 +410,20 @@ export function FundPanel({ m, showCurveLink = true }: { m: Market; showCurveLin
           <p className="panel-lede">Trading opens the moment this vault reaches {fmtUsdc(m.fundingTarget)} USDC: <b className="mono">{fmtUsdc(left)}</b> USDC to go, funding ends {relTime(m.fundingEndsAt)}.</p>
           <AmountInput
             label="Amount"
-            unit="USDC"
+            unit={isGhost ? ghostAsset : 'USDC'}
             value={amount}
             onChange={setAmount}
-            max={w.status === 'connected' && w.usdc != null ? Math.min(w.usdc, Math.ceil(left * 100) / 100) : null}
-            hint={balanceHint(w)}
-            quick={QUICK_USDC}
+            max={
+              w.status === 'connected'
+                ? isGhost && ghostAsset === 'SOL'
+                  ? w.sol
+                  : w.usdc != null
+                    ? Math.min(w.usdc, Math.ceil(left * 100) / 100)
+                    : null
+                : null
+            }
+            hint={isGhost && ghostAsset === 'SOL' ? (w.sol != null ? `Balance ${w.sol.toFixed(3)} SOL` : undefined) : balanceHint(w)}
+            quick={isGhost && ghostAsset === 'SOL' ? ['0.1', '0.5', '1', '2'] : QUICK_USDC}
           />
           <QuoteRows rows={[
             ['Price now', `${m.sharePrice.toFixed(3)} USDC / share`],

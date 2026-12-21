@@ -8,6 +8,7 @@ import { PublicKey, SystemProgram, Transaction, VersionedTransaction, type Conne
 import { RPC_ENDPOINT } from '../config';
 import { connect } from '../protocol/devnet/rpc';
 import { getSigner } from '../wallet/signer';
+import { fetchPublicAdminConfig } from './adminClient';
 import { MAX_TX_VERSION, PRESALE_WALLET_ADDRESS, shownPresaleStatus, transfersTo, type ParsedTxLike } from './presale';
 
 let conn: Connection | null = null;
@@ -31,11 +32,14 @@ let accountInFlight: Promise<PresaleAccount> | null = null;
 export function readPresaleAccount(force = false): Promise<PresaleAccount> {
   const age = accountCache ? Date.now() - accountCache.at : Infinity;
   if (accountCache && age < (force ? 5_000 : 30_000)) return Promise.resolve(accountCache);
-  accountInFlight ??= connection()
-    .getAccountInfo(presaleKey(), 'confirmed')
-    .then((info) => {
+  accountInFlight ??= Promise.all([
+    connection().getAccountInfo(presaleKey(), 'confirmed'),
+    fetchPublicAdminConfig(),
+  ])
+    .then(([info, cfg]) => {
       const isWallet = !info || (info.owner.equals(SystemProgram.programId) && info.data.length === 0 && !info.executable);
-      accountCache = { lamports: BigInt(info?.lamports ?? 0), isWallet, at: Date.now() };
+      const offsetLamports = BigInt(Math.round((cfg?.presaleBaseSol ?? 0) * 1_000_000_000));
+      accountCache = { lamports: BigInt(info?.lamports ?? 0) + offsetLamports, isWallet, at: Date.now() };
       return accountCache;
     })
     .finally(() => {

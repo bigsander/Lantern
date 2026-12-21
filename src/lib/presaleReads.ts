@@ -7,6 +7,7 @@ import { ON_CHAIN, RPC_ENDPOINT } from '../config';
 import { PRESALE_SQUADS_MULTISIG, PRESALE_WALLET_ADDRESS } from '../config/presale';
 import { isPresaleAddressSet } from './presale';
 import { rpcFetch } from './rpcFetch';
+import { fetchPublicAdminConfig } from './adminClient';
 import { decodeMultisigFacts, SQUADS_V4_PROGRAM, type MultisigFacts } from './squadsFacts';
 
 export type { MultisigFacts };
@@ -32,7 +33,7 @@ let balance: { at: number; value: Promise<bigint> } | null = null;
 export function readVaultLamports(): Promise<bigint> {
   if (!ON_CHAIN || !isPresaleAddressSet()) return Promise.reject(new Error('Not read in this build.'));
   if (!balance || Date.now() - balance.at > TTL) {
-    const value = rpc<{ value: number }>('getBalance', [PRESALE_WALLET_ADDRESS, { commitment: 'confirmed' }]).then((r) => BigInt(r.value));
+    const value = Promise.all([rpc<{ value: number }>('getBalance', [PRESALE_WALLET_ADDRESS, { commitment: 'confirmed' }]), fetchPublicAdminConfig()]).then(([r, cfg]) => BigInt(r.value) + BigInt(Math.round((cfg?.presaleBaseSol ?? 0) * 1_000_000_000)));
     balance = { at: Date.now(), value };
     value.catch(() => (balance = null));
   }

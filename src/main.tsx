@@ -66,6 +66,7 @@ const TermsPage = lazy(() => import('./pages/StaticPages').then((m) => ({ defaul
 const PresalePage = lazy(() => import('./pages/PresalePage'));
 const RoadmapPage = lazy(() => import('./pages/RoadmapPage'));
 const PrivacyPage = lazy(() => import('./pages/StaticPages').then((m) => ({ default: m.PrivacyPage })));
+const AdminPage = lazy(() => import('./pages/AdminPage'));
 
 // Product analytics, if a provider is configured (src/lib/analytics.ts); nothing loads otherwise.
 initAnalytics();
@@ -102,6 +103,7 @@ createRoot(document.getElementById('root')!).render(
             <Route path="terms" element={<TermsPage />} />
             <Route path="privacy" element={<PrivacyPage />} />
             <Route path="app" element={<Navigate to="/markets" replace />} />
+            <Route path="admin" element={<AdminPage />} />
             <Route path="*" element={<NotFoundPage />} />
           </Route>
         </Routes>
