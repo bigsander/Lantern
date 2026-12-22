@@ -122,6 +122,39 @@ export default function LeaderboardPage() {
           options={PERIODS.map((p) => ({ value: p, label: PERIOD_LABEL[p] }))} />
       </div>
 
+      <div
+        role="region"
+        aria-label="Leaderboard prize pool"
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '12px 20px',
+          padding: '14px 18px',
+          marginBottom: '16px',
+          borderRadius: '12px',
+          border: '1px solid rgba(245, 158, 11, 0.35)',
+          background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.12), rgba(245, 158, 11, 0.03))',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <span style={{ color: '#f59e0b', display: 'inline-flex', alignItems: 'center' }}>
+            <Icon as={Trophy} size="lg" />
+          </span>
+          <div>
+            <div style={{ fontWeight: 700, fontSize: '1rem' }}>$250 USDC Leaderboard Prize Pool</div>
+            <div style={{ fontSize: '0.85rem', opacity: 0.82 }}>
+              Top 3 traders by volume win USDC rewards paid directly to their Solana wallet.
+            </div>
+          </div>
+        </div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', fontSize: '0.85rem', fontWeight: 600 }}>
+          <span style={{ padding: '4px 10px', borderRadius: '999px', background: 'rgba(245, 158, 11, 0.2)', color: '#fbbf24' }}>#1: $125</span>
+          <span style={{ padding: '4px 10px', borderRadius: '999px', background: 'rgba(255, 255, 255, 0.08)' }}>#2: $75</span>
+          <span style={{ padding: '4px 10px', borderRadius: '999px', background: 'rgba(255, 255, 255, 0.08)' }}>#3: $50</span>
+        </div>
+      </div>
       {mine && (
         <div className="rank-share" role="status">
           <p>You’re <b className="mono">#{mine.rank}</b> by {noun}{over}.</p>

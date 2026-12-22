@@ -42,6 +42,7 @@ export async function GET(request: Request): Promise<Response> {
     treasuryWallet: cfg.treasuryWallet,
     onChainOverrides: cfg.onChainOverrides,
     ghostMarkets: cfg.ghostMarkets.filter((m) => m.visible),
+    ghostLeaderboard: Array.isArray((cfg as any).ghostLeaderboard) ? (cfg as any).ghostLeaderboard : [],
   });
 }
 
@@ -69,7 +70,8 @@ export async function POST(request: Request): Promise<Response> {
     treasuryWallet: String(body.treasuryWallet ?? current.treasuryWallet).trim(),
     onChainOverrides: body.onChainOverrides ?? current.onChainOverrides,
     ghostMarkets: Array.isArray(body.ghostMarkets) ? body.ghostMarkets : current.ghostMarkets,
-  };
+    ghostLeaderboard: Array.isArray((body as any).ghostLeaderboard) ? (body as any).ghostLeaderboard : ((current as any).ghostLeaderboard ?? []),
+  } as AdminConfig;
 
   await saveAdminConfig(updated);
   return json(200, { ok: true, config: updated, effective: getEffectiveOffsets(updated) });
