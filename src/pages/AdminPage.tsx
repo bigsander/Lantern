@@ -306,6 +306,23 @@ export default function AdminPage() {
       <div className="admin-header">
         <h1>Lantern Control Board</h1>
         <div className="admin-actions">
+          <button
+            type="button"
+            className="admin-btn admin-btn-secondary"
+            disabled={saving || !config}
+            onClick={() => {
+              if (!config) return;
+              const next = { ...config, ghostBotEnabled: config.ghostBotEnabled === false };
+              setConfig(next);
+              void handleSave(next);
+            }}
+            style={{
+              borderColor: config?.ghostBotEnabled === false ? '#ef4444' : '#22c55e',
+              color: config?.ghostBotEnabled === false ? '#f87171' : '#4ade80',
+            }}
+          >
+            {config?.ghostBotEnabled === false ? 'Volume Bot: OFF' : 'Volume Bot: ON'}
+          </button>
           <div className="admin-lang-switch" role="group" aria-label="Language">
             <button type="button" onClick={() => toggleLang('sl')} aria-pressed={lang === 'sl'}>SL</button>
             <button type="button" onClick={() => toggleLang('en')} aria-pressed={lang === 'en'}>EN</button>
