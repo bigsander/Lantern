@@ -1,5 +1,6 @@
 // What the site shows: the 100 → 600 SOL stages, the live multisig read, the roadmap and where market
-// data comes from (live, devnet or demo). Run: npm run test:presale
+// data comes from (live or devnet). Run: npm run test:presale
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HARD_CAP_SOL, SOFT_CAP_SOL } from '../../src/config/presale.ts';
@@ -126,25 +127,19 @@ test('roadmap: a phase is completed only when all its items are, planned until a
   assert.equal(c.completed + c.in_progress + c.planned, ROADMAP_PHASES.reduce((a, p) => a + p.items.length, 0));
 });
 
-/* ── Live, devnet or demo ── */
+/* ── Live or devnet ── */
 
-import { marketsForView, marketSource, SOURCE_LABEL } from '../../src/data/marketSource.ts';
+import { marketSource, SOURCE_LABEL } from '../../src/data/marketSource.ts';
 
-test('a demo market is labelled Demo on every network; on-chain ones are Live on mainnet, Devnet on devnet', () => {
-  assert.equal(marketSource({ sample: true }, 'mainnet'), 'demo');
-  assert.equal(marketSource({ sample: true }, 'devnet'), 'demo');
-  assert.equal(marketSource({}, 'mainnet'), 'live');
-  assert.equal(marketSource({ sample: false }, 'devnet'), 'devnet');
-  assert.equal(marketSource({}, 'preview'), 'preview');
-  assert.deepEqual([SOURCE_LABEL.live, SOURCE_LABEL.devnet, SOURCE_LABEL.demo], ['Live', 'Devnet', 'Demo']);
+test('a market is labelled by the network it is on: Live on mainnet, Devnet on devnet, and no Demo label exists', () => {
+  assert.equal(marketSource('mainnet'), 'live');
+  assert.equal(marketSource('devnet'), 'devnet');
+  assert.equal(marketSource('preview'), 'preview');
+  assert.deepEqual(SOURCE_LABEL, { live: 'Live', devnet: 'Devnet', preview: 'Preview' });
 });
 
-test('the live and demo views never mix: every market is in exactly one', () => {
-  const all = [{ id: 1 }, { id: 2, sample: true }, { id: 3, sample: false }, { id: 4, sample: true }];
-  const live = marketsForView(all, 'live');
-  const demo = marketsForView(all, 'demo');
-  assert.deepEqual(live.map((m) => m.id), [1, 3]);
-  assert.deepEqual(demo.map((m) => m.id), [2, 4]);
-  assert.equal(live.length + demo.length, all.length);
-  assert.ok(live.every((m) => !m.sample) && demo.every((m) => m.sample));
+test('the site has no demo markets: on-chain builds never load the preview world', () => {
+  const src = (p: string) => readFileSync(new URL(`../../src/${p}`, import.meta.url), 'utf8');
+  for (const p of ['config.ts', 'data/api.ts', 'data/marketSource.ts', 'protocol/store.ts', 'pages/MarketsPage.tsx', 'pages/VaultPage.tsx', 'pages/LandingPage.tsx'])
+    assert.doesNotMatch(src(p), /sampleLedger|SHOW_SAMPLE_MARKETS|INCLUDE_SEED_MARKETS|view=demo|demo (market|vault)s?/i, p);
 });

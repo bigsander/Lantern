@@ -9,7 +9,7 @@ import { currentDevStates } from '../lib/devState';
 import { ARBITRATOR, PARAMS, RESOLVER_COUNCIL, type Ledger, type MarketAcct } from '../protocol/ledger';
 import { fundedSince, fundingPrice, lpPositions, positions, priceHistory, toUsdc, traderCount, volumeSince, walletStats, yesPrice } from '../protocol/indexer';
 import { UNIT, initialPool, makeCurve } from '../protocol/math';
-import { getLedger, ready, sampleLedger } from '../protocol/store';
+import { getLedger, ready } from '../protocol/store';
 import { stageOf } from './stage';
 import {
   CATEGORIES,
@@ -55,7 +55,7 @@ function resolutionOf(m: MarketAcct, now: number): ResolutionStep | null {
   return null;
 }
 
-export function toMarket(m: MarketAcct, l: Ledger = getLedger(), sample = false): Market {
+export function toMarket(m: MarketAcct, l: Ledger = getLedger()): Market {
   const now = l.now();
   const held = l.held(m);
   const graduated = m.yesReserve + m.noReserve > 0n;
@@ -74,9 +74,8 @@ export function toMarket(m: MarketAcct, l: Ledger = getLedger(), sample = false)
   const end = m.state === 'trading' && now < m.closeTs ? now : Math.min(now, m.closeTs);
   return {
     id: m.slug,
-    num: sample ? -1 - m.id : m.id,
-    address: sample ? undefined : m.address,
-    sample: sample || undefined,
+    num: m.id,
+    address: m.address,
     question: m.question,
     category: m.category as Category,
     stage: stageOf(m, now),
@@ -277,17 +276,6 @@ const ORDER: Record<Stage, number> = { trading: 0, funding: 1, resolving: 2, res
 const feedOrder = (a: Market, b: Market) =>
   ORDER[a.stage] - ORDER[b.stage] || b.volume24h - a.volume24h || b.fundingRaised / b.fundingTarget - a.fundingRaised / a.fundingTarget;
 
-const sameQuestion = (q: string) => q.trim().replace(/\s+/g, ' ').toLowerCase();
-
-function sampleAccounts(): { l: Ledger; markets: MarketAcct[] } | null {
-  const l = sampleLedger();
-  if (!l) return null;
-  const real = getLedger().data.markets;
-  const slugs = new Set(real.map((m) => m.slug));
-  const questions = new Set(real.map((m) => sameQuestion(m.question)));
-  return { l, markets: l.data.markets.filter((m) => m.category !== 'Lantern' && !slugs.has(m.slug) && !questions.has(sameQuestion(m.question))) };
-}
-
 export type LeaderSort = 'volume' | 'pnl' | 'funded';
 const SYSTEM = ON_CHAIN ? [DEPLOYMENT.arbitrator, RESOLVER_COUNCIL_ADDRESS] : [RESOLVER_COUNCIL, ARBITRATOR];
 
@@ -300,9 +288,7 @@ export const api = {
       const ghosts = (cfg?.ghostMarkets ?? []).map((gm, i) =>
         ghostToMarket(gm, i, deps.totalsByMarket[gm.id] ?? 0, cfg?.treasuryWallet ?? ''),
       );
-      const liveAll = [...real, ...ghosts].sort(feedOrder);
-      const s = sampleAccounts();
-      return s ? [...liveAll, ...s.markets.map((m) => toMarket(m, s.l, true)).sort(feedOrder)] : liveAll;
+      return [...real, ...ghosts].sort(feedOrder);
     }),
 
   getMarket: (id: string) =>
@@ -319,9 +305,7 @@ export const api = {
         return ghostToMarket(gm, ghostIdx, deps.totalsByMarket[gm.id] ?? 0, cfg.treasuryWallet);
       }
 
-      const s = sampleAccounts();
-      const sample = s?.markets.find((x) => x.slug === id);
-      return s && sample ? toMarket(sample, s.l, true) : null;
+      return null;
     }),
 
   getStats: () =>
@@ -451,16 +435,16 @@ export const api = {
     simulate<VaultRow[]>(async (empty) => {
       if (empty) return [];
       const [cfg, deps] = await Promise.all([fetchPublicAdminConfig(), fetchGhostDepositsSummary()]);
-      const rows = (l: Ledger, markets: MarketAcct[], sample: boolean): VaultRow[] => {
+      const rows = (l: Ledger, markets: MarketAcct[]): VaultRow[] => {
         const now = l.now();
         return markets
           .filter((m) => m.state !== 'cancelled')
           .map((m) => {
-            const ov = !sample ? (cfg?.onChainOverrides?.[m.slug] ?? (m.address ? cfg?.onChainOverrides?.[m.address] : undefined)) : undefined;
+            const ov = cfg?.onChainOverrides?.[m.slug] ?? (m.address ? cfg?.onChainOverrides?.[m.address] : undefined);
             const tvl = Number(ov?.tvlOffsetUsdc) || 0;
             const vol = Number(ov?.volume24hOffsetUsdc) || 0;
             return {
-              marketId: m.slug, sample: sample || undefined, question: m.question, stage: stageOf(m, now),
+              marketId: m.slug, question: m.question, stage: stageOf(m, now),
               size: toUsdc(m.raised) + tvl, held: toUsdc(m.vault) + tvl, lpFees: toUsdc(m.lpFees),
               value: toUsdc(l.lpMarkValue(m)) + tvl, backers: m.backers, volume: toUsdc(m.volume) + vol,
             };
@@ -485,10 +469,7 @@ export const api = {
         };
       });
 
-      const liveRows = [...rows(getLedger(), getLedger().data.markets, false), ...ghostRows]
+      return [...rows(getLedger(), getLedger().data.markets), ...ghostRows]
         .sort((a, b) => ORDER[a.stage] - ORDER[b.stage] || b.size - a.size);
-      const s = sampleAccounts();
-      const sampleRows = s ? rows(s.l, s.markets, true).sort((a, b) => ORDER[a.stage] - ORDER[b.stage] || b.size - a.size) : [];
-      return [...liveRows, ...sampleRows];
     }),
 };

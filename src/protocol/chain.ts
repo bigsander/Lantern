@@ -31,12 +31,12 @@ function signerFor(who: string) {
 }
 
 /**
- * Sample markets (config: INCLUDE_SEED_MARKETS_ON_MAINNET) carry negative numbers and have no account.
- * Their buttons are disabled; this is the backstop, before the wallet is even asked.
+ * A market with a negative number has no account on-chain, so no program instruction may be built for it.
+ * This is the backstop, before the wallet is even asked.
  */
 function checkMarket(id: number) {
   if (!Number.isSafeInteger(id) || id < 0)
-    throw Object.assign(new Error('This is a sample market. It isn’t on-chain, so it can’t be funded, traded or settled.'), { name: 'SampleMarketError' });
+    throw Object.assign(new Error('This market isn’t on-chain, so this action can’t be sent to the Lantern program.'), { name: 'OffChainMarketError' });
 }
 
 /** Runs one on-chain instruction as `who` (on market `id`, if any), then re-reads accounts and balances before returning. */

@@ -7,7 +7,7 @@ import { buy as quoteBuy, curveBuy, lpClaim, redeemValue, sell as quoteSell, typ
 import { IX_ACCOUNTS } from '../protocol/ledger';
 import { toUsdc } from '../protocol/indexer';
 import { chain } from '../protocol/chain';
-import { ledgerOf } from '../protocol/store';
+import { getLedger } from '../protocol/store';
 import { fmtCents, fmtDate, fmtDuration, fmtPct, fmtShares, fmtSigned, fmtUsdc, relTime } from '../lib/format';
 import { useTx } from '../lib/tx';
 import { useLanternWallet, type LanternWallet } from '../wallet/WalletContext';
@@ -116,8 +116,7 @@ function balanceHint(w: LanternWallet) {
 
 function useHoldings(m: Market) {
   const w = useLanternWallet();
-  // A sample market's holdings live in the sample world, where no real wallet holds anything.
-  const l = ledgerOf(m);
+  const l = getLedger();
   const s = w.address ? l.shares(m.acct.id, w.address) : { yes: 0n, no: 0n };
   const lp = w.address ? l.lp(m.acct.id, w.address) : null;
   return { w, yes: s.yes, no: s.no, lp };
@@ -330,7 +329,7 @@ export function FundPanel({ m, showCurveLink = true }: { m: Market; showCurveLin
   const units = typed > 0n && typed < leftRaw && leftRaw - typed <= 10_000n ? leftRaw : typed;
   const n = toUsdc(typed);
   const left = toUsdc(leftRaw);
-  const now = ledgerOf(m).now();
+  const now = getLedger().now();
   const expired = now >= a.fundingDeadline;
 
   let q: ReturnType<typeof curveBuy> | null = null;
@@ -466,7 +465,7 @@ export function ResolutionPanel({ m }: { m: Market }) {
   const tx = useTx();
   const [pick, setPick] = useState<Outcome>('yes');
   const [done, setDone] = useState<string | null>(null);
-  const l = ledgerOf(m);
+  const l = getLedger();
   const a = m.acct;
   const now = l.now();
   const me = w.address;

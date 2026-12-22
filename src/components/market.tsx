@@ -88,9 +88,9 @@ export function isDevnetFixture(question: string) {
   return IS_DEVNET && /^Devnet (smoke|lifecycle|test)\b/i.test(question);
 }
 
-/** Live (mainnet), Devnet or Demo: where a market's data comes from (src/data/marketSource.ts). Nothing in preview builds. */
-export function SourceChip({ sample }: { sample?: boolean }) {
-  const source = marketSource({ sample }, NETWORK);
+/** Live (mainnet) or Devnet: the network this build reads (src/data/marketSource.ts). Nothing in preview builds. */
+export function SourceChip() {
+  const source = marketSource(NETWORK);
   if (source === 'preview') return null;
   return <span className={`source-chip is-${source}`} title={SOURCE_TITLE[source]}>{SOURCE_LABEL[source]}</span>;
 }
@@ -120,11 +120,9 @@ function YesRing({ yes }: { yes: number }) {
 const DAY_MS = 86_400_000;
 /**
  * Small facts for discovery, from the market's own on-chain dates: "New" for markets proposed in the last
- * 3 days, "Ends soon" when trading or funding ends within 2 days. Never on sample markets: their dates
- * are illustrations, not activity.
+ * 3 days, "Ends soon" when trading or funding ends within 2 days.
  */
 function timeChip(m: Market): 'new' | 'soon' | null {
-  if (m.sample) return null;
   const now = nowMs();
   const end = m.stage === 'trading' ? Date.parse(m.closesAt) : m.stage === 'funding' ? Date.parse(m.fundingEndsAt) : NaN;
   if (end > now && end - now < 2 * DAY_MS) return 'soon';
@@ -144,7 +142,7 @@ export function MarketCard({ m, preview = false, featured = false }: { m: Market
         <span className="card-tags">
           <span className="card-cat">{m.category}</span>
           {test && <span className="test-chip">Test</span>}
-          <SourceChip sample={m.sample} />
+          <SourceChip />
           {chip === 'new' && <span className="time-chip is-new">New</span>}
           {chip === 'soon' && <span className="time-chip is-soon"><Icon as={Clock} /> Ends soon</span>}
         </span>

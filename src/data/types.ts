@@ -39,12 +39,10 @@ export interface Collateral {
 export interface Market {
   /** URL slug. */
   id: string;
-  /** On-chain market id. Negative for sample markets, so no instruction can ever reach a real market with it. */
+  /** On-chain market id. Negative when the market has no account on-chain, so no instruction can ever reach a real market with it. */
   num: number;
   /** On-chain Market account address (not on the preview ledger). */
   address?: string;
-  /** A sample market shown next to the on-chain ones (config: INCLUDE_SEED_MARKETS_ON_MAINNET): not on-chain, read-only. */
-  sample?: boolean;
   ghost?: boolean;
   ghostAsset?: 'USDC' | 'SOL';
   question: string;
@@ -185,8 +183,6 @@ export interface Portfolio {
 
 export interface VaultRow {
   marketId: string;
-  /** A sample market's vault (see Market.sample). */
-  sample?: boolean;
   ghost?: boolean;
   ghostAsset?: 'USDC' | 'SOL';
   question: string;

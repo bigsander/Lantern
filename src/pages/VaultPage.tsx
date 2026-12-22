@@ -63,19 +63,13 @@ export default function VaultPage() {
   const w = useLanternWallet();
   const res = useAsync(api.listVaults, [[...dev].join(',')], live);
   const rows = res.data ?? [];
-  // Totals are on-chain only: sample vaults (config: INCLUDE_SEED_MARKETS_ON_MAINNET) are listed, never counted.
-  const real = rows.filter((r) => !r.sample);
-  // Sample vaults are kept apart: on-chain vaults by default, demo ones only on request.
-  const [showDemo, setShowDemo] = useState(false);
-  const demoCount = rows.length - real.length;
-  const shown = showDemo ? rows : real;
-  const open = real.filter((r) => r.stage === 'trading' || r.stage === 'resolving' || r.stage === 'funding');
+  const open = rows.filter((r) => r.stage === 'trading' || r.stage === 'resolving' || r.stage === 'funding');
   // Headline: the USDC the open vaults hold (the home page's "In vaults"); underneath, what backers put in.
   const total = open.reduce((a, r) => a + r.size, 0);
   const held = open.reduce((a, r) => a + r.held, 0);
-  const fees = real.reduce((a, r) => a + r.lpFees, 0);
-  const active = real.filter((r) => r.stage === 'trading' || r.stage === 'resolving').length;
-  const funding = real.filter((r) => r.stage === 'funding').length;
+  const fees = rows.reduce((a, r) => a + r.lpFees, 0);
+  const active = rows.filter((r) => r.stage === 'trading' || r.stage === 'resolving').length;
+  const funding = rows.filter((r) => r.stage === 'funding').length;
   // Zero said in words, only once the vaults have loaded (a failed read is never shown as "empty").
   const zero = (n: number) => res.status === 'success' && n === 0;
 
@@ -97,23 +91,17 @@ export default function VaultPage() {
 
       <section aria-labelledby="all-title" className="vault-section">
         <h2 id="all-title" className="section-title">All vaults</h2>
-        {demoCount > 0 && (
-          <p className="page-note">
-            {showDemo ? 'Vaults marked Demo are simulated: not on Solana, no real money, and never counted in the totals.' : `Showing on-chain vaults only (${real.length}).`}{' '}
-            <button type="button" className="link-btn" onClick={() => setShowDemo(!showDemo)}>{showDemo ? 'Hide demo vaults' : `Show ${demoCount} demo vaults`}</button>
-          </p>
-        )}
         {res.status === 'error' ? <ErrorState title="Couldn’t load vaults" error={res.error} onRetry={res.reload} />
           : res.status === 'loading' ? <div className="table-wrap" aria-busy="true"><Skeleton w="100%" h={180} /></div>
-          : !shown.length ? <EmptyState title="No vaults yet" action={<Link to="/propose" className="btn btn-primary">Propose a market</Link>}>Each proposed market opens a vault. Propose one to start.</EmptyState>
+          : !rows.length ? <EmptyState title="No vaults yet" action={<Link to="/propose" className="btn btn-primary">Propose a market</Link>}>Each proposed market opens a vault. Propose one to start.</EmptyState>
           : (
             <div className="table-wrap">
               <table className="data-table">
                 <thead><tr><th scope="col">Market</th><th scope="col" className="num">Vault</th><th scope="col" className="num">LP fees</th><th scope="col" className="num">LP value now</th><th scope="col" className="num">Backers</th><th scope="col" className="num">Volume</th></tr></thead>
                 <tbody>
-                  {shown.map((r) => (
+                  {rows.map((r) => (
                     <tr key={r.marketId}>
-                      <td data-label="Market"><Link to={`/markets/${r.marketId}`} className="row-link">{r.question}</Link> <StageBadge stage={r.stage} /> <SourceChip sample={r.sample} /></td>
+                      <td data-label="Market"><Link to={`/markets/${r.marketId}`} className="row-link">{r.question}</Link> <StageBadge stage={r.stage} /> <SourceChip /></td>
                       <td data-label="Vault" className="num mono">{fmtUsdc(r.size)}</td>
                       <td data-label="LP fees" className="num mono">{fmtUsdc(r.lpFees, 2)}</td>
                       <td data-label="LP value now" className="num mono">{r.stage === 'funding' ? '–' : fmtUsdc(r.value)}</td>

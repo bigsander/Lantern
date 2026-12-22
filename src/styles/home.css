@@ -164,22 +164,18 @@
 .presale-page .road { padding-top: var(--sp-32); }
 @media (max-width: 1023px) { .presale-verify-grid { grid-template-columns: minmax(0, 1fr); } }
 
-/* /markets: Live markets vs Demo */
-.view-switch { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8) var(--sp-16); margin: 0 0 var(--sp-16); }
-.view-switch .view-note { margin: 0; flex: 1 1 320px; }
 .home-lazy { min-height: 480px; }
 @media (max-width: 719px) { .live-markets { padding-top: var(--sp-16); } }
 
 /* ---------- Product-first phase: presale pause, roadmap, community, data-source labels ---------- */
 
-/* Data source on market cards, detail pages and vault rows: Live (mainnet) / Devnet / Demo. */
+/* Data source on market cards, detail pages and vault rows: Live (mainnet) / Devnet. */
 .source-chip {
   display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 999px; border: 1px solid var(--line-strong);
   font: 600 10.5px/1 var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-2); white-space: nowrap;
 }
 .source-chip.is-live { border-color: var(--hairline); color: var(--accent); }
 .source-chip.is-devnet { color: var(--muted); }
-.source-chip.is-demo { border-style: dashed; color: var(--muted); background: var(--surface-2); }
 
 /* Home hero: the motto and a small presale status line under the buttons. */
 .landing .hero-explain { display: grid; gap: var(--sp-12); justify-items: start; }

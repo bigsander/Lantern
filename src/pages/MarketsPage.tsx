@@ -8,7 +8,6 @@ import { useLedgerVersion } from '../protocol/store';
 import { useDevStates } from '../lib/devState';
 import { glanceItems } from '../components/glance';
 import { IS_DEVNET } from '../config';
-import { marketsForView } from '../data/marketSource';
 import { EmptyState, ErrorState, FilterTabs, PageIntro, SearchBar, StatRow } from '../components/ui';
 import { Select } from '../components/Select';
 import { Icon } from '../components/Icon';
@@ -51,13 +50,11 @@ function sortMarkets(xs: Market[], key: SortKey) {
   if (key === 'newest') s.sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
   if (key === 'funded') s.sort((a, b) => b.fundingRaised / b.fundingTarget - a.fundingRaised / a.fundingTarget);
   if (key === 'volume') s.sort((a, b) => b.volume - a.volume);
-  // On-chain markets always come before sample ones; within each, closed markets sink below open
-  // ones, then devnet test markets below real ones. The sort is stable, so the order picked above
-  // holds inside every group.
-  const sample = (m: Market) => (m.sample ? 1 : 0);
+  // Closed markets sink below open ones, then devnet test markets below the rest. The sort is stable,
+  // so the order picked above holds inside every group.
   const rank = (m: Market) => (m.stage === 'resolving' || m.stage === 'resolved' || m.stage === 'cancelled' ? 1 : 0);
   const fixture = (m: Market) => (isDevnetFixture(m.question) ? 1 : 0);
-  return s.sort((a, b) => sample(a) - sample(b) || rank(a) - rank(b) || fixture(a) - fixture(b));
+  return s.sort((a, b) => rank(a) - rank(b) || fixture(a) - fixture(b));
 }
 
 /**
@@ -196,12 +193,7 @@ export default function MarketsPage() {
   useSearchShortcut();
   useSearchTracking(query);
 
-  const loaded = useMemo(() => markets.data ?? [], [markets.data]);
-  // Sample markets (config: INCLUDE_SEED_MARKETS_ON_MAINNET) only under Demo, never mixed with on-chain ones.
-  const sampleCount = loaded.filter((m) => m.sample).length;
-  const demo = params.get('view') === 'demo' && sampleCount > 0;
-  const all = useMemo(() => marketsForView(loaded, demo ? 'demo' : 'live'), [loaded, demo]);
-  const liveCount = loaded.length - sampleCount;
+  const all = useMemo(() => markets.data ?? [], [markets.data]);
   // Only categories that have markets, with how many; the one picked stays listed even if it empties.
   // Search: case-insensitive, extra spaces ignored, every word typed must start a word somewhere in the
   // question, category, rules or resolution source ("sol" finds "SOL" and "Solana", not "resolves").
@@ -239,7 +231,6 @@ export default function MarketsPage() {
   const featured = !filtersActive && visible.length > 0 ? pickFeatured(visible) : undefined;
   const gridMarkets = featured ? visible.filter((m) => m.id !== featured.id) : visible;
   const fixtureCount = all.filter((m) => isDevnetFixture(m.question)).length;
-  const setView = (v: 'live' | 'demo') => setParam('view', v === 'demo' ? 'demo' : null);
 
   return (
     <div className={`container page${SEASON_ACTIVE ? ' has-snow' : ''}`}>
@@ -259,16 +250,8 @@ export default function MarketsPage() {
           mobileCols={2}
           items={glanceItems(stats.data, 'Funding')}
         />
-        <LanternMilestones markets={loaded.filter((m) => !m.sample)} loading={markets.status === 'loading'} />
+        <LanternMilestones markets={all} loading={markets.status === 'loading'} />
       </div>
-
-      {sampleCount > 0 && (
-        <div className="view-switch">
-          <FilterTabs label="Which markets" value={demo ? 'demo' : 'live'} onChange={setView}
-            options={[{ value: 'live', label: IS_DEVNET ? 'Devnet markets' : 'Live markets', count: liveCount }, { value: 'demo', label: 'Demo', count: sampleCount }]} />
-          {demo && <p className="page-note view-note">Demo markets show how Lantern works with simulated data. They aren’t on Solana, hold no real money, and are never counted in any figure.</p>}
-        </div>
-      )}
 
       <div className="cat-tabs" role="group" aria-label="Category">
         {categoryTabs.map((c) => (
@@ -320,10 +303,7 @@ export default function MarketsPage() {
           icon={<Icon as={Sprout} size="lg" />}
           title="No live markets yet"
           action={
-            <>
-              <Link to="/propose" className="btn btn-primary"><Icon as={PlusCircle} size="md" /> Propose the first market</Link>
-              {sampleCount > 0 && <button type="button" className="btn btn-ghost" onClick={() => setView('demo')}>See demo markets</button>}
-            </>
+            <Link to="/propose" className="btn btn-primary"><Icon as={PlusCircle} size="md" /> Propose the first market</Link>
           }
         >
           Lantern markets start with a proposal. Ask a yes/no question and the community can fund it.

@@ -11,14 +11,14 @@ import { CurveChart, PriceChart } from '../components/charts';
 import { DeltaText, FundingProgress, OddsBar, SourceChip, fmtFunded, isDevnetFixture } from '../components/market';
 import { FundPanel, ResolutionPanel, TradePanel } from '../components/panels';
 import { MarketActivity } from '../components/MarketActivity';
-import { EmptyState, ErrorState, SampleMarketActions, SegmentedControl, Skeleton, StageBadge } from '../components/ui';
+import { EmptyState, ErrorState, SegmentedControl, Skeleton, StageBadge } from '../components/ui';
 import { BrandLogo, Icon } from '../components/Icon';
 import { Address } from '../components/Address';
 import { PreviewClock } from '../components/PreviewClock';
 import { copyWithToast } from '../lib/clipboard';
 import { canNativeShare, nativeShare } from '../lib/share';
 import { usePageMeta } from '../lib/pageMeta';
-import { getLedger, ledgerOf, useLedgerVersion, wakeAt } from '../protocol/store';
+import { getLedger, useLedgerVersion, wakeAt } from '../protocol/store';
 import { InfoTip } from '../components/InfoTip';
 import { TxLink } from '../components/TxLink';
 import { LEDGER_TOOLS, ON_CHAIN, RESOLVER_COUNCIL_ADDRESS } from '../config';
@@ -250,11 +250,11 @@ function Lifecycle({ m }: { m: Market }) {
  * protocol's rules; the rules text itself is the proposer's, shown as written.
  */
 function Resolution({ m }: { m: Market }) {
-  const council = m.resolver === (ON_CHAIN && !m.sample ? RESOLVER_COUNCIL_ADDRESS : RESOLVER_COUNCIL);
+  const council = m.resolver === (ON_CHAIN ? RESOLVER_COUNCIL_ADDRESS : RESOLVER_COUNCIL);
   const bond = Number(m.acct.challengeBond) / 1e6;
   const [fullRules, setFullRules] = useState(false);
   const longRules = (m.rules?.length ?? 0) > 420;
-  const events = ledgerOf(m).data.events.filter((e) => e.market === m.acct.id);
+  const events = getLedger().data.events.filter((e) => e.market === m.acct.id);
   const latest = (kind: string) => [...events].reverse().find((e) => e.kind === kind);
   const when = (ts?: number) => (ts ? fmtDate(new Date(ts * 1000).toISOString()) : '');
   const proposed = latest('propose_resolution');
@@ -283,7 +283,7 @@ function Resolution({ m }: { m: Market }) {
           {longRules && (
             <dd><button type="button" className="link-btn" aria-expanded={fullRules} aria-controls="rules-text" onClick={() => setFullRules((v) => !v)}>{fullRules ? 'Show less' : 'Show the full rules'}</button></dd>
           )}
-          {m.rules && ON_CHAIN && !m.sample && <dd className="rules-note">Matches the fingerprint (SHA-256) stored on the market account: the rules can’t change after the market is proposed.</dd>}
+          {m.rules && ON_CHAIN && <dd className="rules-note">Matches the fingerprint (SHA-256) stored on the market account: the rules can’t change after the market is proposed.</dd>}
         </div>
         <div className="rules-wide">
           <dt>Yes, No or Invalid</dt>
@@ -332,7 +332,7 @@ function RelatedMarkets({ m }: { m: Market }) {
   const live = useLedgerVersion();
   const res = useAsync(api.listMarkets, [], live);
   const related = (res.data ?? [])
-    .filter((x) => x.id !== m.id && x.category === m.category && (x.stage === 'funding' || x.stage === 'trading') && !!x.sample === !!m.sample && !isDevnetFixture(x.question))
+    .filter((x) => x.id !== m.id && x.category === m.category && (x.stage === 'funding' || x.stage === 'trading') && !isDevnetFixture(x.question))
     .sort((a, b) => b.volume24h + b.funded24h - (a.volume24h + a.funded24h) || +new Date(b.createdAt) - +new Date(a.createdAt))
     .slice(0, 3);
   if (!related.length) return null;
@@ -400,8 +400,7 @@ export default function MarketDetailPage() {
   const res = useAsync(() => api.getMarket(id), [id, [...dev].join(',')], live);
   const loaded = res.status === 'success' ? res.data : null;
   // Switch stage right at the market's next deadline (close, challenge window…), not at the next poll.
-  // Sample markets never change, so they need no wake-up.
-  const acct = loaded && !loaded.sample ? loaded.acct : undefined;
+  const acct = loaded?.acct;
   useEffect(() => {
     if (!acct) return;
     const now = getLedger().now();
@@ -415,7 +414,7 @@ export default function MarketDetailPage() {
   const viewed = loaded?.id;
   useEffect(() => {
     if (!viewed || !loaded) return;
-    track('Market viewed', { market: viewed, stage: loaded.stage, sample: loaded.sample ? 'yes' : 'no' });
+    track('Market viewed', { market: viewed, stage: loaded.stage });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per market, not on every data refresh
   }, [viewed]);
   usePageMeta(
@@ -458,7 +457,7 @@ export default function MarketDetailPage() {
       <div className="detail-layout">
         <div className="detail-head">
           <Breadcrumb current={m.category} />
-          <div className="detail-badges"><StageBadge stage={m.stage} /><span className="card-cat">{m.category}</span><SourceChip sample={m.sample} /><WatchButton id={m.id} />{!m.sample && <HeaderShare m={m} />}</div>
+          <div className="detail-badges"><StageBadge stage={m.stage} /><span className="card-cat">{m.category}</span><SourceChip /><WatchButton id={m.id} /><HeaderShare m={m} /></div>
           <h1 className="detail-title">{noWidow(m.question)}</h1>
           <p className="detail-meta">
             Proposed by <Address address={m.proposer} kind="Proposer address" /> · {m.stage === 'trading' ? <>Closes <RelTime iso={m.closesAt} /></> : m.stage === 'funding' ? <>Funding ends <RelTime iso={m.fundingEndsAt} /></> : m.stage === 'cancelled' ? <>Funding ended <RelTime iso={m.fundingEndsAt} /></> : <>Closed <RelTime iso={m.closesAt} /></>}
@@ -488,9 +487,7 @@ export default function MarketDetailPage() {
         </div>
 
         <aside className="detail-panel" aria-label="Actions">
-          <SampleMarketActions m={m}>
-            {m.stage === 'funding' ? <FundPanel m={m} /> : m.stage === 'trading' ? <TradePanel m={m} /> : <ResolutionPanel m={m} />}
-          </SampleMarketActions>
+          {m.stage === 'funding' ? <FundPanel m={m} /> : m.stage === 'trading' ? <TradePanel m={m} /> : <ResolutionPanel m={m} />}
           {LEDGER_TOOLS && <PreviewClock m={m} />}
         </aside>
 
@@ -502,7 +499,7 @@ export default function MarketDetailPage() {
           <CollateralCard m={m} />
           <Lifecycle m={m} />
           {/* Share links go through /m/<number>, which reads the market from the chain: on-chain markets only. */}
-          {!m.sample && <ShareButtons m={m} />}
+          <ShareButtons m={m} />
           <RelatedMarkets m={m} />
         </div>
       </div>

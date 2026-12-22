@@ -18,7 +18,7 @@ import { usePageMeta } from '../lib/pageMeta';
 import { DAY, PARAMS, RESOLVER_COUNCIL } from '../protocol/ledger';
 import { curveBuy, makeCurve } from '../protocol/math';
 import { toUsdc } from '../protocol/indexer';
-import { getLedger, sampleLedger, useLedgerVersion } from '../protocol/store';
+import { getLedger, useLedgerVersion } from '../protocol/store';
 import { api } from '../data/api';
 import { useAsync } from '../lib/useAsync';
 import { milestoneMarket } from '../components/LanternMilestones';
@@ -166,19 +166,6 @@ export default function ProposePage() {
   useEffect(() => {
     if (milestoneParam) applyTemplate(milestoneParam);
   }, [milestoneParam]);
-  // /propose?sample=btc-150k-q1 (from a sample market's panel) opens with that sample's question, rules,
-  // category, source and closing time filled in, to propose it on-chain for real.
-  const sampleParam = params.get('sample');
-  useEffect(() => {
-    const s = sampleParam ? sampleLedger()?.bySlug(sampleParam) : undefined;
-    if (!s) return;
-    setF((x) => ({
-      ...x, question: s.question, rules: s.rules,
-      category: (CATEGORIES as string[]).includes(s.category) ? (s.category as Category) : x.category,
-      source: /^https?:\/\//.test(s.source) ? s.source : x.source,
-      closes: s.closeTs * 1000 > Date.now() + DAY * 1000 ? new Date(s.closeTs * 1000) : x.closes,
-    }));
-  }, [sampleParam]);
   const chosen = milestoneById(template);
   // The market this milestone already has, matched the same way as the Markets page strip.
   const live = useLedgerVersion();

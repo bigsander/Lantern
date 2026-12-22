@@ -44,7 +44,6 @@ export const ROADMAP_PHASES: RoadmapPhase[] = [
     items: [
       { text: 'Improve market creation and funding flows', status: 'in_progress', done: 'The minimum vault target is now 100 USDC (was 1,000).' },
       { text: 'Test the complete trading and market-resolution lifecycle', status: 'in_progress', done: 'Run end to end on devnet, disputes and failed funding included; not yet on mainnet.' },
-      { text: 'Clearly distinguish live on-chain activity from demo data', status: 'completed', done: 'Live and Demo markets are separate and labelled, and demo data is never counted in any figure.' },
       { text: 'Improve the trader and liquidity provider experience', status: 'in_progress' },
       { text: 'Keep refining the platform on desktop and mobile', status: 'in_progress' },
       { text: 'Improve the market and vault interfaces', status: 'in_progress' },

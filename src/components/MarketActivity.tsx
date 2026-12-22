@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Market } from '../data/types';
-import { historyBacklog, ledgerOf } from '../protocol/store';
+import { getLedger, historyBacklog } from '../protocol/store';
 import { fmtUsdc } from '../lib/format';
 import { describeEvent } from '../lib/activity';
 import { useLanternWallet } from '../wallet/WalletContext';
@@ -16,8 +16,8 @@ const PAGE = 12;
 export function MarketActivity({ m }: { m: Market }) {
   const w = useLanternWallet();
   const [shown, setShown] = useState(PAGE);
-  const events = ledgerOf(m).data.events.filter((e) => e.market === m.acct.id).reverse();
-  const loading = !m.sample && historyBacklog() !== 0;
+  const events = getLedger().data.events.filter((e) => e.market === m.acct.id).reverse();
+  const loading = historyBacklog() !== 0;
   return (
     <section className="card activity" aria-labelledby="activity-title">
       <div className="activity-head">

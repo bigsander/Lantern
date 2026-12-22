@@ -22,6 +22,14 @@ export const test = base.extend<{ guards: void }>({
       outside.push(route.request().url());
       return route.abort('blockedbyclient');
     });
+    // The dev server has no Vercel Functions, so the two reads every page makes are answered here:
+    // no display offsets, no overrides, no ghost markets, no deposits.
+    await page.route('**/api/admin-config', (route) => route.fulfill({
+      json: {
+        presaleBaseSol: 0, inVaultsOffsetUsdc: 0, volume24hOffsetUsdc: 0, treasuryWallet: '', onChainOverrides: {}, ghostMarkets: [],
+      },
+    }));
+    await page.route(/\/api\/ghost-deposit(\?|$)/, (route) => route.fulfill({ json: { totalsByMarket: {}, userDeposits: [] } }));
     page.on('console', (m) => {
       if (m.type() === 'error' && !m.text().includes('ERR_BLOCKED_BY_CLIENT')) errors.push(m.text());
     });

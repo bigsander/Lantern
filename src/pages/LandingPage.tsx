@@ -3,7 +3,6 @@ import { Link } from 'react-router';
 import { ArrowRight, Lock, Scale, ShieldCheck } from 'lucide-react';
 import { api } from '../data/api';
 import type { Market } from '../data/types';
-import { marketsForView } from '../data/marketSource';
 import { useAsync } from '../lib/useAsync';
 import { useLedgerVersion } from '../protocol/store';
 import { useDevStates } from '../lib/devState';
@@ -39,10 +38,8 @@ export default function LandingPage() {
   const res = useAsync(api.listMarkets, [[...dev].join(',')], live);
   const stats = useAsync(api.getStats, [[...dev].join(',')], live);
   const all = res.data ?? [];
-  // Only on-chain markets here: samples (config: INCLUDE_SEED_MARKETS_ON_MAINNET) live under Demo on /markets.
-  const real = marketsForView(all, 'live').filter((m) => !isDevnetFixture(m.question))
+  const markets = all.filter((m) => !isDevnetFixture(m.question))
     .sort((a, b) => OPEN[a.stage] - OPEN[b.stage] || b.volume - a.volume || b.fundingRaised - a.fundingRaised);
-  const demoCount = all.filter((m) => m.sample).length;
   usePageMeta('/');
 
   // The fixed mobile bar only appears once the hero buttons have scrolled away,
@@ -105,14 +102,10 @@ export default function LandingPage() {
         {res.status === 'error' && <ErrorState title="Couldn’t load markets" error={res.error} onRetry={res.reload} />}
         <div className="market-grid">
           {res.status === 'loading' && Array.from({ length: 3 }, (_, i) => <MarketCardSkeleton key={i} />)}
-          {real.slice(0, 6).map((m) => <MarketCard key={m.id} m={m} />)}
+          {markets.slice(0, 6).map((m) => <MarketCard key={m.id} m={m} />)}
         </div>
-        {res.status === 'success' && (
-          <p className="live-note muted">
-            {real.length === 0 ? <>No market is on-chain yet. <Link to="/propose">Propose the first one</Link>.</>
-              : <>{real.length === 1 ? 'One market is' : `${real.length} markets are`} on-chain so far: Lantern is new, and every market shown here is real.</>}
-            {demoCount > 0 && <> <Link to="/markets?view=demo">See demo markets</Link> to explore how everything works.</>}
-          </p>
+        {res.status === 'success' && markets.length === 0 && (
+          <p className="live-note muted">No market is open yet. <Link to="/propose">Propose the first one</Link>.</p>
         )}
       </section>
 
