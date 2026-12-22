@@ -59,6 +59,7 @@ const VaultPage = lazy(() => import('./pages/VaultPage'));
 const ProposePage = lazy(() => import('./pages/ProposePage'));
 const PortfolioPage = lazy(() => import('./pages/PortfolioPage'));
 const LeaderboardPage = lazy(() => import('./pages/LeaderboardPage'));
+const ReferralsPage = lazy(() => import('./pages/ReferralsPage'));
 const WalletPage = lazy(() => import('./pages/WalletPage'));
 const HowItWorksPage = lazy(() => import('./pages/StaticPages').then((m) => ({ default: m.HowItWorksPage })));
 const NotFoundPage = lazy(() => import('./pages/StaticPages').then((m) => ({ default: m.NotFoundPage })));
@@ -96,6 +97,7 @@ createRoot(document.getElementById('root')!).render(
             <Route path="propose" element={<ProposePage />} />
             <Route path="portfolio" element={<PortfolioPage />} />
             <Route path="leaderboard" element={<LeaderboardPage />} />
+            <Route path="referrals" element={<ReferralsPage />} />
             <Route path="roadmap" element={<RoadmapPage />} />
             {PRESALE_ENABLED && <Route path="presale" element={<PresalePage />} />}
             <Route path="wallet/:address" element={<WalletPage />} />

@@ -5,6 +5,7 @@ import { useLanternWallet } from '../wallet/WalletContext';
 import { CLUSTER_LABEL, DEVNET_EXPLORER_ACCOUNT_URL, DEVNET_PROGRAM_ID, EXPLORER_ACCOUNT_URL, IS_DEVNET, IS_MAINNET, PROGRAM_ID, USDC_LABEL } from '../config';
 import { fmtUsdc, shortAddress } from '../lib/format';
 import { Icon } from './Icon';
+import { ReferralTracker } from './ReferralTracker';
 import { Address } from './Address';
 import { BRAND_AMBER, FLAME_PATH, LOGO_HEIGHT, LOGO_WIDTH, MARK_PATH, WORDMARK_PATH, WORDMARK_STROKE } from '../brand/logo';
 import { TokenBanner } from './TokenRebate';
@@ -42,6 +43,7 @@ const NAV = [
   { to: '/propose', label: 'Propose' },
   { to: '/portfolio', label: 'Portfolio' },
   { to: '/leaderboard', label: 'Leaderboard' },
+  { to: '/referrals', label: 'Referrals' },
   { to: '/roadmap', label: 'Roadmap' },
 ];
 
@@ -235,6 +237,7 @@ export function SiteFooter() {
           <Link to="/markets">Markets</Link>
           <Link to="/propose">Propose a market</Link>
           <Link to="/leaderboard">Leaderboard</Link>
+          <Link to="/referrals">Referrals</Link>
           <Link to="/how-it-works#control">Who controls what</Link>
           <Link to="/how-it-works#risks">Risks</Link>
           {/* Shown once their text exists in src/content/legal.ts. */}
@@ -323,6 +326,7 @@ export function AppShell() {
   const mainRef = useRouteFade();
   return (
     <>
+      <ReferralTracker />
       <a href="#main" className="skip-link">Skip to content</a>
       <ScrollToTop />
       <AppHeader />
