@@ -19,6 +19,7 @@ export interface OnChainOverride {
 }
 
 export interface AdminConfig {
+  ghostBotEnabled?: boolean;
   presaleBaseSol: number;
   inVaultsOffsetUsdc: number;
   volume24hOffsetUsdc: number;

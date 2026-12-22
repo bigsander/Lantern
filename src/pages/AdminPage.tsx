@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import {
   fetchAdminState,
   saveAdminState,
@@ -42,6 +42,7 @@ const ADMIN_COPY: Record<AdminLang, Record<string, string>> = {
     volumeOffset: '24h Volume odmik (USDC)',
     treasuryWallet: 'Treasury denarnica (SOL/USDC vplačila)',
     autoGrowth: 'Vklopi počasno samodejno rast številk (po urah)',
+    ghostBotToggle: 'Vklopi Ghost Volume bota (samodejni promet)',
     effPresale: 'Efektivni Presale odmik:',
     effVaults: 'In Vaults odmik:',
     effVolume: '24h Volume odmik:',
@@ -84,6 +85,7 @@ const ADMIN_COPY: Record<AdminLang, Record<string, string>> = {
     volumeOffset: '24h Volume offset (USDC)',
     treasuryWallet: 'Treasury wallet (SOL/USDC deposits)',
     autoGrowth: 'Enable slow auto-growth (hourly)',
+    ghostBotToggle: 'Enable Ghost Volume bot (auto activity)',
     effPresale: 'Effective Presale offset:',
     effVaults: 'In Vaults offset:',
     effVolume: '24h Volume offset:',
@@ -390,6 +392,14 @@ export default function AdminPage() {
           />
           Vklopi počasno samodejno rast številk (po urah)
         </label>
+          <label className="admin-checkbox" style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>
+            <input
+              type="checkbox"
+              checked={config?.ghostBotEnabled !== false}
+              onChange={(e) => setConfig((prev) => (prev ? { ...prev, ghostBotEnabled: e.target.checked } : prev))}
+            />
+            <span>{t('ghostBotToggle')}</span>
+          </label>
 
         {config.autoGrowthEnabled && (
           <div className="admin-grid" style={{ marginTop: 12 }}>
