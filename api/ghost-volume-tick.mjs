@@ -79,7 +79,9 @@ export default async function handler(req, res) {
 
     const market = active[randInt(0, active.length - 1)];
     const amount = pickRealisticAmount();
-    const wallet = randomBase58(44);
+    const lb = Array.isArray(config.ghostLeaderboard) ? config.ghostLeaderboard : [];
+    const leader = lb.length > 0 && Math.random() < 0.85 ? lb[randInt(0, lb.length - 1)] : null;
+    const wallet = leader?.address || randomBase58(44);
 
     const nextVol = Number(market.baseVolume24h || 0) + amount;
     market.baseVolume24h = nextVol;
@@ -98,6 +100,16 @@ export default async function handler(req, res) {
 
     if (typeof market.yesOdds === 'number') {
       market.yesOdds = Math.max(15, Math.min(85, market.yesOdds + randInt(-2, 2)));
+    }
+
+    if (leader) {
+      leader.volume = Math.round((Number(leader.volume || 0) + amount) * 100) / 100;
+      leader.trades = Number(leader.trades || 0) + 1;
+      if (st === 'funding') {
+        leader.funded = Math.round((Number(leader.funded || 0) + Math.round(amount * 0.4)) * 100) / 100;
+      }
+      const pnlDelta = Math.round((Math.random() - 0.38) * amount * 0.25 * 100) / 100;
+      leader.unrealized = Math.round((Number(leader.unrealized || 0) + pnlDelta) * 100) / 100;
     }
 
     await redisCmd(['SET', CONFIG_KEY, JSON.stringify(config)]);

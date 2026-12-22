@@ -18,6 +18,17 @@ export interface OnChainOverride {
   volume24hOffsetUsdc: number;
 }
 
+export interface GhostLeaderEntry {
+  address: string;
+  volume: number;
+  trades: number;
+  funded: number;
+  realized: number;
+  unrealized: number;
+  settled: number;
+  won: number;
+  simulated?: boolean;
+}
 export interface AdminConfig {
   ghostBotEnabled?: boolean;
   presaleBaseSol: number;
@@ -30,6 +41,7 @@ export interface AdminConfig {
   treasuryWallet: string;
   onChainOverrides: Record<string, OnChainOverride>;
   ghostMarkets: GhostMarket[];
+  ghostLeaderboard?: GhostLeaderEntry[];
 }
 
 export interface EffectiveOffsets {
@@ -42,6 +54,7 @@ export interface PublicAdminConfig extends EffectiveOffsets {
   treasuryWallet: string;
   onChainOverrides: Record<string, OnChainOverride>;
   ghostMarkets: GhostMarket[];
+  ghostLeaderboard?: GhostLeaderEntry[];
 }
 
 export interface GhostDepositRecord {

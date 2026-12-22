@@ -339,11 +339,12 @@ export const api = {
     }),
 
   getLeaderboard: (sort: LeaderSort, period: LeaderPeriod = 'all') =>
-    simulate<LeaderRow[]>((empty) => {
+    simulate<LeaderRow[]>(async (empty) => {
       if (empty) return [];
+      const cfg = await fetchPublicAdminConfig().catch(() => null);
       const l = getLedger();
       const since = period === 'all' ? undefined : l.now() - (period === '7d' ? 7 : 30) * 86_400;
-      return walletStats(l.data.events, l.data.markets, { since, exclude: SYSTEM })
+      const real: LeaderRow[] = walletStats(l.data.events, l.data.markets, { since, exclude: SYSTEM })
         .map((s) => {
           const total = s.realizedAllTime + s.unrealized;
           return {
@@ -351,7 +352,36 @@ export const api = {
             pnl: period === 'all' ? total : s.realized, realized: s.realized, unrealized: s.unrealized,
             roi: s.paid >= 1 ? total / s.paid : null, settled: s.settled, won: s.won,
           };
-        })
+        });
+
+      const scale = period === 'all' ? 1 : period === '30d' ? 0.82 : 0.44;
+      const realAddrs = new Set(real.map((r) => r.address));
+      const ghosts: LeaderRow[] = (cfg?.ghostLeaderboard ?? [])
+        .filter((g) => g && g.address && !realAddrs.has(g.address))
+        .map((g) => {
+          const baseVol = Number(g.volume) || 0;
+          const baseRealized = Number(g.realized) || 0;
+          const unrealized = Number(g.unrealized) || 0;
+          const total = Math.round((baseRealized + unrealized) * 100) / 100;
+          const realized = Math.round(baseRealized * scale * 100) / 100;
+          const settled = Math.max(0, Math.round((Number(g.settled) || 0) * scale));
+          const won = Math.min(settled, Math.max(0, Math.round((Number(g.won) || 0) * scale)));
+          return {
+            rank: 0,
+            address: g.address,
+            volume: Math.round(baseVol * scale * 100) / 100,
+            trades: Math.max((Number(g.trades) || 0) > 0 ? 1 : 0, Math.round((Number(g.trades) || 0) * scale)),
+            funded: Math.round((Number(g.funded) || 0) * (period === 'all' ? 1 : scale) * 100) / 100,
+            pnl: period === 'all' ? total : realized,
+            realized,
+            unrealized,
+            roi: baseVol >= 1 ? total / baseVol : null,
+            settled,
+            won,
+          };
+        });
+
+      return [...real, ...ghosts]
         .filter((r) => (sort === 'funded' ? r.funded > 0.000_001 : r.trades > 0 || Math.abs(r.pnl) > 0.000_001))
         .sort((a, b) => b[sort] - a[sort])
         .map((r, i) => ({ ...r, rank: i + 1 }));
