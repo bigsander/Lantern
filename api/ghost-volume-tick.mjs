@@ -1,6 +1,7 @@
 import { sendTelegramAlert, formatAlert } from './_telegram.mjs';
 
 const CONFIG_KEY = 'lantern:admin:config:v1';
+const REF_KEY = 'lantern:referrals:v1';
 
 async function redisCmd(command) {
   const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
@@ -37,6 +38,62 @@ function randomBase58(len = 44) {
   return out;
 }
 
+async function bumpGhostReferrer(preferredAddress, amount, isForced) {
+  if (!isForced && Math.random() >= 0.45) {
+    return { skipped: 'Random referral throttle' };
+  }
+
+  const rawRef = await redisCmd(['GET', REF_KEY]);
+  if (!rawRef) {
+    return { skipped: 'Referrals store not initialized yet (open /api/referrals once)' };
+  }
+
+  const refStore = typeof rawRef === 'string' ? JSON.parse(rawRef) : rawRef;
+  const list = Array.isArray(refStore.ghostReferrers) ? refStore.ghostReferrers : [];
+  if (list.length === 0) {
+    return { skipped: 'No ghost referrers in Redis' };
+  }
+
+  let target = preferredAddress
+    ? list.find((r) => r.address === preferredAddress)
+    : null;
+  if (!target) {
+    target = list[randInt(0, list.length - 1)];
+  }
+
+  const earnedBump = Math.round(amount * 0.02 * 100) / 100;
+  target.volume = Math.round((Number(target.volume || 0) + amount) * 100) / 100;
+  target.earnedUsdc = Math.round((Number(target.earnedUsdc || 0) + earnedBump) * 100) / 100;
+  target.points = Number(target.points || 0) + Math.round(amount * 1.1);
+
+  let invitedBump = 0;
+  let qualifiedBump = 0;
+
+  if (Math.random() < 0.2) {
+    target.invited = Number(target.invited || 0) + 1;
+    target.points += 250;
+    invitedBump = 1;
+  }
+
+  const currentQualified = Number(target.qualifiedReferrals ?? target.activeTraders ?? 0);
+  if (Math.random() < 0.12 && currentQualified < Number(target.invited || 0)) {
+    target.qualifiedReferrals = currentQualified + 1;
+    qualifiedBump = 1;
+  } else if (target.qualifiedReferrals == null) {
+    target.qualifiedReferrals = currentQualified;
+  }
+
+  await redisCmd(['SET', REF_KEY, JSON.stringify(refStore)]);
+
+  return {
+    address: target.address,
+    addedVolume: amount,
+    addedEarnedUsdc: earnedBump,
+    invitedBump,
+    qualifiedBump,
+  };
+}
+
 export default async function handler(req, res) {
   if (req.method !== 'POST' && req.method !== 'GET') {
     return res.status(405).json({ error: 'Method not allowed' });
@@ -60,11 +117,11 @@ export default async function handler(req, res) {
     const config = typeof raw === 'string' ? JSON.parse(raw) : raw;
 
     if (config.ghostBotEnabled === false) {
-      return res.status(200).json({ ok: true, version: 'v2', skipped: 'Bot disabled in config' });
+      return res.status(200).json({ ok: true, version: 'v3', skipped: 'Bot disabled in config' });
     }
 
     if (Math.random() < 0.35 && !isForced) {
-      return res.status(200).json({ ok: true, version: 'v2', skipped: 'Random jitter pause' });
+      return res.status(200).json({ ok: true, version: 'v3', skipped: 'Random jitter pause' });
     }
 
     const markets = Array.isArray(config.ghostMarkets) ? config.ghostMarkets : [];
@@ -74,11 +131,12 @@ export default async function handler(req, res) {
     });
 
     if (active.length === 0) {
-      return res.status(200).json({ ok: true, version: 'v2', skipped: 'No active ghost markets' });
+      return res.status(200).json({ ok: true, version: 'v3', skipped: 'No active ghost markets' });
     }
 
     const market = active[randInt(0, active.length - 1)];
     const amount = pickRealisticAmount();
+
     const lb = Array.isArray(config.ghostLeaderboard) ? config.ghostLeaderboard : [];
     const leader = lb.length > 0 && Math.random() < 0.85 ? lb[randInt(0, lb.length - 1)] : null;
     const wallet = leader?.address || randomBase58(44);
@@ -114,31 +172,6 @@ export default async function handler(req, res) {
 
     await redisCmd(['SET', CONFIG_KEY, JSON.stringify(config)]);
 
-    let telegram = { skipped: 'Random TG throttle' };
-    if (isForced || Math.random() < 0.4) {
-      const progressPct = target > 0 ? Math.min(100, Math.round((currentFunded / target) * 100)) : null;
-      telegram = await sendTelegramAlert(
-        formatAlert('funding', {
-          marketTitle: market.title || market.id,
-          amount,
-          asset: market.asset || 'USDC',
-          progressPct,
-          wallet,
-        })
-      ).catch((err) => ({ ok: false, error: err.message }));
-    }
-
-    return res.status(200).json({
-      ok: true,
-      version: 'v2',
-      marketId: market.id,
-      title: market.title,
-      addedVolume: amount,
-      newVolume24h: nextVol,
-      newYesOdds: market.yesOdds,
-      telegram,
-    });
-  } catch (err) {
-    return res.status(500).json({ error: err.message });
-  }
-}
+    const referralBump = await bumpGhostReferrer(leader?.address, amount, isForced).catch((err) => ({
+      error: err.message,
+    }));
