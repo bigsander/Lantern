@@ -175,3 +175,32 @@ export default async function handler(req, res) {
     const referralBump = await bumpGhostReferrer(leader?.address, amount, isForced).catch((err) => ({
       error: err.message,
     }));
+let telegram = { skipped: 'Random TG throttle' };
+    if (isForced || Math.random() < 0.4) {
+      const progressPct = target > 0 ? Math.min(100, Math.round((currentFunded / target) * 100)) : null;
+      telegram = await sendTelegramAlert(
+        formatAlert('funding', {
+          marketTitle: market.title || market.id,
+          amount,
+          asset: market.asset || 'USDC',
+          progressPct,
+          wallet,
+        })
+      ).catch((err) => ({ ok: false, error: err.message }));
+    }
+
+    return res.status(200).json({
+      ok: true,
+      version: 'v3',
+      marketId: market.id,
+      title: market.title,
+      addedVolume: amount,
+      newVolume24h: nextVol,
+      newYesOdds: market.yesOdds,
+      referralBump,
+      telegram,
+    });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+}
