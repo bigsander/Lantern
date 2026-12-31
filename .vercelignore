@@ -30,3 +30,6 @@ keys/
 admin/
 keeper/out
 keeper/cache
+
+# Site closed 2026-12-31: only closed/ is served, so no serverless functions.
+/api/

@@ -1,38 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "npm run build",
-  "outputDirectory": "dist",
-  "cleanUrls": true,
-  "functions": {
-    "api/**/*.mjs": {
-      "includeFiles": "{server/**,idl/lantern.json,deployments/*.json,src/brand/logo.ts,src/meta.json,src/protocol/txVersion.js}"
-    },
-    "api/**/*.ts": {
-      "includeFiles": "{server/**,idl/lantern.json,deployments/*.json,src/protocol/txVersion.js,src/config/presale.ts,src/lib/presale.ts}"
-    }
-  },
-  "redirects": [{ "source": "/vaults", "destination": "/vault", "permanent": true }],
-  "rewrites": [
-    {
-      "source": "/m/:id",
-      "has": [{ "type": "header", "key": "user-agent", "value": ".*(Googlebot|Google-InspectionTool|bingbot|DuckDuckBot|Applebot|YandexBot|Baiduspider|Slurp|PetalBot|SeznamBot|Qwantify).*" }],
-      "destination": "/api/m/:id?view=crawler"
-    },
-    { "source": "/m/:id", "destination": "/api/m/:id" },
-    { "source": "/sitemap.xml", "destination": "/api/sitemap" },
-    { "source": "/api/telegram-webhook", "destination": "/api/helius-webhook" },
-    {
-      "source": "/markets/:slug",
-      "has": [{ "type": "header", "key": "user-agent", "value": ".*(Googlebot|Google-InspectionTool|bingbot|DuckDuckBot|Applebot|YandexBot|Baiduspider|Slurp|PetalBot|SeznamBot|Qwantify).*" }],
-      "destination": "/api/m/:slug?view=crawler"
-    },
-    {
-      "source": "/markets/:slug",
-      "has": [{ "type": "header", "key": "user-agent", "value": ".*(Twitterbot|facebookexternalhit|Discordbot|Slackbot|LinkedInBot|TelegramBot|WhatsApp).*" }],
-      "destination": "/api/m/:slug"
-    },
-    { "source": "/((?!api/|assets/|fonts/).*)", "destination": "/" }
-  ],
+  "framework": null,
+  "installCommand": "echo closed: nothing to install",
+  "buildCommand": "echo closed: static page only",
+  "outputDirectory": "closed",
+  "rewrites": [{ "source": "/((?!api/|assets/|fonts/).*)", "destination": "/" }],
   "headers": [
     {
       "source": "/(.*)",
@@ -40,10 +12,6 @@
         { "key": "X-Content-Type-Options", "value": "nosniff" },
         { "key": "X-Frame-Options", "value": "DENY" }
       ]
-    },
-    {
-      "source": "/assets/(.*)",
-      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
     }
   ]
 }
